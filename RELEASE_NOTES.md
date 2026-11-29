@@ -1,4 +1,4 @@
-# MyMovieList v4.1.2 — Direct Google Sign-In, Shared 3D Shelves & Cinema Polish
+# MyMovieList v4.2.0 — Direct Google Sign-In, Shared 3D Shelves & Cinema Polish
 
 ## What's new
 
@@ -38,18 +38,18 @@
 
 ## Updating
 
-Release filenames for `4.1.2`:
+Release filenames for `4.2.0`:
 
-- **Windows:** `MyMovieList-v4.1.2-windows.zip`, containing
-  `MyMovieList-v4.1.2.exe`. Close the previous app before replacing it.
-- **Android:** `MyMovieList-4.1.2-android-beta.1.apk`, `versionCode 16`.
+- **Windows:** `MyMovieList-v4.2.0-windows.zip`, containing
+  `MyMovieList-v4.2.0.exe`. Close the previous app before replacing it.
+- **Android:** `MyMovieList-4.2.0-android-beta.1.apk`, `versionCode 17`.
   Install the signed update over the previous app without uninstalling.
   The matching `.aab` is ready for Google Play submission.
 - **Web:** live at [https://myshelf.cloud](https://myshelf.cloud) and public
   profiles at `https://myshelf.cloud/u/<username>`.
 - **Database migrations:** `001–010` (including `010_showcase_shelves.sql`).
 
-## Türkçe (v4.1.2)
+## Türkçe (v4.2.0)
 
 - **Doğrudan `myshelf.cloud` Google ile Giriş ve Profil Kurulumu (Web, Masaüstü ve Android):**
   üst çubuk, Giriş yap ve Hesap oluştur ekranlarında koyu cam Google düğmeleriyle

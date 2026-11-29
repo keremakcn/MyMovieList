@@ -8,25 +8,25 @@
 
 [English](README.md) | **Türkçe**
 
-**Sürüm 4.1.2 — Google ile Giriş, Özel 3D Raflar ve Sergilenen Vitrin Rafları:** Web, Windows ve Android genelinde doğrudan `myshelf.cloud` üzerinden **Google ile giriş**; interaktif sürükle-bırak kitaplık düzenleyiciyle **5 adede kadar özel 3D raf**; herkese açık profilinde (`myshelf.cloud/u/<kullanıcı_adı>`) ve kendi **Profil → Vitrinim** ekranında tek satır 6 sütunlu **Seçtiği filmler** + isteğe bağlı **Sergilenen 3D Raflar**, favori yönetmen/oyuncular ve stüdyolar; anlık sayfa geçişleri, titreşimsiz sekme animasyonları, Türk filmleri için gerçek Türkçe afişler ve otomatik çevrimdışı afiş önbelleği.
+**Sürüm 4.2.0 — Google ile Giriş, Özel 3D Raflar ve Sergilenen Vitrin Rafları:** Web, Windows ve Android genelinde doğrudan `myshelf.cloud` üzerinden **Google ile giriş**; interaktif sürükle-bırak kitaplık düzenleyiciyle **5 adede kadar özel 3D raf**; herkese açık profilinde (`myshelf.cloud/u/<kullanıcı_adı>`) ve kendi **Profil → Vitrinim** ekranında tek satır 6 sütunlu **Seçtiği filmler** + isteğe bağlı **Sergilenen 3D Raflar**, favori yönetmen/oyuncular ve stüdyolar; anlık sayfa geçişleri, titreşimsiz sekme animasyonları, Türk filmleri için gerçek Türkçe afişler ve otomatik çevrimdışı afiş önbelleği.
 
 ## Başlarken
 
-Windows ve Android `4.1.2` sürüm paketleri doğrudan bu kaynaktan derlenir. macOS paketleri de aynı `4.1.2` kaynağını paylaşır.
+Windows ve Android `4.2.0` sürüm paketleri doğrudan bu kaynaktan derlenir. macOS paketleri de aynı `4.2.0` kaynağını paylaşır.
 
-**Windows — v4.1.2**
+**Windows — v4.2.0**
 
-1. Sürüm sayfasının **Assets** bölümünden `MyMovieList-v4.1.2-windows.zip` dosyasını indir.
-2. Arşivi çıkar ve `MyMovieList-v4.1.2.exe` dosyasını aç. Python kurman gerekmez.
+1. Sürüm sayfasının **Assets** bölümünden `MyMovieList-v4.2.0-windows.zip` dosyasını indir.
+2. Arşivi çıkar ve `MyMovieList-v4.2.0.exe` dosyasını aç. Python kurman gerekmez.
 3. Bir film arayıp kütüphanene ekle. Keşif için ek ayar gerekmez.
 
-**Android — 4.1.2-android-beta.1**
+**Android — 4.2.0-android-beta.1**
 
-**Assets** bölümünden `MyMovieList-4.1.2-android-beta.1.apk` (`versionCode 16`) dosyasını indirip telefonunda aç (Play Store için eşleşen `.aab` paketi de derlenir). Android 7.0 veya üzeri, 64 bit ARM cihaz ve güncel Android System WebView gerekir. Android uygulaması kendi başına çalışır, kütüphaneni ve afiş önbelleğini telefonda saklar; Google veya e-posta ile giriş yaparsan hesap kütüphaneni Windows ve Web ile özel olarak eşitler. Hesap açmak isteğe bağlıdır. [Android ayrıntıları](ANDROID.md).
+**Assets** bölümünden `MyMovieList-4.2.0-android-beta.1.apk` (`versionCode 17`) dosyasını indirip telefonunda aç (Play Store için eşleşen `.aab` paketi de derlenir). Android 7.0 veya üzeri, 64 bit ARM cihaz ve güncel Android System WebView gerekir. Android uygulaması kendi başına çalışır, kütüphaneni ve afiş önbelleğini telefonda saklar; Google veya e-posta ile giriş yaparsan hesap kütüphaneni Windows ve Web ile özel olarak eşitler. Hesap açmak isteğe bağlıdır. [Android ayrıntıları](ANDROID.md).
 
-**macOS — v4.1.2 beta**
+**macOS — v4.2.0 beta**
 
-macOS 15 veya üzeri gerekir. Apple Silicon (M serisi) için `arm64`, Intel için `x86_64` DMG'yi seç; açıp MyMovieList'i **Applications** klasörüne taşı. `4.1.2` kaynakları Sinematik Ana Sayfa lobisini, Özel 3D Rafları, doğrudan `myshelf.cloud` Google girişini, sergilenen 3D profil raflarını, interaktif sinema istatistiklerini, Letterboxd/IMDb içe aktarmayı, otomatik not kaydını, zamanlı eşitlemeyi ve paketlenmiş HTTPS sertifikalarını içerir. DMG dosyaları bu sürümden macOS iş akışıyla derlenir; bu betalar Apple tarafından noterlenmemiştir. [Mac derleme ve kurulum ayrıntıları](MACOS.md).
+macOS 15 veya üzeri gerekir. Apple Silicon (M serisi) için `arm64`, Intel için `x86_64` DMG'yi seç; açıp MyMovieList'i **Applications** klasörüne taşı. `4.2.0` kaynakları Sinematik Ana Sayfa lobisini, Özel 3D Rafları, doğrudan `myshelf.cloud` Google girişini, sergilenen 3D profil raflarını, interaktif sinema istatistiklerini, Letterboxd/IMDb içe aktarmayı, otomatik not kaydını, zamanlı eşitlemeyi ve paketlenmiş HTTPS sertifikalarını içerir. DMG dosyaları bu sürümden macOS iş akışıyla derlenir; bu betalar Apple tarafından noterlenmemiştir. [Mac derleme ve kurulum ayrıntıları](MACOS.md).
 
 ## Web
 
@@ -52,20 +52,20 @@ Alan bazında değişiklik zamanları Web, Windows, Android ve macOS arasında t
 
 ## Ekran görüntüleri
 
-Ekran görüntüleri doğrudan **v4.1.2** sürümünden, temiz bir demo kütüphanesi (`@cinema_demo`) ve canlı katalog verileriyle alınmıştır. [İngilizce arayüze göz at](README.md#screenshots).
+Ekran görüntüleri doğrudan **v4.2.0** sürümünden, temiz bir demo kütüphanesi (`@cinema_demo`) ve canlı katalog verileriyle alınmıştır. [İngilizce arayüze göz at](README.md#screenshots).
 
 ### Ana Sayfa — Vizyon Vitrini ve Rafına Devam Et
 
-![4 filmlik Vizyon vitrini, anında arama, kütüphane sayaçları ve Rafına Devam Et şeridiyle MyMovieList v4.1.2 Ana Sayfası](screenshots/tr/home.png)
+![4 filmlik Vizyon vitrini, anında arama, kütüphane sayaçları ve Rafına Devam Et şeridiyle MyMovieList v4.2.0 Ana Sayfası](screenshots/tr/home.png)
 
 ### Kütüphanen — Özel 3D Raflar, Günlük ve Afişler
 
-![Özel isimli 3D raflar (En Sevdiğim, Gece Bilim Kurgu), kitap sırtı afişleri ve canlı ortam arkaplanıyla MyMovieList v4.1.2 3D Raf görünümü](screenshots/tr/library-shelf.png)
+![Özel isimli 3D raflar (En Sevdiğim, Gece Bilim Kurgu), kitap sırtı afişleri ve canlı ortam arkaplanıyla MyMovieList v4.2.0 3D Raf görünümü](screenshots/tr/library-shelf.png)
 
 <details>
 <summary>Günlük sahne kartları ve çerçevesiz Afişler görünümleri</summary>
 
-![Canlı ortam arka planı, özel raf sekmeleri ve tam genişlik film sahnesi kartlarıyla MyMovieList v4.1.2 Günlük kütüphanesi](screenshots/tr/library.png)
+![Canlı ortam arka planı, özel raf sekmeleri ve tam genişlik film sahnesi kartlarıyla MyMovieList v4.2.0 Günlük kütüphanesi](screenshots/tr/library.png)
 
 ![Çerçevesiz 2:3 Afişler galeri duvarı](screenshots/tr/library-posters.png)
 
@@ -73,7 +73,7 @@ Ekran görüntüleri doğrudan **v4.1.2** sürümünden, temiz bir demo kütüph
 
 ### Herkese Açık Vitrin ve Sergilenen 3D Raflar
 
-![Tek satır 6 sütunlu Seçtiği filmler, Dağ için özgün Türkçe afiş ve interaktif Sergilenen 3D Raflarla MyMovieList v4.1.2 Herkese Açık Profil](screenshots/tr/public-profile.png)
+![Tek satır 6 sütunlu Seçtiği filmler, Dağ için özgün Türkçe afiş ve interaktif Sergilenen 3D Raflarla MyMovieList v4.2.0 Herkese Açık Profil](screenshots/tr/public-profile.png)
 
 ### İnteraktif Sinema İstatistikleri
 
