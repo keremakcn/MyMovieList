@@ -1010,11 +1010,17 @@ body.has-cinema-backdrop .web-floating-header{
   line-height:1.72;
   color:rgba(232,228,246,.84);
 }
+.spotlight-search-wrap{
+  position:relative;
+  max-width:510px;
+  margin-bottom:20px;
+  z-index:25;
+}
 .spotlight-search-box{
   display:flex;
   align-items:center;
   gap:10px;
-  max-width:510px;
+  width:100%;
   padding:6px 6px 6px 16px;
   border-radius:16px;
   border:1px solid rgba(255,255,255,.16);
@@ -1022,7 +1028,6 @@ body.has-cinema-backdrop .web-floating-header{
   backdrop-filter:blur(18px);
   -webkit-backdrop-filter:blur(18px);
   box-shadow:0 16px 36px rgba(0,0,0,.44);
-  margin-bottom:20px;
   transition:border-color .18s ease,box-shadow .18s ease;
 }
 .spotlight-search-box:focus-within{
@@ -1039,7 +1044,56 @@ body.has-cinema-backdrop .web-floating-header{
   font-size:14px;
   padding:8px 0;
   outline:none;
+  box-shadow:none;
 }
+.spotlight-search-box input:focus,
+.spotlight-search-box input:focus-visible{
+  outline:none;
+  border:0;
+  box-shadow:none;
+  background:transparent;
+}
+.spotlight-search-dropdown{
+  position:absolute;
+  top:calc(100% + 8px);
+  left:0;
+  right:0;
+  margin:0;
+  padding:6px;
+  list-style:none;
+  border-radius:14px;
+  border:1px solid rgba(255,255,255,.14);
+  background:rgba(13,14,24,.96);
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+  box-shadow:0 22px 48px rgba(0,0,0,.65);
+  max-height:360px;
+  overflow-y:auto;
+  z-index:40;
+}
+.spotlight-search-dropdown[hidden]{display:none}
+.spotlight-search-option{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:8px 10px;
+  border-radius:10px;
+  cursor:pointer;
+  transition:background .14s ease;
+}
+.spotlight-search-option:hover,
+.spotlight-search-option[aria-selected="true"]{background:rgba(203,185,255,.14)}
+.spotlight-search-thumb{
+  width:34px;
+  height:48px;
+  border-radius:6px;
+  object-fit:cover;
+  flex:none;
+  background:rgba(255,255,255,.06);
+}
+.spotlight-search-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.spotlight-search-copy strong{font-size:13.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spotlight-search-copy small{font-size:12px;color:rgba(196,190,218,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spotlight-search-box input::placeholder{color:rgba(196,190,218,.68)}
 .spotlight-search-box .button{border-radius:11px;padding:10px 18px}
 .spotlight-actions{align-items:center}

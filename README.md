@@ -8,25 +8,25 @@
 
 **English** | [Türkçe](README.tr.md)
 
-**Version 4.2.0 — Google Sign-In, Custom 3D Shelves & Shared Profile Showcases:** sign in directly with **Google** via `myshelf.cloud` across Web, Windows and Android; organize films into up to **5 Custom 3D Shelves** with an interactive drag-and-drop bookshelf organizer; showcase **Chosen films** (single-row 6-column posters or 3D Shelf) alongside opt-in **Shared 3D Shelves**, favorite directors/actors and top studios on your public profile (`myshelf.cloud/u/<username>`) and inside your own Profile preview; enjoy instant live-DOM navigation, zero-flicker sliding filter transitions, authentic Turkish posters for Turkish films, and automatic offline artwork caching.
+**Version 4.2.1 — Google Sign-In, Custom 3D Shelves & Shared Profile Showcases:** sign in directly with **Google** via `myshelf.cloud` across Web, Windows and Android; organize films into up to **5 Custom 3D Shelves** with an interactive drag-and-drop bookshelf organizer; showcase **Chosen films** (single-row 6-column posters or 3D Shelf) alongside opt-in **Shared 3D Shelves**, favorite directors/actors and top studios on your public profile (`myshelf.cloud/u/<username>`) and inside your own Profile preview; enjoy instant live-DOM navigation, zero-flicker sliding filter transitions, authentic Turkish posters for Turkish films, and automatic offline artwork caching.
 
 ## Get started
 
-Windows and Android `4.2.0` release packages build directly from this source. macOS packages build from the same shared `4.2.0` source.
+Windows and Android `4.2.1` release packages build directly from this source. macOS packages build from the same shared `4.2.1` source.
 
-**Windows — v4.2.0**
+**Windows — v4.2.1**
 
-1. Download `MyMovieList-v4.2.0-windows.zip` from the release’s **Assets**.
-2. Extract it and open `MyMovieList-v4.2.0.exe`. No Python installation is needed.
+1. Download `MyMovieList-v4.2.1-windows.zip` from the release’s **Assets**.
+2. Extract it and open `MyMovieList-v4.2.1.exe`. No Python installation is needed.
 3. Search for a film and add it to your library. Discovery is ready without setup.
 
-**Android — 4.2.0 beta.1**
+**Android — 4.2.1 beta.1**
 
-Download `MyMovieList-4.2.0-android-beta.1.apk` (`versionCode 17`) from the release’s **Assets** (or upload the matching `.aab` to Google Play) and open it on your phone. Android 7.0 or newer, a 64-bit ARM device and a current Android System WebView are required. The Android app runs independently, keeps your library on the phone, caches artwork offline, and syncs privately with Windows and Web when you sign in with Google or email. Accounts remain optional. See [Android details](ANDROID.md).
+Download `MyMovieList-4.2.1-android-beta.1.apk` (`versionCode 18`) from the release’s **Assets** (or upload the matching `.aab` to Google Play) and open it on your phone. Android 7.0 or newer, a 64-bit ARM device and a current Android System WebView are required. The Android app runs independently, keeps your library on the phone, caches artwork offline, and syncs privately with Windows and Web when you sign in with Google or email. Accounts remain optional. See [Android details](ANDROID.md).
 
-**macOS — v4.2.0 beta**
+**macOS — v4.2.1 beta**
 
-Requires macOS 15 or later. Choose the `arm64` DMG for Apple Silicon (M-series) or `x86_64` for Intel, open it and drag MyMovieList to **Applications**. Version `4.2.0` includes the Cinema Spotlight Home page, Custom 3D Shelves, direct `myshelf.cloud` Google Sign-In, shared 3D profile showcases, interactive Cinema Stats, Letterboxd/IMDb import, automatic note auto-save, time-aware sync and packaged HTTPS certificates. Its DMGs build through the macOS workflow from this release source. These betas are not notarized by Apple. See [Mac build and installation details](MACOS.md).
+Requires macOS 15 or later. Choose the `arm64` DMG for Apple Silicon (M-series) or `x86_64` for Intel, open it and drag MyMovieList to **Applications**. Version `4.2.1` includes the Cinema Spotlight Home page, Custom 3D Shelves, direct `myshelf.cloud` Google Sign-In, shared 3D profile showcases, interactive Cinema Stats, Letterboxd/IMDb import, automatic note auto-save, time-aware sync and packaged HTTPS certificates. Its DMGs build through the macOS workflow from this release source. These betas are not notarized by Apple. See [Mac build and installation details](MACOS.md).
 
 ## Web
 
@@ -52,20 +52,20 @@ Per-field edit timestamps travel across Web, Windows, Android and macOS so newer
 
 ## Screenshots
 
-Screenshots were captured directly from **v4.2.0** using a clean demo library (`@cinema_demo`) and live public catalog data. [View the Turkish interface](README.tr.md#ekran-görüntüleri).
+Screenshots were captured directly from **v4.2.1** using a clean demo library (`@cinema_demo`) and live public catalog data. [View the Turkish interface](README.tr.md#ekran-görüntüleri).
 
 ### Home — Cinema Spotlight & Continue on Shelf
 
-![MyMovieList v4.2.0 Cinema Spotlight Home page with 4-film dock, instant search, library counters and Continue on Shelf poster rail](screenshots/en/home.png)
+![MyMovieList v4.2.1 Cinema Spotlight Home page with 4-film dock, instant search, library counters and Continue on Shelf poster rail](screenshots/en/home.png)
 
 ### Your library — Custom 3D Shelves, Editorial & Poster Wall
 
-![MyMovieList v4.2.0 3D Spatial Shelf with custom named shelves (All-Time Favorites, Midnight Sci-Fi), hardcover poster spines and ambient backdrop](screenshots/en/library-shelf.png)
+![MyMovieList v4.2.1 3D Spatial Shelf with custom named shelves (All-Time Favorites, Midnight Sci-Fi), hardcover poster spines and ambient backdrop](screenshots/en/library-shelf.png)
 
 <details>
 <summary>Editorial scene cards and frameless Poster Wall modes</summary>
 
-![MyMovieList v4.2.0 Editorial library with living ambient backdrop, custom shelf pills and full-bleed scene cards](screenshots/en/library.png)
+![MyMovieList v4.2.1 Editorial library with living ambient backdrop, custom shelf pills and full-bleed scene cards](screenshots/en/library.png)
 
 ![MyMovieList frameless 2:3 Poster Wall gallery](screenshots/en/library-posters.png)
 
@@ -73,7 +73,7 @@ Screenshots were captured directly from **v4.2.0** using a clean demo library (`
 
 ### Public Profile Showcase & Shared 3D Shelves
 
-![MyMovieList v4.2.0 Public Profile Showcase with 6-column single-row Chosen films, authentic Turkish poster for Dağ, and interactive Shared 3D Shelves](screenshots/en/public-profile.png)
+![MyMovieList v4.2.1 Public Profile Showcase with 6-column single-row Chosen films, authentic Turkish poster for Dağ, and interactive Shared 3D Shelves](screenshots/en/public-profile.png)
 
 ### Interactive Cinema Stats
 

@@ -715,5 +715,82 @@ def test_turkish_film_always_uses_turkish_poster_in_original_mode(tmp_path):
     assert "/en_the_mountain.jpg" not in presented["poster_path"]
 
 
+def test_home_dynamic_search_and_person_turkish_overviews_in_original_mode(tmp_path):
+    app = make_app(tmp_path, lang="tr")
+    db = app.extensions["cloud"].guest
+    db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('title_language', 'original')")
+
+    def fake_get(path, **params):
+        if path == "person/131":
+            lang = params.get("language")
+            return {
+                "id": 131,
+                "name": "Jake Gyllenhaal",
+                "known_for_department": "Acting",
+                "biography": "Türkçe biyografi." if lang == "tr-TR" else "English biography.",
+                "profile_path": "/jake.jpg",
+                "movie_credits": {
+                    "cast": [
+                        {
+                            "id": 340666,
+                            "title": "Gece Hayvanları" if lang == "tr-TR" else "Nocturnal Animals",
+                            "original_title": "Nocturnal Animals",
+                            "original_language": "en",
+                            "release_date": "2016-11-04",
+                            "poster_path": "/tr_na.jpg" if lang == "tr-TR" else "/en_na.jpg",
+                            "overview": (
+                                "Susan Morrow eski eşinden bir roman taslağı alır."
+                                if lang == "tr-TR"
+                                else "Susan Morrow receives a book manuscript."
+                            ),
+                            "popularity": 80.0,
+                            "vote_average": 7.4,
+                        }
+                    ],
+                    "crew": [],
+                },
+            }
+        if path == "search/movie":
+            return {
+                "results": [
+                    {
+                        "id": 340666,
+                        "title": "Nocturnal Animals",
+                        "original_title": "Nocturnal Animals",
+                        "original_language": "en",
+                        "release_date": "2016-11-04",
+                        "poster_path": "/en_na.jpg",
+                        "overview": "Susan Morrow receives a book manuscript.",
+                        "vote_average": 7.4,
+                    }
+                ],
+                "total_pages": 1,
+                "total_results": 1,
+            }
+        return {"results": [], "total_pages": 1, "total_results": 0}
+
+    app.extensions["tmdb"].get = fake_get
+    client = app.test_client()
+
+    # 1) Home page includes dynamic search combobox & listbox
+    home_html = client.get("/home").get_data(as_text=True)
+    assert "data-home-search" in home_html
+    assert 'id="home-suggestions"' in home_html
+
+    # 2) /api/suggestions returns image and kind for dynamic dropdown
+    sugg = client.get("/api/suggestions?q=Nocturnal&type=movie").get_json()
+    assert sugg["results"][0]["label"] == "Nocturnal Animals"
+    assert sugg["results"][0]["kind"] == "movie"
+    assert "/en_na.jpg" in sugg["results"][0]["image"]
+
+    # 3) Person filmography keeps original title & poster while showing Turkish overview & bio
+    person_html = client.get("/explore/person/131").get_data(as_text=True)
+    assert "Nocturnal Animals" in person_html
+    assert "Susan Morrow eski eşinden bir roman taslağı alır." in person_html
+    assert "Susan Morrow receives a book manuscript." not in person_html
+    assert "Türkçe biyografi." in person_html
+
+
+
 
 

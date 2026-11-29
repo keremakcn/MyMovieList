@@ -1,3 +1,40 @@
+# MyMovieList v4.2.1 — Dynamic Home Search & Instant Turkish Filmography Overviews
+
+## What's new
+
+- **Dynamic Home Search & Clean Focus Styling (Desktop, Android & Web):**
+  removed the redundant inner focus outline inside the Home search bar and added
+  a debounced live search dropdown with instant poster/portrait thumbnails and
+  full keyboard navigation (`↑`/`↓`/`Enter`/`Esc`).
+- **Instant Turkish Film Overviews on Person, Studio & Search Pages:**
+  when using Turkish UI with Original titles, person filmographies (e.g. actor &
+  director pages), studio pages, and search results now fetch `tr-TR` overviews
+  and biographies in parallel so every film description appears in Turkish on
+  the very first visit while keeping original titles and posters.
+
+## Updating
+
+Release filenames for `4.2.1`:
+
+- **Windows:** `MyMovieList-v4.2.1-windows.zip`, containing
+  `MyMovieList-v4.2.1.exe`. Close the previous app before replacing it.
+- **Android:** `MyMovieList-4.2.1-android-beta.1.apk`, `versionCode 18`.
+  Install the signed update over the previous app without uninstalling.
+  The matching `.aab` is ready for Google Play submission.
+- **Web:** live at [https://myshelf.cloud](https://myshelf.cloud).
+
+## Türkçe (v4.2.1)
+
+- **Ana Sayfada Canlı Dinamik Arama ve Temiz Odak Görünümü (Masaüstü, Android ve Web):**
+  Ana sayfa arama çubuğuna tıklayınca oluşan ekstra iç kutu kaldırıldı; yazarken
+  afiş ve portre görselleriyle anında sonuç açan dinamik arama eklendi.
+- **Oyuncu, Stüdyo ve Arama Sayfalarında Anında Türkçe Film Özetleri:**
+  Arayüz Türkçe, film adları Orijinal moddayken artık oyuncu/yönetmen, stüdyo ve
+  arama sayfalarındaki tüm film açıklamaları ve biyografiler ilk açılışta doğrudan
+  Türkçe gelir; yabancı film adları ve afişleri orijinal kalır.
+
+---
+
 # MyMovieList v4.2.0 — Direct Google Sign-In, Shared 3D Shelves & Cinema Polish
 
 ## What's new

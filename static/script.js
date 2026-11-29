@@ -1712,6 +1712,156 @@
     }
     bindAutosaveTextareas();
 
+    function bindHomeSearch() {
+        const wrap = document.querySelector('[data-home-search]');
+        if (!wrap || wrap.dataset.homeSearchBound === '1') return;
+        wrap.dataset.homeSearchBound = '1';
+        const form = wrap.querySelector('form');
+        const input = wrap.querySelector('#home-search-input');
+        const list = wrap.querySelector('#home-suggestions');
+        const status = wrap.querySelector('#home-suggestion-status');
+        if (!form || !input || !list) return;
+
+        let timer, controller, revision = 0, selected = -1, results = [];
+        const cache = new Map();
+
+        function close() {
+            ++revision;
+            clearTimeout(timer);
+            controller?.abort();
+            list.hidden = true;
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
+            input.removeAttribute('aria-busy');
+            selected = -1;
+        }
+
+        function select(index) {
+            selected = index;
+            [...list.children].forEach((option, i) => option.setAttribute('aria-selected', String(i === index)));
+            if (index >= 0 && list.children[index]) {
+                input.setAttribute('aria-activedescendant', `home-suggestion-${index}`);
+                list.children[index].scrollIntoView({block: 'nearest'});
+            } else {
+                input.removeAttribute('aria-activedescendant');
+            }
+        }
+
+        function openResult(index) {
+            const item = results[index];
+            if (!item?.url) return;
+            const target = new URL(item.url, location.origin);
+            target.searchParams.set('back', '/home');
+            location.assign(target);
+        }
+
+        function render(items) {
+            results = items || [];
+            selected = -1;
+            list.replaceChildren();
+            results.forEach((item, index) => {
+                const option = document.createElement('li');
+                option.id = `home-suggestion-${index}`;
+                option.className = 'home-search-option';
+                option.setAttribute('role', 'option');
+                option.setAttribute('aria-selected', 'false');
+
+                if (item.image) {
+                    const img = document.createElement('img');
+                    img.className = 'home-search-thumb';
+                    img.src = item.image;
+                    img.alt = '';
+                    img.loading = 'lazy';
+                    img.decoding = 'async';
+                    option.append(img);
+                } else {
+                    const fallback = document.createElement('span');
+                    fallback.className = 'home-search-thumb home-search-thumb-fallback';
+                    fallback.setAttribute('aria-hidden', 'true');
+                    fallback.textContent = (item.label || '?').slice(0, 1).toUpperCase();
+                    option.append(fallback);
+                }
+
+                const copy = document.createElement('span');
+                copy.className = 'home-search-copy';
+                const strong = document.createElement('strong');
+                strong.textContent = item.label || '';
+                const small = document.createElement('small');
+                small.textContent = item.subtitle || '';
+                copy.append(strong, small);
+                option.append(copy);
+
+                option.addEventListener('pointerdown', event => event.preventDefault());
+                option.addEventListener('click', () => openResult(index));
+                option.addEventListener('pointermove', () => select(index));
+                list.append(option);
+            });
+            list.hidden = !results.length;
+            input.setAttribute('aria-expanded', String(Boolean(results.length)));
+            if (status) {
+                status.textContent = results.length
+                    ? t('{count} suggestions available. Use the arrow keys.', {count: results.length})
+                    : t('No suggestions. Press Enter to search.');
+            }
+        }
+
+        function schedule() {
+            close();
+            const q = input.value.trim();
+            if (q.length < 2) return;
+            const current = revision;
+            timer = setTimeout(async () => {
+                const key = q.toLowerCase();
+                const saved = cache.get(key);
+                if (saved && saved.expires > Date.now()) {
+                    render(saved.items);
+                    return;
+                }
+                controller = new AbortController();
+                input.setAttribute('aria-busy', 'true');
+                try {
+                    const params = new URLSearchParams({q, type: 'all'});
+                    const response = await window.MovieListHTTP.fetch(`/api/suggestions?${params}`, {signal: controller.signal});
+                    const data = await response.json();
+                    if (current !== revision) return;
+                    if (!response.ok) throw new Error(data.error || '');
+                    cache.set(key, {items: data.results || [], expires: Date.now() + 60000});
+                    if (cache.size > 40) cache.delete(cache.keys().next().value);
+                    render(data.results || []);
+                } catch (_) {
+                    if (current === revision) close();
+                } finally {
+                    if (current === revision) input.removeAttribute('aria-busy');
+                }
+            }, 220);
+        }
+
+        input.addEventListener('input', schedule);
+        input.addEventListener('focus', () => {
+            if (input.value.trim().length >= 2) schedule();
+        });
+        input.addEventListener('keydown', event => {
+            if (list.hidden || !results.length) return;
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                select((selected + 1) % results.length);
+            } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                select((selected - 1 + results.length) % results.length);
+            } else if (event.key === 'Enter' && selected >= 0) {
+                event.preventDefault();
+                openResult(selected);
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                close();
+            }
+        });
+        wrap.addEventListener('focusout', () => setTimeout(() => {
+            if (!wrap.contains(document.activeElement)) close();
+        }, 0));
+    }
+    bindHomeSearch();
+
     window.MovieListScript = Object.freeze({
         initPage() {
             hideBrokenInitialImages();
@@ -1720,6 +1870,7 @@
             bindEditRatingInput();
             bindLibraryFilterForm();
             bindAutosaveTextareas();
+            bindHomeSearch();
             hydrateMetadata();
         },
         refreshLibrary

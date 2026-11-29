@@ -39,17 +39,25 @@
                 <h1>{{ t("Good films.") }} <span>{{ t("Kept close.") }}</span></h1>
                 <p class="home-spotlight-subtitle">{{ t("Keep the films you love, the notes you write, and the moments you want to remember.") }}</p>
 
-                <form class="home-search-bar" action="/search" method="get" role="search">
-                    {{ icon('search', 18) }}
-                    <label class="sr-only" for="home-search-input">{{ t("Search TMDB") }}</label>
-                    <input id="home-search-input"
-                           type="search"
-                           name="q"
-                           maxlength="200"
-                           autocomplete="off"
-                           placeholder="{{ t('Search movies, actors, directors or companies…') }}">
-                    <button type="submit">{{ t("Search") }}</button>
-                </form>
+                <div class="home-search-wrap" data-home-search>
+                    <form class="home-search-bar" action="/search" method="get" role="search">
+                        {{ icon('search', 18) }}
+                        <label class="sr-only" for="home-search-input">{{ t("Search TMDB") }}</label>
+                        <input id="home-search-input"
+                               type="search"
+                               name="q"
+                               maxlength="200"
+                               autocomplete="off"
+                               role="combobox"
+                               aria-autocomplete="list"
+                               aria-controls="home-suggestions"
+                               aria-expanded="false"
+                               placeholder="{{ t('Search movies, actors, directors or companies…') }}">
+                        <button type="submit">{{ t("Search") }}</button>
+                    </form>
+                    <ul class="home-search-dropdown" id="home-suggestions" role="listbox" hidden></ul>
+                    <p class="sr-only" id="home-suggestion-status" aria-live="polite"></p>
+                </div>
 
                 {% if first_spot %}
                     <div class="home-spotlight-caption">

@@ -316,11 +316,14 @@ async function home(view){
           `<div class="eyebrow"><span class="dot"></span>${t('eyebrow')}</div>`+
           `<h1>${t('hero1')}<br><span>${t('hero2')}</span></h1>`+
           `<p class="spotlight-lead">${t('intro')}</p>`+
-          `<form id="hero-search-form" class="spotlight-search-box" role="search">`+
-            `<span class="spotlight-search-ico" aria-hidden="true">⌕</span>`+
-            `<input name="query" type="search" placeholder="${e(t('heroSearchPlaceholder'))}" aria-label="${e(t('heroSearchPlaceholder'))}" maxlength="200">`+
-            `<button type="submit" class="button small">${t('searchButton')}</button>`+
-          `</form>`+
+          `<div class="spotlight-search-wrap" data-hero-search>`+
+            `<form id="hero-search-form" class="spotlight-search-box" role="search">`+
+              `<span class="spotlight-search-ico" aria-hidden="true">⌕</span>`+
+              `<input name="query" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="hero-suggestions" aria-expanded="false" placeholder="${e(t('heroSearchPlaceholder'))}" aria-label="${e(t('heroSearchPlaceholder'))}" maxlength="200">`+
+              `<button type="submit" class="button small">${t('searchButton')}</button>`+
+            `</form>`+
+            `<ul id="hero-suggestions" class="spotlight-search-dropdown" role="listbox" hidden></ul>`+
+          `</div>`+
           `<div class="actions spotlight-actions">`+
             `<a class="button" href="/discover" data-route>${t('start')} <span>→</span></a>`+
             `<a class="button secondary" href="/library" data-route>${t('library')}</a>`+
@@ -361,6 +364,57 @@ async function home(view){
     `</section>`+
     `<section class="section"><div class="section-heading"><div><h2>${t('trending')}</h2><p>${t('trendingp')}</p></div><a class="text-link" href="/discover" data-route>${t('seeAll')}</a></div><div class="movie-grid home-grid cinema-poster-wall" id="home-films"><div class="status-line"><span class="spinner"></span></div></div></section>`+
     `<section class="join-banner"><div><h2>${t('join')}</h2><p>${t('joinp')}</p></div><a class="button" href="https://github.com/keremakcn/MyMovieList/releases/latest" target="_blank" rel="noopener">${t('download')}</a></section>`;
+  {
+    const wrap=$('[data-hero-search]');
+    const input=wrap?.querySelector('input[name="query"]');
+    const list=wrap?.querySelector('#hero-suggestions');
+    if(wrap && input && list){
+      let timer,rev=0,selected=-1,items=[];
+      const close=()=>{++rev;clearTimeout(timer);list.hidden=true;input.setAttribute('aria-expanded','false');selected=-1;};
+      const select=idx=>{selected=idx;[...list.children].forEach((el,i)=>el.setAttribute('aria-selected',String(i===idx)));if(idx>=0 && list.children[idx])list.children[idx].scrollIntoView({block:'nearest'});};
+      const openItem=idx=>{const m=items[idx];if(!m)return;close();movie(m.id);};
+      const draw=rows=>{
+        items=rows || [];selected=-1;list.replaceChildren();
+        items.forEach((m,idx)=>{
+          const li=document.createElement('li');
+          li.className='spotlight-search-option';li.setAttribute('role','option');li.setAttribute('aria-selected','false');
+          const title=displayMovieTitle(m,'TMDB #'+m.id,{mode:state.titleMode});
+          const poster=image(m.poster_path,'w185');
+          const year=m.release_date?.slice(0,4) || '';
+          const rating=m.vote_average ? '★ '+Number(m.vote_average).toFixed(1) : '';
+          li.innerHTML=`${poster ? `<img class="spotlight-search-thumb" src="${poster}" alt="" loading="lazy">` : ''}<span class="spotlight-search-copy"><strong>${e(title)}</strong><small>${e([year,rating].filter(Boolean).join(' · '))}</small></span>`;
+          li.addEventListener('pointerdown',ev=>ev.preventDefault());
+          li.addEventListener('click',()=>openItem(idx));
+          li.addEventListener('pointermove',()=>select(idx));
+          list.append(li);
+        });
+        list.hidden=!items.length;input.setAttribute('aria-expanded',String(Boolean(items.length)));
+      };
+      const schedule=()=>{
+        close();
+        const q=input.value.trim();
+        if(q.length<2)return;
+        const cur=rev;
+        timer=setTimeout(async()=>{
+          try{
+            const res=await api(`catalog/search/movie?query=${encodeURIComponent(q)}&language=${catalogLangParam()}&include_adult=false&page=1`);
+            if(cur!==rev || !input.isConnected)return;
+            draw((res.results || []).filter(m=>m?.id && !m.adult).slice(0,6));
+          }catch{if(cur===rev)close();}
+        },240);
+      };
+      input.addEventListener('input',schedule);
+      input.addEventListener('focus',()=>{if(input.value.trim().length>=2)schedule();});
+      input.addEventListener('keydown',ev=>{
+        if(list.hidden || !items.length)return;
+        if(ev.key==='ArrowDown'){ev.preventDefault();select((selected+1)%items.length);}
+        else if(ev.key==='ArrowUp'){ev.preventDefault();select((selected-1+items.length)%items.length);}
+        else if(ev.key==='Enter' && selected>=0){ev.preventDefault();openItem(selected);}
+        else if(ev.key==='Escape'){ev.preventDefault();close();}
+      });
+      wrap.addEventListener('focusout',()=>setTimeout(()=>{if(!wrap.contains(document.activeElement))close();},0));
+    }
+  }
   let weekly=[];
   await Promise.allSettled([
     refreshHero(view),

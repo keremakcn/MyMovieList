@@ -1022,7 +1022,36 @@ def create_app(config=None):
             "company": ["company"],
         }.get(request.args.get("type"), ["movie", "actor", "director"])
 
-    def search_data(query, kind, page, categories=None, locale=None, title_lang=None, p_lang=None):
+    def _overlay_turkish_overviews(primary_items, tr_items):
+        tr_by_id = {
+            m.get("id"): m
+            for m in (tr_items or [])
+            if isinstance(m, dict) and m.get("id")
+        }
+        if not tr_by_id:
+            return primary_items
+        merged = []
+        for item in primary_items or []:
+            if not isinstance(item, dict):
+                merged.append(item)
+                continue
+            tr_item = tr_by_id.get(item.get("id"))
+            if tr_item:
+                copy = dict(item)
+                tr_ov = (tr_item.get("overview") or "").strip()
+                if tr_ov:
+                    copy["overview"] = tr_ov
+                if (copy.get("original_language") or "").lower() == "tr":
+                    if tr_item.get("title"):
+                        copy["title"] = tr_item["title"]
+                    if tr_item.get("poster_path"):
+                        copy["poster_path"] = tr_item["poster_path"]
+                merged.append(copy)
+            else:
+                merged.append(item)
+        return merged
+
+    def search_data(query, kind, page, categories=None, locale=None, title_lang=None, p_lang=None, need_overviews=True):
         locale = locale or content_locale()
         title_lang = title_lang or title_language()
         p_lang = p_lang or provider_language()
@@ -1060,6 +1089,7 @@ def create_app(config=None):
                             locale,
                             title_lang,
                             p_lang,
+                            need_overviews,
                         ),
                     )
                     for source, label in sources
@@ -1099,10 +1129,25 @@ def create_app(config=None):
         params = {"query": query, "page": page}
         if kind != "company":
             params.update(language=p_lang, include_adult="false")
-        data = tmdb.get("search/" + source, **params)
+        if kind == "movie" and need_overviews and locale == "tr" and p_lang == "en-US":
+            tr_params = dict(params, language="tr-TR")
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                fut_en = pool.submit(tmdb.get, "search/" + source, **params)
+                fut_tr = pool.submit(tmdb.get, "search/" + source, **tr_params)
+                data = fut_en.result()
+                try:
+                    tr_data = fut_tr.result()
+                except TMDBError:
+                    tr_data = {}
+            raw_movies = _overlay_turkish_overviews(
+                data.get("results", []), tr_data.get("results", [])
+            )
+        else:
+            data = tmdb.get("search/" + source, **params)
+            raw_movies = data.get("results", [])
         if kind == "movie":
             results = annotate(
-                unique_movies(data.get("results", []), locale, title_lang)
+                unique_movies(raw_movies, locale, title_lang)
             )
         else:
             results, seen = [], set()
@@ -1182,10 +1227,11 @@ def create_app(config=None):
         kind = request.args.get("type", "all")
         if "filters" in request.args:
             kind = "all"
-        data = search_data(query, kind, 1, selected_categories())
+        data = search_data(query, kind, 1, selected_categories(), need_overviews=False)
         return jsonify(
             results=[
                 {
+                    "kind": m.get("kind", "movie"),
                     "label": m.get("title") or m.get("name"),
                     "subtitle": t(m.get("role_label", "Movie"))
                     + (
@@ -1193,6 +1239,7 @@ def create_app(config=None):
                         if m.get("year") or m.get("description")
                         else ""
                     ),
+                    "image": m.get("poster_url") or m.get("image") or "",
                     "url": url_for("catalog_movie", tmdb_id=m["tmdb_id"])
                     if m["kind"] == "movie"
                     else url_for("entity", kind=m["kind"], entity_id=m["id"]),
@@ -1592,25 +1639,64 @@ def create_app(config=None):
         if kind not in ("person", "company"):
             abort(404)
         page = integer(request.args.get("page"))
+        locale = content_locale()
+        p_lang = provider_language()
+        need_tr_overlay = locale == "tr" and p_lang == "en-US"
+        tr_profile = None
         try:
-            profile = tmdb.get(
-                f"{kind}/{entity_id}",
-                **(
-                    {"language": provider_language(), "append_to_response": "movie_credits"}
-                    if kind == "person"
-                    else {}
-                ),
-            )
+            if kind == "person" and need_tr_overlay:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    fut_en = pool.submit(
+                        tmdb.get,
+                        f"person/{entity_id}",
+                        language="en-US",
+                        append_to_response="movie_credits",
+                    )
+                    fut_tr = pool.submit(
+                        tmdb.get,
+                        f"person/{entity_id}",
+                        language="tr-TR",
+                        append_to_response="movie_credits",
+                    )
+                    profile = fut_en.result()
+                    try:
+                        tr_profile = fut_tr.result()
+                    except TMDBError:
+                        tr_profile = None
+            else:
+                profile = tmdb.get(
+                    f"{kind}/{entity_id}",
+                    **(
+                        {"language": p_lang, "append_to_response": "movie_credits"}
+                        if kind == "person"
+                        else {}
+                    ),
+                )
             if kind == "person" and profile.get("id") != entity_id:
                 raise TMDBError("Could not load this person. Please try again.")
         except TMDBError:
-            profile = cloud.current().people.metadata(entity_id, app.extensions["i18n"]["language"]()) if kind == "person" else None
+            profile = cloud.current().people.metadata(entity_id, locale) if kind == "person" else None
             if not profile:
                 raise
         if kind == "person":
-            cloud.current().people.cache(entity_id, profile, app.extensions["i18n"]["language"]())
+            if isinstance(tr_profile, dict) and tr_profile.get("id") == entity_id:
+                tr_bio = (tr_profile.get("biography") or "").strip()
+                if tr_bio:
+                    profile = dict(profile, biography=tr_bio)
+            cloud.current().people.cache(entity_id, profile, locale)
             credits = profile.get("movie_credits", {})
-            items = credits.get("cast", []) + credits.get("crew", [])
+            tr_credits = (
+                tr_profile.get("movie_credits", {})
+                if isinstance(tr_profile, dict)
+                else {}
+            )
+            cast_items = _overlay_turkish_overviews(
+                credits.get("cast", []), tr_credits.get("cast", [])
+            )
+            crew_items = _overlay_turkish_overviews(
+                credits.get("crew", []), tr_credits.get("crew", [])
+            )
+            items = cast_items + crew_items
             items.sort(key=lambda m: m.get("popularity", 0), reverse=True)
             all_movies = unique_movies(items)
             total = len(all_movies)
@@ -1618,15 +1704,45 @@ def create_app(config=None):
             page = min(page, pages)
             movies = all_movies[(page - 1) * 24 : page * 24]
         else:
-            data = tmdb.get(
-                "discover/movie",
-                with_companies=entity_id,
-                language=provider_language(),
-                include_adult="false",
-                sort_by="popularity.desc",
-                page=page,
-            )
-            movies = unique_movies(data.get("results", []))
+            if need_tr_overlay:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    fut_en = pool.submit(
+                        tmdb.get,
+                        "discover/movie",
+                        with_companies=entity_id,
+                        language="en-US",
+                        include_adult="false",
+                        sort_by="popularity.desc",
+                        page=page,
+                    )
+                    fut_tr = pool.submit(
+                        tmdb.get,
+                        "discover/movie",
+                        with_companies=entity_id,
+                        language="tr-TR",
+                        include_adult="false",
+                        sort_by="popularity.desc",
+                        page=page,
+                    )
+                    data = fut_en.result()
+                    try:
+                        tr_data = fut_tr.result()
+                    except TMDBError:
+                        tr_data = {}
+                raw_company_movies = _overlay_turkish_overviews(
+                    data.get("results", []), tr_data.get("results", [])
+                )
+            else:
+                data = tmdb.get(
+                    "discover/movie",
+                    with_companies=entity_id,
+                    language=p_lang,
+                    include_adult="false",
+                    sort_by="popularity.desc",
+                    page=page,
+                )
+                raw_company_movies = data.get("results", [])
+            movies = unique_movies(raw_company_movies)
             pages, total = (
                 min(data.get("total_pages", 1), 500),
                 data.get("total_results", 0),
