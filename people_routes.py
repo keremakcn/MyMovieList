@@ -84,8 +84,16 @@ def register_people(app, cloud):
                 person.update(details)
             except TMDBError:
                 break
+        media = app.extensions.get("media")
         for person in people:
-            person["portrait_url"] = image_url(person.get("profile_path"), "w185")
+            remote_portrait = image_url(person.get("profile_path"), "w185")
+            local_portrait = media.local_url("person", person["id"]) if media else None
+            if local_portrait:
+                person["portrait_url"] = local_portrait
+            else:
+                person["portrait_url"] = remote_portrait
+                if media and remote_portrait:
+                    media.queue("person", person["id"], remote_portrait)
             person["role"] = app.extensions["i18n"]["translate"](
                 "Actor" if role == "actor" else "Director"
             )

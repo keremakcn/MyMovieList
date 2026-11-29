@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from tmdb_client import TMDBError
 
 
-def present_public_movies(library, picks, locale):
+def present_public_movies(library, picks, locale, title_language="original"):
     ids = list(dict.fromkeys(pick["tmdb_id"] for pick in picks))
     owned = (
         {
@@ -38,5 +38,8 @@ def present_public_movies(library, picks, locale):
     with ThreadPoolExecutor(max_workers=3) as executor:
         movies = list(executor.map(load, ids))
     return {
-        movie["tmdb_id"]: movie for movie in library.catalog.present(movies, locale)
+        movie["tmdb_id"]: movie
+        for movie in library.catalog.present(
+            movies, locale, title_language=title_language
+        )
     }

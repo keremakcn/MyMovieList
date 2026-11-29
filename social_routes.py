@@ -31,7 +31,10 @@ def register_social(app, cloud):
                     if view == "week" and rows:
                         library = cloud.current()
                         movies = present_public_movies(
-                            library, rows, app.extensions["i18n"]["language"]()
+                            library,
+                            rows,
+                            app.extensions["i18n"]["language"](),
+                            title_language=app.extensions["title_language"](),
                         )
                         rows = [dict(row, movie=movies[row["tmdb_id"]]) for row in rows]
                     if result["next_cursor"]:
@@ -45,6 +48,39 @@ def register_social(app, cloud):
                 state = "setup" if error.kind == "setup" else "offline"
             except (ValueError, TypeError, KeyError):
                 state = "offline"
+        social_backdrop = ""
+        if state is None and view == "week" and rows:
+            for entry in rows:
+                mv = entry.get("movie") or {}
+                bg = mv.get("backdrop_url") or mv.get("poster_url")
+                if bg:
+                    social_backdrop = bg
+                    break
+        if not social_backdrop:
+            library = cloud.current()
+            media = app.extensions.get("media")
+            locale = app.extensions["i18n"]["language"]()
+            title_lang = app.extensions["title_language"]()
+            candidates = library.db.query(
+                "SELECT id,title,year,tmdb_id,poster_path FROM movies "
+                "WHERE deleted_at IS NULL ORDER BY favorite DESC, COALESCE(rating,0) DESC, id DESC LIMIT 4"
+            )
+            if candidates:
+                presented = library.catalog.present(
+                    candidates, locale, title_language=title_lang
+                )
+                for item in presented:
+                    tid = item.get("tmdb_id")
+                    if media and tid:
+                        local_bg = media.local_url("backdrop", tid)
+                        if local_bg:
+                            social_backdrop = local_bg
+                            break
+                    bg = item.get("backdrop_url") or item.get("poster_path")
+                    if bg:
+                        social_backdrop = bg
+                        break
+
         status = 400 if state == "invalid" else 503 if state else 200
         return render_template(
             "social.html",
@@ -54,6 +90,7 @@ def register_social(app, cloud):
             result=result,
             next_url=next_url,
             state=state,
+            social_backdrop=social_backdrop,
         ), status
 
     app.register_blueprint(bp)

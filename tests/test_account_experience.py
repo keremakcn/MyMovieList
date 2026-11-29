@@ -1,10 +1,13 @@
 """Auth step boundaries, automatic sync and portable avatar/profile behavior."""
 
+import base64
+import hashlib
 import json
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from test_app import mock_tmdb, post
@@ -34,6 +37,102 @@ def registration(client):
 def recovery(client):
     assert post(client, "/account/recover", email="a@example.test").status_code == 303
     assert post(client, "/account/verify-reset", code="123456").status_code == 303
+
+
+@pytest.mark.parametrize("android", [False, True])
+def test_google_browser_return_opens_only_the_initiating_account(account_app, monkeypatch, android):
+    app, fake, vault = account_app
+    app.config["ANDROID_APP"] = android
+    client, browser = app.test_client(), app.test_client()
+    adapter = SupabaseClient("https://example.supabase.co", "sb_publishable_test")
+    monkeypatch.setattr(fake, "google_authorize_url", adapter.google_authorize_url, raising=False)
+    launched = []
+    monkeypatch.setattr("account_routes.webbrowser.open", lambda url: launched.append(url) or True)
+    assert "Sign in with Google" in client.get("/account?flow=signin").text
+    start = post(client, "/account/google/start")
+    assert start.status_code == 200
+    address = start.json["url"] if android else launched[0]
+    args = parse_qs(urlsplit(address).query)
+    callback = urlsplit(args["redirect_to"][0])
+    assert callback.hostname == "127.0.0.1"
+    assert args["provider"] == ["google"]
+    assert client.get("/account/google/finish").json == {"pending": True}
+
+    def exchange(code, verifier):
+        assert code == "one-time-code"
+        digest = hashlib.sha256(verifier.encode("ascii")).digest()
+        assert base64.urlsafe_b64encode(digest).decode().rstrip("=") == args["code_challenge"][0]
+        return fake.sign_in("a@example.test", "")
+
+    monkeypatch.setattr(fake, "exchange_google_code", exchange, raising=False)
+    guest = app.extensions["cloud"].guest
+    custom(guest, note="guest note")
+    assert browser.get(callback.path + "?code=one-time-code").status_code == 200
+    assert browser.get(callback.path + "?code=second").status_code == 400
+    assert post(browser, "/account/google/finish").status_code == 422
+    assert vault.load() is None
+    assert client.get("/account/google/finish").json == {"pending": False}
+    assert post(client, "/account/google/finish").status_code == 200
+    assert vault.load()["user_id"] == A
+    assert guest.query("SELECT note FROM movies")[0]["note"] == "guest note"
+    assert app.extensions["cloud"].active().db.query("SELECT note FROM movies") == []
+
+
+def test_cancelled_google_login_can_be_restarted(account_app, monkeypatch):
+    app, fake, vault = account_app
+    app.config["ANDROID_APP"] = True
+    client = app.test_client()
+    monkeypatch.setattr(fake, "google_authorize_url", lambda callback, challenge: callback, raising=False)
+    first = post(client, "/account/google/start").json["url"]
+    second = post(client, "/account/google/start").json["url"]
+    browser = app.test_client()
+    assert browser.get(urlsplit(first).path + "?code=old").status_code == 400
+    assert browser.get(urlsplit(second).path + "?error=access_denied").status_code == 200
+    assert post(client, "/account/google/finish").status_code == 422
+    assert vault.load() is None
+
+
+def test_google_native_relay_uses_myshelf_cloud_and_sealed_ticket():
+    calls = []
+
+    class FakeResp:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, n=-1):
+            return json.dumps(self.payload).encode("utf-8")
+
+    class FakeOpener:
+        def open(self, req, timeout=12):
+            calls.append((req.full_url, req.get_header("X-myshelf-client"), json.loads(req.data.decode("utf-8"))))
+            return FakeResp({
+                "user": {"id": A, "email": "a@example.test", "user_metadata": {}},
+                "access_token": "tok-access",
+                "refresh_token": "tok-refresh",
+                "expires_in": 3600,
+            })
+
+    adapter = SupabaseClient(
+        "https://example.supabase.co",
+        "sb_publishable_test",
+        opener=FakeOpener(),
+        google_relay_url="https://myshelf.cloud",
+    )
+    auth_url = adapter.google_authorize_url("http://127.0.0.1:5000/account/google/callback/key12345678901234", "C" * 43)
+    assert auth_url.startswith("https://myshelf.cloud/api/auth/google/native/start?")
+    sess = adapter.exchange_google_code("ivpart.cipherpart", "V" * 43)
+    assert sess["user_id"] == A
+    assert calls == [(
+        "https://myshelf.cloud/api/auth/google/native/exchange",
+        "native-v1",
+        {"ticket": "ivpart.cipherpart", "code_verifier": "V" * 43},
+    )]
 
 
 def test_registration_has_one_purpose_per_screen_and_no_password_before_verified(

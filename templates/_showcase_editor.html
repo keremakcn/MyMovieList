@@ -20,6 +20,8 @@
         <div class="showcase-display-options">
             <label><input type="checkbox" name="show_ratings" value="1" {{ 'checked' if showcase.show_ratings }}> {{ t('Show my ratings in the showcase') }}</label>
             <label><input type="checkbox" name="show_stats" value="1" {{ 'checked' if showcase.show_stats }}> {{ t('Show my library counts in the showcase') }}</label>
+            <label><input type="checkbox" name="show_people" value="1" {{ 'checked' if showcase.show_people }}> {{ 'Vitrinde favori yönetmen ve oyuncularımı göster' if ui_language == 'tr' else 'Show my favorite directors & actors in the showcase' }}</label>
+            <label><input type="checkbox" name="show_studios" value="1" {{ 'checked' if showcase.show_studios }}> {{ 'Vitrinde öne çıkan stüdyolarımı göster' if ui_language == 'tr' else 'Show my top studios in the showcase' }}</label>
         </div>
         <div class="visibility-preview-box" aria-label="{{ t('Live visibility preview') }}">
             <div class="visibility-col">
@@ -29,6 +31,8 @@
                     <li class="vis-item">{{ t('Up to 6 chosen catalog films') }}</li>
                     <li class="vis-item" data-vis-item="ratings" data-vis-off="{{ 'false' if showcase.show_ratings else 'true' }}">{{ t('Personal ratings on chosen films') }}</li>
                     <li class="vis-item" data-vis-item="stats" data-vis-off="{{ 'false' if showcase.show_stats else 'true' }}">{{ t('Watched & library film counts') }}</li>
+                    <li class="vis-item" data-vis-item="people" data-vis-off="{{ 'false' if showcase.show_people else 'true' }}">{{ t('Favorite directors') }} &amp; {{ t('Favorite actors') }}</li>
+                    <li class="vis-item" data-vis-item="studios" data-vis-off="{{ 'false' if showcase.show_studios else 'true' }}">{{ t('Top studios') }}</li>
                 </ul>
             </div>
             <div class="visibility-col visibility-col-locked">

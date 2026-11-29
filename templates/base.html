@@ -27,12 +27,6 @@
         <canvas id="ambient-canvas" class="ambient-canvas" aria-hidden="true"></canvas>
         {% block page_backdrop %}{% endblock %}
         <canvas id="particle-canvas" class="particle-canvas" aria-hidden="true"></canvas>
-        <svg class="cinema-grain-layer" aria-hidden="true" focusable="false">
-            <filter id="mml-analog-grain">
-                <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"></feTurbulence>
-            </filter>
-            <rect width="100%" height="100%" filter="url(#mml-analog-grain)"></rect>
-        </svg>
         <a class="skip-link" href="#main">{{ t("Skip to content") }}</a>
         <aside class="sidebar">
             <div class="sidebar-top-row">
@@ -49,13 +43,13 @@
             </div>
             <p class="nav-caption">{{ t("YOUR CINEMA") }}</p>
             <nav class="app-nav" aria-label="{{ t("Main navigation") }}">
+                <a href="/home"{% if request.endpoint == 'home' %} aria-current="page"{% endif %}>{{ icon('home') }}<span>{{ t("Home") }}</span></a>
                 <a href="/"{% if request.endpoint in ['index', 'movie', 'edit', 'add'] %} aria-current="page"{% endif %}>{{ icon('library') }}<span>{{ t("Library") }}</span></a>
                 <a href="/search"{% if request.endpoint in ['search', 'entity', 'catalog_movie'] or request.blueprint == 'discovery' %} aria-current="page"{% endif %}>{{ icon('explore') }}<span>{{ t("Explore") }}</span></a>
                 <a href="/recommendations"{% if request.blueprint == 'recommendations' %} aria-current="page"{% endif %}>{{ icon('dial') }}<span>{{ t("For you") }}</span></a>
                 <a href="/stats"{% if request.endpoint == 'stats' %} aria-current="page"{% endif %}>{{ icon('stats') }}<span>{{ t("Stats") }}</span></a>
                 <a href="{{ url_for('social.page') }}"{% if request.blueprint in ['social','public_profiles'] %} aria-current="page"{% endif %}>{{ icon('social') }}<span>{{ t("Social") }}</span></a>
-                <a href="{{ url_for('accounts.account') }}" class="profile-nav"{% if request.blueprint == 'accounts' and request.endpoint != 'accounts.settings' and flow != 'settings' %} aria-current="page"{% endif %}>{{ icon('profile') }}<span>{{ t("Profile") }}</span></a>
-                <a href="{{ url_for('people.index') }}"{% if request.blueprint == 'people' %} aria-current="page"{% endif %}>{{ icon('heart') }}<span>{{ t('Favorite people') }}</span></a>
+                <a href="{{ url_for('accounts.account') }}" class="profile-nav"{% if (request.blueprint == 'accounts' and request.endpoint != 'accounts.settings' and flow != 'settings') or request.blueprint == 'people' %} aria-current="page"{% endif %}>{{ icon('profile') }}<span>{{ t("Profile") }}</span></a>
                 <a href="/settings"{% if request.endpoint in ['settings','accounts.settings'] or (request.blueprint == 'accounts' and flow == 'settings') %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>{{ t("Settings") }}</span></a>
             </nav>
             <div class="sidebar-note">
@@ -100,6 +94,15 @@
                         </details>
                     {% else %}
                         <nav class="topbar-auth" aria-label="{{ t('Account options') }}">
+                            <button type="button" class="google-signin-header" data-google-signin
+                                    data-pending="{{ '1' if session.get('google_flow') else '0' }}"
+                                    data-wait="{{ t('Choose your Google account in the browser, then return here. Click again to restart.') }}"
+                                    data-failure="{{ t('Google sign-in did not finish. Please try again.') }}"
+                                    aria-label="{{ t('Sign in with Google') }}"
+                                    title="{{ t('Sign in with Google') }}"
+                                    {{ 'disabled' if not account_status.ready }}>
+                                <img src="{{ url_for('static',filename='branding/google-g.svg') }}" width="16" height="16" alt=""><span>Google</span>
+                            </button>
                             <a href="{{ url_for('accounts.account',flow='signin') }}">{{ t('Sign in') }}</a>
                             <a class="topbar-register" href="{{ url_for('accounts.account',flow='signup') }}">{{ t('Create account') }}</a>
                         </nav>
@@ -107,6 +110,39 @@
                 </div>
             </header>
             <div id="update-banner" class="update-banner" role="status" hidden></div>
+            {% if title_language_prompt %}
+                <aside class="title-lang-banner" aria-label="{{ 'Film adı ve afiş dili seçimi' if ui_language == 'tr' else 'Choose film title and poster language' }}">
+                    <div class="title-lang-banner-copy">
+                        <span class="title-lang-banner-kicker">✦ {{ 'TERCİHİNİ SEÇ' if ui_language == 'tr' else 'CHOOSE YOUR STYLE' }}</span>
+                        <strong>The Godfather mı, Baba mı?</strong>
+                        <p>{{ 'Yabancı filmlerin adlarını ve afişlerini orijinal dilinde mi yoksa Türkçe mi görmek istersin? Dağ II gibi Türk filmleri her zaman Türkçe kalır.' if ui_language == 'tr' else 'Choose whether foreign films use their original title & poster or Turkish equivalents. Turkish films like Dağ II always stay Turkish.' }}</p>
+                    </div>
+                    <form class="title-lang-banner-actions" action="/settings/title-language" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="{{ current_url }}">
+                        <button type="submit" name="mode" value="original" class="title-lang-choice is-primary">
+                            <span class="title-lang-choice-posters" aria-hidden="true">
+                                <img src="https://image.tmdb.org/t/p/w342/xlaY2zyzMfkhk0HSC5VUwzoZPU1.jpg" alt="" width="48" height="72" loading="lazy" decoding="async">
+                                <img src="https://image.tmdb.org/t/p/w342/vQWk5YBFWF4bZaofAbv0tShwBvQ.jpg" alt="" width="48" height="72" loading="lazy" decoding="async">
+                            </span>
+                            <span class="title-lang-choice-copy">
+                                <strong>Inception · Pulp Fiction</strong>
+                                <span>{{ 'Orijinal ad ve orijinal afiş' if ui_language == 'tr' else 'Original title & poster' }}</span>
+                            </span>
+                        </button>
+                        <button type="submit" name="mode" value="localized" class="title-lang-choice">
+                            <span class="title-lang-choice-posters" aria-hidden="true">
+                                <img src="https://image.tmdb.org/t/p/w342/xn0Kcg4e6p0mLxVS3nAWhNmW2Ni.jpg" alt="" width="48" height="72" loading="lazy" decoding="async">
+                                <img src="https://image.tmdb.org/t/p/w342/AgY33Wtg4737MhYopJSFyKWhKsO.jpg" alt="" width="48" height="72" loading="lazy" decoding="async">
+                            </span>
+                            <span class="title-lang-choice-copy">
+                                <strong>Başlangıç · Ucuz Roman</strong>
+                                <span>{{ 'Türkçe ad ve Türkçe afiş' if ui_language == 'tr' else 'Turkish title & poster' }}</span>
+                            </span>
+                        </button>
+                    </form>
+                </aside>
+            {% endif %}
             <main id="main" tabindex="-1">
                 {% block content %}{% endblock %}
             </main>
@@ -124,7 +160,7 @@
             </div>
             <footer class="app-footer">
                 {{ t("Made for the love of film.") }}
-                <span>MyMovieList · Obsidian Screening Room · v{{ app_version }}</span>
+                <span>MyMovieList · Obsidian Screening Room · v{{ app_version }} · <a href="/terms">{{ 'Kullanım Şartları' if ui_language == 'tr' else 'Terms' }}</a> · <a href="/privacy">{{ 'Gizlilik' if ui_language == 'tr' else 'Privacy' }}</a></span>
             </footer>
         </div>
 

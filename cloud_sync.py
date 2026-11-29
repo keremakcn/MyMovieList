@@ -65,7 +65,9 @@ class CloudWorkspace:
         ):
             try:
                 self.client = SupabaseClient(
-                    configuration["url"], configuration["publishable_key"]
+                    configuration["url"],
+                    configuration["publishable_key"],
+                    google_relay_url=configuration.get("google_relay_url"),
                 )
             except (ValueError, TypeError):
                 self.ready = False
@@ -130,6 +132,7 @@ class CloudWorkspace:
                     background=self.app.config.get(
                         "BACKGROUND_METADATA", not self.app.testing
                     ),
+                    media=self.app.extensions.get("media"),
                 )
                 self.libraries[owner] = SimpleNamespace(
                     owner=owner,

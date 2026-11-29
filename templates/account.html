@@ -1,5 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ t('Account & sync') if flow == 'settings' else t('Edit showcase') if flow == 'edit-showcase' else t('Edit profile') if flow in ['edit-profile','personalize'] else t('Your profile') if flow == 'profile' else t('Account & sync') }} · MyMovieList{% endblock %}
+{% block page_backdrop %}
+    {% if flow == 'profile' and profile_backdrop %}
+        <div class="page-cinema-backdrop is-library-ambient" aria-hidden="true">
+            <img class="page-cinema-backdrop-img" src="{{ profile_backdrop }}" alt="" loading="eager" decoding="async">
+        </div>
+    {% endif %}
+{% endblock %}
 {% block content %}
     <div class="form-page account-page {{ 'profile-page' if flow == 'profile' }} {{ 'profile-edit-page' if flow in ['edit-profile','personalize'] }}">
         {% if error and flow in ['profile','personalize','edit-profile','edit-showcase','settings'] %}<p class="form-error" role="alert" tabindex="-1" data-auth-error>{{ t(error) }}</p>{% endif %}

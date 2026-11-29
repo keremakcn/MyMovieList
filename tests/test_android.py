@@ -39,6 +39,18 @@ def test_android_blocks_other_local_clients(android_app):
     assert app.test_client().get("/").status_code == 403
 
 
+def test_android_system_browser_can_only_deliver_a_pending_google_result(android_app):
+    app, _token = android_app
+    browser = app.test_client()
+    flows = app.extensions["auth_flows"]
+    key, _challenge = flows.start_google(app.extensions["cloud"].scope())
+    assert browser.get("/account/google/callback/missing?code=test").status_code == 400
+    assert browser.get(f"/account/google/callback/{key}?code=test").status_code == 200
+    assert browser.get("/account/google/finish").status_code == 403
+    assert browser.get("/account").status_code == 403
+    assert app.extensions["cloud"].selected is None
+
+
 def test_android_data_is_private_and_survives_restart(android_app, tmp_path):
     app, token = android_app
     assert Path(app.config["DATABASE"]) == tmp_path / "library/movies.db"

@@ -66,7 +66,7 @@
         const restoreFocus = feed.contains(document.activeElement);
         feed.setAttribute('aria-busy', 'true');
         feed.classList.add('is-loading');
-        const parameters = new URLSearchParams({limit: '12'});
+        const parameters = new URLSearchParams({limit: '16'});
         if (shelf.dataset.discoveryShelf === 'trending') parameters.set('window', state.window);
         const viewAll = shelf.querySelector('.discovery-view-all');
         if (shelf.dataset.discoveryShelf === 'trending') viewAll.href = `/discover/trending?window=${state.window}`;

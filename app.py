@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from itertools import zip_longest
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request as UrlRequest, urlopen
 
@@ -20,6 +20,7 @@ from flask import (
     Flask,
     abort,
     flash,
+    g,
     jsonify,
     redirect,
     render_template,
@@ -37,7 +38,8 @@ from external_import import (
     parse_external_upload,
 )
 from i18n import SUPPORTED_LANGUAGES, register_i18n
-from storage import Database
+from media_cache import MediaCache
+from storage import Database, close_request_connections
 from tmdb_client import (
     TMDBClient,
     TMDBError,
@@ -136,11 +138,14 @@ def create_app(config=None):
     app.extensions["tmdb"] = tmdb
     from cloud_sync import CloudWorkspace
 
+    media = MediaCache(app.config["DATA_DIR"], enabled=not app.config.get("TESTING"))
+    app.extensions["media"] = media
     cloud = CloudWorkspace(app, device_db, tmdb)
     app.extensions["cloud"] = cloud
     db, catalog = cloud.db, cloud.catalog
     app.extensions["db"] = db
     app.extensions["catalog"] = catalog
+    _warmed_media_lock = Lock()
 
     @app.before_request
     def bind_library():
@@ -150,11 +155,66 @@ def create_app(config=None):
         elif request.path == "/settings/import-external":
             request.max_content_length = MAX_UPLOAD_BYTES
 
+    @app.teardown_appcontext
+    def _close_db_connections(exc=None):
+        close_request_connections(exc)
+
     def content_locale():
         return app.extensions["i18n"]["language"]()
 
+    def title_language_raw():
+        if hasattr(g, "_mml_title_lang_raw"):
+            return g._mml_title_lang_raw
+        rows = device_db.query("SELECT value FROM settings WHERE key='title_language'")
+        val = rows[0]["value"] if rows else None
+        raw = val if val in ("original", "localized") else None
+        g._mml_title_lang_raw = raw
+        return raw
+
+    def title_language():
+        return title_language_raw() or "original"
+
     def provider_language():
-        return "tr-TR" if content_locale() == "tr" else "en-US"
+        if content_locale() != "tr":
+            return "en-US"
+        if title_language_raw() == "original":
+            return "en-US"
+        return "tr-TR"
+
+    app.extensions["title_language"] = title_language
+    app.extensions["provider_language"] = provider_language
+
+    _asset_files = (
+        BASE_DIR / "static/style.css",
+        BASE_DIR / "static/social.css",
+        BASE_DIR / "static/social.js",
+        BASE_DIR / "static/script.js",
+        BASE_DIR / "static/recommendations.js",
+        BASE_DIR / "static/discovery.js",
+        BASE_DIR / "static/i18n.js",
+        BASE_DIR / "static/account.js",
+        BASE_DIR / "static/showcase.js",
+        BASE_DIR / "static/stats_card.js",
+        BASE_DIR / "static/cinema_engine.js",
+        BASE_DIR / "static/locales/tr.json",
+    )
+    _asset_cache = {"value": None, "expires": 0.0}
+    _is_frozen = bool(getattr(sys, "frozen", False))
+
+    def asset_version_value():
+        now = time.monotonic()
+        if _asset_cache["value"] is not None and (_is_frozen or now < _asset_cache["expires"]):
+            return _asset_cache["value"]
+        latest = 0
+        for path in _asset_files:
+            try:
+                latest = max(latest, path.stat().st_mtime_ns)
+            except OSError:
+                continue
+        version = str(latest)
+        _asset_cache["value"] = version
+        _asset_cache["expires"] = now + 2.0
+        return version
 
     app.jinja_env.filters["safe_back"] = safe_path
 
@@ -187,39 +247,26 @@ def create_app(config=None):
         current_url = request.path + (
             "?" + urlencode(navigation_args) if navigation_args else ""
         )
+        if not hasattr(g, "_mml_account_status"):
+            g._mml_account_status = cloud.status()
+        if not hasattr(g, "_mml_favorite_people"):
+            g._mml_favorite_people = cloud.current().people.keys()
+        locale = content_locale()
+        raw_title_lang = title_language_raw()
         return {
             "app_version": APP_VERSION,
             "primary_modifier": "⌘" if sys.platform == "darwin" else "Ctrl",
             "library_scope": cloud.scope(),
-            "account_status": cloud.status(),
-            "favorite_people": cloud.current().people.keys(),
+            "account_status": g._mml_account_status,
+            "favorite_people": g._mml_favorite_people,
+            "title_language": raw_title_lang or "original",
+            "title_language_prompt": locale == "tr" and raw_title_lang is None,
             "csrf_token": csrf_token,
             "current_url": current_url,
             "page_url": page_url,
             "entity_page_url": page_url,
             "back_url": safe_path(request.args.get("back"), "/search"),
-            "asset_version": str(
-                max(
-                    (BASE_DIR / "static/style.css").stat().st_mtime_ns,
-                    (BASE_DIR / "static/social.css").stat().st_mtime_ns,
-                    (BASE_DIR / "static/social.js").stat().st_mtime_ns,
-                    (BASE_DIR / "static/script.js").stat().st_mtime_ns,
-                    (BASE_DIR / "static/recommendations.js").stat().st_mtime_ns,
-                    (BASE_DIR / "static/discovery.js").stat().st_mtime_ns
-                    if (BASE_DIR / "static/discovery.js").exists()
-                    else 0,
-                    (BASE_DIR / "static/i18n.js").stat().st_mtime_ns,
-                    (BASE_DIR / "static/account.js").stat().st_mtime_ns,
-                    (BASE_DIR / "static/showcase.js").stat().st_mtime_ns,
-                    (BASE_DIR / "static/stats_card.js").stat().st_mtime_ns
-                    if (BASE_DIR / "static/stats_card.js").exists()
-                    else 0,
-                    (BASE_DIR / "static/cinema_engine.js").stat().st_mtime_ns
-                    if (BASE_DIR / "static/cinema_engine.js").exists()
-                    else 0,
-                    (BASE_DIR / "static/locales/tr.json").stat().st_mtime_ns,
-                )
-            ),
+            "asset_version": asset_version_value(),
         }
 
     @app.before_request
@@ -251,7 +298,16 @@ def create_app(config=None):
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' https://image.tmdb.org data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         )
-        if request.endpoint != "static" and request.endpoint != "poster_file":
+        if request.endpoint == "static":
+            if request.args.get("v"):
+                response.headers["Cache-Control"] = (
+                    "public, max-age=31536000, immutable"
+                )
+            else:
+                response.headers["Cache-Control"] = "public, max-age=86400"
+        elif request.endpoint == "poster_file":
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -290,13 +346,350 @@ def create_app(config=None):
             movie["library"] = membership.get(movie["tmdb_id"])
         return movies
 
-    def unique_movies(items, locale=None):
+    def unique_movies(items, locale=None, title_lang=None):
         seen, result = set(), []
         for item in items:
             if item.get("id") and item["id"] not in seen:
                 seen.add(item["id"])
                 result.append(movie_summary(item))
-        return catalog.present(result, locale or content_locale())
+        return catalog.present(
+            result,
+            locale or content_locale(),
+            title_language=title_lang or title_language(),
+        )
+
+    _warmed_media_at = {}
+    _warm_inflight = set()
+
+    def _auto_warm_media(*, force=False):
+        if not media.enabled:
+            return
+        locale = content_locale()
+        t_lang = title_language()
+        scope_key = (cloud.scope(), locale, t_lang)
+        now = time.monotonic()
+        with _warmed_media_lock:
+            last = _warmed_media_at.get(scope_key, 0.0)
+            if not force and (now - last) < 90.0:
+                return
+            if scope_key in _warm_inflight:
+                return
+            _warmed_media_at[scope_key] = now
+            _warm_inflight.add(scope_key)
+        target_db = cloud.current().db
+        target_catalog = cloud.current().catalog
+        want_tr = locale == "tr" and t_lang == "localized"
+
+        def _bg_warm():
+            try:
+                media.warm_library(target_db, target_catalog, want_tr_poster=want_tr)
+            except Exception:
+                pass
+            finally:
+                with _warmed_media_lock:
+                    _warm_inflight.discard(scope_key)
+
+        Thread(target=_bg_warm, name="media-auto-warm", daemon=True).start()
+
+    _HOME_TMDB_PATHS = (
+        "trending/movie/day",
+        "trending/movie/week",
+        "movie/popular",
+        "movie/now_playing",
+        "movie/top_rated",
+    )
+    _HOME_FEED_SOFT_TTL = 1800.0
+    _HOME_FEED_MAX_AGE = 7 * 86400.0
+    _home_pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="home-tmdb")
+    _home_bg_pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="home-bg")
+    _home_feeds_lock = Lock()
+    _home_feeds_mem = {}
+    _home_feeds_refreshing = set()
+
+    def _compact_feed_items(items, limit=12):
+        compact = []
+        seen = set()
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            mid = item.get("id")
+            if type(mid) is not int or mid <= 0 or mid in seen:
+                continue
+            seen.add(mid)
+            compact.append(
+                {
+                    "id": mid,
+                    "title": item.get("title") or "",
+                    "original_title": item.get("original_title") or "",
+                    "original_language": item.get("original_language") or "",
+                    "release_date": item.get("release_date") or "",
+                    "poster_path": item.get("poster_path"),
+                    "backdrop_path": item.get("backdrop_path"),
+                    "overview": (item.get("overview") or "")[:360],
+                    "genre_ids": item.get("genre_ids") or [],
+                    "vote_average": item.get("vote_average"),
+                    "vote_count": item.get("vote_count"),
+                }
+            )
+            if len(compact) >= limit:
+                break
+        return compact
+
+    def _read_home_feeds_disk(lang):
+        try:
+            rows = device_db.query(
+                "SELECT value FROM settings WHERE key=?",
+                f"home_feeds_v1:{lang}",
+            )
+            if not rows:
+                return None
+            payload = json.loads(rows[0]["value"])
+            ts = float(payload.get("ts") or 0)
+            feeds = payload.get("feeds")
+            if (
+                isinstance(feeds, dict)
+                and ts > 0
+                and (time.time() - ts) < _HOME_FEED_MAX_AGE
+                and any(feeds.get(p) for p in _HOME_TMDB_PATHS)
+            ):
+                return ts, feeds
+        except Exception:
+            pass
+        return None
+
+    def _write_home_feeds_disk(lang, ts, feeds):
+        try:
+            compact_feeds = {
+                p: _compact_feed_items(feeds.get(p) or [], 12) for p in _HOME_TMDB_PATHS
+            }
+            if not any(compact_feeds.values()):
+                return
+            device_db.execute(
+                "INSERT INTO settings(key, value) VALUES(?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                f"home_feeds_v1:{lang}",
+                json.dumps({"ts": ts, "feeds": compact_feeds}, separators=(",", ":")),
+            )
+        except Exception:
+            pass
+
+    def _fetch_home_list(path, lang):
+        try:
+            data = tmdb.get(
+                path,
+                language=lang,
+                include_adult="false",
+                page=1,
+            )
+            return data.get("results", []) if isinstance(data, dict) else []
+        except TMDBError:
+            return []
+
+    def _fetch_all_home_feeds(lang, pool, timeout=6.0):
+        futs = {p: pool.submit(_fetch_home_list, p, lang) for p in _HOME_TMDB_PATHS}
+        feeds = {}
+        for p, fut in futs.items():
+            try:
+                feeds[p] = fut.result(timeout=timeout)
+            except Exception:
+                feeds[p] = []
+        return feeds
+
+    def _schedule_home_feeds_refresh(lang):
+        with _home_feeds_lock:
+            if lang in _home_feeds_refreshing:
+                return
+            _home_feeds_refreshing.add(lang)
+
+        def _bg():
+            try:
+                feeds = _fetch_all_home_feeds(lang, _home_bg_pool, timeout=12.0)
+                if any(feeds.values()):
+                    now_ts = time.time()
+                    with _home_feeds_lock:
+                        _home_feeds_mem[lang] = (now_ts, feeds)
+                    _write_home_feeds_disk(lang, now_ts, feeds)
+            except Exception:
+                pass
+            finally:
+                with _home_feeds_lock:
+                    _home_feeds_refreshing.discard(lang)
+
+        Thread(target=_bg, name="home-feeds-refresh", daemon=True).start()
+
+    def _get_home_feeds(lang):
+        # Always use direct tmdb.get when testing or monkeypatched.
+        if app.config.get("TESTING") or getattr(tmdb.get, "__func__", None) is not TMDBClient.get:
+            return _fetch_all_home_feeds(lang, _home_pool, timeout=12.0)
+        now_ts = time.time()
+        with _home_feeds_lock:
+            mem = _home_feeds_mem.get(lang)
+        if mem is not None:
+            ts, feeds = mem
+            if (now_ts - ts) >= _HOME_FEED_SOFT_TTL:
+                _schedule_home_feeds_refresh(lang)
+            return feeds
+        disk = _read_home_feeds_disk(lang)
+        if disk is not None:
+            ts, feeds = disk
+            with _home_feeds_lock:
+                _home_feeds_mem[lang] = (ts, feeds)
+            if (now_ts - ts) >= _HOME_FEED_SOFT_TTL:
+                _schedule_home_feeds_refresh(lang)
+            return feeds
+        feeds = _fetch_all_home_feeds(lang, _home_pool, timeout=5.0)
+        if any(feeds.values()):
+            with _home_feeds_lock:
+                _home_feeds_mem[lang] = (now_ts, feeds)
+            _write_home_feeds_disk(lang, now_ts, feeds)
+        return feeds
+
+    if not app.config.get("TESTING"):
+        def _startup_prewarm_home():
+            try:
+                rows = device_db.query(
+                    "SELECT key, value FROM settings WHERE key IN ('language', 'title_language')"
+                )
+                cfg = {r["key"]: r["value"] for r in rows}
+                loc = cfg.get("language") or "en"
+                tl = cfg.get("title_language")
+                p_lang = "en-US" if (loc != "tr" or tl == "original") else "tr-TR"
+                disk = _read_home_feeds_disk(p_lang)
+                if disk is not None:
+                    ts, feeds = disk
+                    with _home_feeds_lock:
+                        _home_feeds_mem[p_lang] = (ts, feeds)
+                    if (time.time() - ts) >= _HOME_FEED_SOFT_TTL:
+                        _schedule_home_feeds_refresh(p_lang)
+                else:
+                    _schedule_home_feeds_refresh(p_lang)
+            except Exception:
+                pass
+
+        Thread(target=_startup_prewarm_home, name="home-prewarm", daemon=True).start()
+
+    @app.get("/home")
+    def home():
+        _auto_warm_media()
+        locale = content_locale()
+        t_lang = title_language()
+        p_lang = provider_language()
+
+        feeds = _get_home_feeds(p_lang)
+        raw_day = feeds.get("trending/movie/day") or []
+        raw_week = feeds.get("trending/movie/week") or []
+        raw_pop = feeds.get("movie/popular") or []
+        raw_now = feeds.get("movie/now_playing") or []
+        raw_top = feeds.get("movie/top_rated") or []
+
+        def _extract_summaries(raw_items, limit):
+            seen, summaries = set(), []
+            for item in raw_items:
+                mid = item.get("id")
+                if type(mid) is int and mid > 0 and mid not in seen:
+                    seen.add(mid)
+                    summaries.append(movie_summary(item))
+                if len(summaries) >= limit:
+                    break
+            return summaries
+
+        raw_rails = (
+            _extract_summaries(raw_day, 4),
+            _extract_summaries(raw_week, 12),
+            _extract_summaries(raw_pop, 12),
+            _extract_summaries(raw_now, 12),
+            _extract_summaries(raw_top, 12),
+        )
+        recent_rows = db.query(
+            "SELECT id,title,year,status,rating,favorite,tmdb_id,poster_path,catalog_pending "
+            "FROM movies WHERE deleted_at IS NULL ORDER BY order_key DESC, id DESC LIMIT 6"
+        )
+        watchlist_rows = db.query(
+            "SELECT id,title,year,status,rating,favorite,tmdb_id,poster_path,catalog_pending "
+            "FROM movies WHERE deleted_at IS NULL AND status='Watchlist' "
+            "ORDER BY order_key DESC, id DESC LIMIT 6"
+        )
+        top_library_rows = db.query(
+            "SELECT id,title,year,status,rating,favorite,tmdb_id,poster_path,catalog_pending "
+            "FROM movies WHERE deleted_at IS NULL AND rating >= 8 "
+            "ORDER BY rating DESC, favorite DESC, order_key DESC, id DESC LIMIT 6"
+        )
+        all_ids = [
+            m.get("tmdb_id")
+            for group in (*raw_rails, recent_rows, watchlist_rows, top_library_rows)
+            for m in group
+            if m.get("tmdb_id")
+        ]
+        rail_ids = [
+            m.get("tmdb_id")
+            for group in raw_rails
+            for m in group
+            if m.get("tmdb_id")
+        ]
+        preloaded = catalog.cached(all_ids)
+        membership = db.membership(rail_ids)
+
+        def _prepare_home_films(summaries):
+            presented = catalog.present(
+                summaries, locale, preloaded=preloaded, title_language=t_lang
+            )
+            prepared = []
+            for m in presented:
+                lib = membership.get(m["tmdb_id"])
+                score = m.get("score_percent")
+                prepared.append(
+                    dict(
+                        m,
+                        id=m["tmdb_id"],
+                        vote_average=round(score / 10.0, 1) if score else None,
+                        in_library=bool(lib),
+                        local_id=lib["id"] if lib else None,
+                    )
+                )
+            return prepared
+
+        spotlight_films, trending_films, popular_films, now_playing_films, top_rated_films = (
+            _prepare_home_films(s) for s in raw_rails
+        )
+        if not spotlight_films and trending_films:
+            spotlight_films = trending_films[:4]
+
+        recent_library = catalog.present(
+            recent_rows, locale, preloaded=preloaded, title_language=t_lang
+        )
+        watchlist_films = catalog.present(
+            watchlist_rows, locale, preloaded=preloaded, title_language=t_lang
+        )
+        top_library_films = catalog.present(
+            top_library_rows, locale, preloaded=preloaded, title_language=t_lang
+        )
+        library_stats = db.library_stats()
+        home_backdrop = None
+        if spotlight_films:
+            first = spotlight_films[0]
+            if first.get("backdrop_url") or first.get("poster_url"):
+                home_backdrop = {
+                    "url": first.get("backdrop_url") or first.get("poster_url"),
+                    "title": first["title"],
+                }
+        if not home_backdrop and recent_library:
+            for item in recent_library:
+                if item.get("backdrop_url"):
+                    home_backdrop = {"url": item["backdrop_url"], "title": item["title"]}
+                    break
+        return render_template(
+            "home.html",
+            spotlight_films=spotlight_films,
+            trending_films=trending_films,
+            popular_films=popular_films,
+            now_playing_films=now_playing_films,
+            top_rated_films=top_rated_films,
+            recent_library=recent_library,
+            watchlist_films=watchlist_films,
+            top_library_films=top_library_films,
+            library_stats=library_stats,
+            home_backdrop=home_backdrop,
+        )
 
     @app.get("/")
     def index():
@@ -309,6 +702,13 @@ def create_app(config=None):
         sort = request.args.get("sort", "")
         sort = sort if sort in SORT_SQL else ""
         query = request.args.get("q", "").strip()[:200]
+        custom_shelves = db.list_shelves() if status != "trash" else []
+        raw_shelf = request.args.get("shelf", "").strip()
+        active_shelf_id = None
+        if status != "trash" and raw_shelf.isascii() and raw_shelf.isdecimal():
+            cand_shelf = int(raw_shelf)
+            if any(sh["id"] == cand_shelf for sh in custom_shelves):
+                active_shelf_id = cand_shelf
         clauses = [
             "deleted_at IS NOT NULL" if status == "trash" else "deleted_at IS NULL"
         ]
@@ -318,6 +718,11 @@ def create_app(config=None):
             params.append(status)
         elif status == "favorite":
             clauses.append("favorite=1")
+        if active_shelf_id is not None:
+            clauses.append(
+                "id IN (SELECT movie_id FROM shelf_movies WHERE shelf_id=?)"
+            )
+            params.append(active_shelf_id)
         if query:
             clauses.append("""(search_fold(title) LIKE search_fold(?) ESCAPE '\\' OR EXISTS (
                 SELECT 1 FROM movie_metadata c WHERE c.tmdb_id=movies.tmdb_id AND (
@@ -336,17 +741,28 @@ def create_app(config=None):
         ]["total"]
         pages = max(1, (count + 35) // 36)
         page = integer(request.args.get("page"), maximum=pages)
+        if active_shelf_id is not None and not sort:
+            order_clause = (
+                "(SELECT sm.position FROM shelf_movies sm "
+                "WHERE sm.shelf_id=? AND sm.movie_id=movies.id) ASC, id ASC"
+            )
+            movie_query_params = [*params, active_shelf_id, (page - 1) * 36]
+        else:
+            order_clause = SORT_SQL[sort]
+            movie_query_params = [*params, (page - 1) * 36]
         movies = db.query(
             "SELECT * FROM movies WHERE "
             + where
             + " ORDER BY "
-            + SORT_SQL[sort]
+            + order_clause
             + " LIMIT 36 OFFSET ?",
-            *params,
-            (page - 1) * 36,
+            *movie_query_params,
         )
-        pending = catalog.schedule(movies)
+        locale = content_locale()
+        t_lang = title_language()
+        want_tr_poster = locale == "tr" and t_lang == "localized"
         stats = db.library_stats()
+        pool = []
         library_backdrop = None
         if status != "trash":
             pool = db.query(
@@ -354,29 +770,45 @@ def create_app(config=None):
                 "WHERE deleted_at IS NULL AND (favorite=1 OR rating>=8) "
                 "ORDER BY favorite DESC, COALESCE(rating,0) DESC, id DESC LIMIT 80"
             )
-            if pool:
-                catalog.schedule(pool)
-                candidates = [
-                    m
-                    for m in catalog.present(pool, content_locale())
-                    if m.get("backdrop_url")
-                ]
-                if candidates:
-                    last_id = session.get("last_library_backdrop_id")
-                    fresh = [m for m in candidates if m["id"] != last_id]
-                    chosen = secrets.choice(fresh or candidates)
-                    session["last_library_backdrop_id"] = chosen["id"]
-                    library_backdrop = {
-                        "url": chosen["backdrop_url"],
-                        "title": chosen["title"],
-                        "year": chosen.get("year"),
-                        "movie_id": chosen["id"],
-                    }
+        all_ids = [
+            m.get("tmdb_id")
+            for m in (*movies, *pool)
+            if m.get("tmdb_id")
+        ]
+        preloaded = catalog.cached(all_ids)
+        pending = catalog.schedule(
+            movies, preloaded=preloaded, want_tr_poster=want_tr_poster
+        )
+        if pool:
+            catalog.schedule(pool, preloaded=preloaded, want_tr_poster=False)
+            candidates = [
+                m
+                for m in catalog.present(
+                    pool, locale, preloaded=preloaded, title_language=t_lang
+                )
+                if m.get("backdrop_url")
+            ]
+            if candidates:
+                last_id = session.get("last_library_backdrop_id")
+                fresh = [m for m in candidates if m["id"] != last_id]
+                chosen = secrets.choice(fresh or candidates)
+                session["last_library_backdrop_id"] = chosen["id"]
+                library_backdrop = {
+                    "url": chosen["backdrop_url"],
+                    "title": chosen["title"],
+                    "year": chosen.get("year"),
+                    "movie_id": chosen["id"],
+                }
+        _auto_warm_media()
+        cookie_view = request.cookies.get("mml_view", "cards")
+        library_view = cookie_view if cookie_view in ("shelf", "posters", "cards") else "cards"
         return render_template(
             "index.html",
             movies=[
                 dict(m, metadata_pending=m.get("tmdb_id") in pending)
-                for m in catalog.present(movies, content_locale())
+                for m in catalog.present(
+                    movies, locale, preloaded=preloaded, title_language=t_lang
+                )
             ],
             stats=stats,
             status_filter=status,
@@ -387,7 +819,102 @@ def create_app(config=None):
             page=page,
             pages=pages,
             library_backdrop=library_backdrop,
+            custom_shelves=custom_shelves,
+            active_shelf_id=active_shelf_id,
+            library_view=library_view,
         )
+
+    @app.get("/api/shelves")
+    def api_shelves():
+        locale = content_locale()
+        t_lang = title_language()
+        rows = db.query(
+            "SELECT id,title,year,status,rating,favorite,tmdb_id,poster_path,catalog_pending "
+            "FROM movies WHERE deleted_at IS NULL ORDER BY order_key DESC, id DESC LIMIT 500"
+        )
+        presented = catalog.present(rows, locale, title_language=t_lang)
+        return jsonify(
+            shelves=db.list_shelves(),
+            movies=[
+                {
+                    "id": m["id"],
+                    "title": m["title"],
+                    "search_title": m.get("search_title") or m["title"],
+                    "year": m.get("year"),
+                    "rating": m.get("rating"),
+                    "poster_path": m.get("poster_path") or "",
+                }
+                for m in presented
+            ],
+        )
+
+    @app.post("/shelves")
+    def create_shelf():
+        payload = request.get_json(silent=True) if request.is_json else None
+        name = (
+            payload.get("name", "")
+            if isinstance(payload, dict)
+            else request.form.get("name", "")
+        )
+        try:
+            shelf = db.create_shelf(name)
+        except ValueError as error:
+            return jsonify(error=t(str(error))), 422
+        return jsonify(ok=True, shelf=shelf, shelves=db.list_shelves()), 201
+
+    @app.post("/shelves/<int:shelf_id>/rename")
+    def rename_shelf(shelf_id):
+        payload = request.get_json(silent=True) if request.is_json else None
+        name = (
+            payload.get("name", "")
+            if isinstance(payload, dict)
+            else request.form.get("name", "")
+        )
+        try:
+            shelf = db.rename_shelf(shelf_id, name)
+        except ValueError as error:
+            code = 404 if "not found" in str(error).lower() else 422
+            return jsonify(error=t(str(error))), code
+        return jsonify(ok=True, shelf=shelf, shelves=db.list_shelves())
+
+    @app.post("/shelves/<int:shelf_id>/delete")
+    def delete_shelf(shelf_id):
+        if not db.delete_shelf(shelf_id):
+            return jsonify(error=t("Shelf not found.")), 404
+        return jsonify(ok=True, shelves=db.list_shelves())
+
+    @app.post("/shelves/<int:shelf_id>/movies")
+    def set_shelf_movies(shelf_id):
+        payload = request.get_json(silent=True) if request.is_json else None
+        if isinstance(payload, dict):
+            raw_ids = payload.get("movie_ids", [])
+        else:
+            raw_text = request.form.get("movie_ids", "[]")
+            try:
+                raw_ids = json.loads(raw_text)
+            except ValueError:
+                return jsonify(error=t("Invalid movie list.")), 422
+        if not isinstance(raw_ids, list):
+            return jsonify(error=t("Invalid movie list.")), 422
+        try:
+            shelf = db.set_shelf_movies(shelf_id, raw_ids)
+        except ValueError as error:
+            return jsonify(error=t(str(error))), 404
+        return jsonify(ok=True, shelf=shelf, shelves=db.list_shelves())
+
+    @app.post("/shelves/reorder")
+    def reorder_shelves():
+        payload = request.get_json(silent=True) if request.is_json else None
+        if isinstance(payload, dict):
+            raw_ids = payload.get("shelf_ids", [])
+        else:
+            try:
+                raw_ids = json.loads(request.form.get("shelf_ids", "[]"))
+            except ValueError:
+                return jsonify(error=t("Invalid shelf order.")), 422
+        if not isinstance(raw_ids, list):
+            return jsonify(error=t("Invalid shelf order.")), 422
+        return jsonify(ok=True, shelves=db.reorder_shelves(raw_ids))
 
     @app.get("/api/library/metadata")
     def library_metadata():
@@ -420,7 +947,9 @@ def create_app(config=None):
                     "backdrop_url": m.get("backdrop_url"),
                     "pending": m.get("tmdb_id") in pending,
                 }
-                for m in catalog.present(rows, content_locale())
+                for m in catalog.present(
+                    rows, content_locale(), title_language=title_language()
+                )
             ],
         )
 
@@ -445,8 +974,10 @@ def create_app(config=None):
             "company": ["company"],
         }.get(request.args.get("type"), ["movie", "actor", "director"])
 
-    def search_data(query, kind, page, categories=None, locale=None):
+    def search_data(query, kind, page, categories=None, locale=None, title_lang=None, p_lang=None):
         locale = locale or content_locale()
+        title_lang = title_lang or title_language()
+        p_lang = p_lang or provider_language()
         if kind == "all":
             # All shares the same role filter and cache as Actors & Directors.
             categories = (
@@ -473,7 +1004,14 @@ def create_app(config=None):
                     (
                         label,
                         pool.submit(
-                            search_data, query, source, page, categories, locale
+                            search_data,
+                            query,
+                            source,
+                            page,
+                            categories,
+                            locale,
+                            title_lang,
+                            p_lang,
                         ),
                     )
                     for source, label in sources
@@ -512,12 +1050,12 @@ def create_app(config=None):
         source = kind
         params = {"query": query, "page": page}
         if kind != "company":
-            params.update(
-                language="tr-TR" if locale == "tr" else "en-US", include_adult="false"
-            )
+            params.update(language=p_lang, include_adult="false")
         data = tmdb.get("search/" + source, **params)
         if kind == "movie":
-            results = annotate(unique_movies(data.get("results", []), locale))
+            results = annotate(
+                unique_movies(data.get("results", []), locale, title_lang)
+            )
         else:
             results, seen = [], set()
             for item in data.get("results", []):
@@ -537,9 +1075,11 @@ def create_app(config=None):
                             item.get("profile_path") or item.get("logo_path"), "w185"
                         ),
                         "description": ", ".join(
-                            display_summary(dict(m, title=m.get("title", "")), locale)[
-                                "title"
-                            ]
+                            display_summary(
+                                dict(m, title=m.get("title", "")),
+                                locale,
+                                title_language=title_lang,
+                            )["title"]
                             for m in item.get("known_for", [])
                             if m.get("media_type") == "movie"
                         ),
@@ -650,7 +1190,9 @@ def create_app(config=None):
                 "poster_path": m.get("poster_path"),
                 "url": url_for("movie", movie_id=m["id"]),
             }
-            for m in catalog.present(local_rows, content_locale())
+            for m in catalog.present(
+                local_rows, content_locale(), title_language=title_language()
+            )
         ]
         catalog_items = []
         try:
@@ -712,6 +1254,7 @@ def create_app(config=None):
                 temp = Path(output.name)
                 output.write(image)
             os.replace(temp, target)
+            media.note_saved(target.name)
             return f"/posters/{target.name}"
         except OSError:
             return remote
@@ -722,11 +1265,44 @@ def create_app(config=None):
     @app.get("/posters/<path:filename>")
     def poster_file(filename):
         return send_from_directory(
-            Path(app.config["DATA_DIR"]) / "posters", filename, max_age=86400
+            Path(app.config["DATA_DIR"]) / "posters", filename, max_age=2592000
         )
 
     def catalog_details(tmdb_id):
         return catalog.details(tmdb_id)
+
+    poster_executor = None
+    poster_executor_lock = Lock()
+
+    def queue_poster_download(target_db, movie_id, tmdb_id, remote):
+        nonlocal poster_executor
+        if not remote:
+            return
+        if app.config.get("TESTING"):
+            return
+
+        def _cache():
+            local_path = download_poster(tmdb_id, remote)
+            if local_path and local_path.startswith("/posters/"):
+                try:
+                    target_db.execute(
+                        "UPDATE movies SET poster_path=? WHERE id=? AND poster_path=?",
+                        local_path,
+                        movie_id,
+                        remote,
+                    )
+                except Exception:
+                    pass
+
+        try:
+            with poster_executor_lock:
+                if poster_executor is None:
+                    poster_executor = ThreadPoolExecutor(
+                        max_workers=2, thread_name_prefix="poster-cache"
+                    )
+                poster_executor.submit(_cache)
+        except RuntimeError:
+            pass
 
     def add_from_tmdb(status):
         try:
@@ -735,6 +1311,7 @@ def create_app(config=None):
                 raise ValueError
         except ValueError:
             abort(400, "Choose a valid movie.")
+        active_db = cloud.current().db
         with locks[tmdb_id % len(locks)]:
             existing = db.query("SELECT * FROM movies WHERE tmdb_id=?", tmdb_id)
             if existing:
@@ -742,6 +1319,12 @@ def create_app(config=None):
                 movie_id, created = existing[0]["id"], False
             else:
                 details = catalog_details(tmdb_id)
+                remote_poster = details["poster_url"]
+                poster_value = (
+                    download_poster(tmdb_id, remote_poster)
+                    if app.config.get("TESTING")
+                    else remote_poster
+                )
                 values = {
                     k: details.get(k)
                     for k in (
@@ -760,11 +1343,16 @@ def create_app(config=None):
                     watched_date=date.today().isoformat()
                     if status == "Watched"
                     else None,
-                    poster_path=download_poster(tmdb_id, details["poster_url"]),
+                    poster_path=poster_value,
                     cast_list=", ".join(details["cast"]),
                     entities_json=json.dumps(details["entities"]),
                 )
                 movie_id, created = db.add_tmdb(values)
+                if created and not app.config.get("TESTING"):
+                    if remote_poster:
+                        queue_poster_download(active_db, movie_id, tmdb_id, remote_poster)
+                    if details.get("backdrop_url"):
+                        media.queue("backdrop", tmdb_id, details["backdrop_url"])
         if wants_json():
             return jsonify(
                 id=movie_id,
@@ -791,7 +1379,12 @@ def create_app(config=None):
 
     @app.get("/catalog_movie/<int:tmdb_id>")
     def catalog_movie(tmdb_id):
-        details = catalog.present([catalog_details(tmdb_id)], content_locale())[0]
+        locale = content_locale()
+        t_lang = title_language()
+        raw_details = catalog_details(tmdb_id)
+        if locale == "tr" and t_lang == "localized" and catalog.background:
+            catalog.turkish_poster(tmdb_id)
+        details = catalog.present([raw_details], locale, title_language=t_lang)[0]
         details["library"] = db.membership([tmdb_id]).get(tmdb_id)
         details["backdrop_url"] = safe_backdrop_url(details.get("backdrop_url"))
         return render_template("catalog_movie.html", movie=details, tmdb=details)
@@ -801,7 +1394,9 @@ def create_app(config=None):
         row = db.movie(movie_id)
         if not row:
             abort(404, "This movie is not in your active library.")
-        row, details = catalog.library_detail(row, content_locale())
+        row, details = catalog.library_detail(
+            row, content_locale(), title_language=title_language()
+        )
         details["backdrop_url"] = safe_backdrop_url(details.get("backdrop_url"))
         return render_template("movie.html", movie=row, tmdb=details)
 
@@ -1085,7 +1680,9 @@ def create_app(config=None):
                 )
         return render_template(
             "edit.html",
-            movie=catalog.present([row], content_locale())[0],
+            movie=catalog.present(
+                [row], content_locale(), title_language=title_language()
+            )[0],
             next_url=next_url,
             error=error,
         ), 422 if error else 200
@@ -1184,7 +1781,36 @@ def create_app(config=None):
 
     @app.get("/settings")
     def settings():
-        return render_template("settings.html")
+        _auto_warm_media()
+        return render_template("settings.html", offline_media=media.stats(db))
+
+    @app.post("/settings/cache-media")
+    def cache_library_media():
+        want_tr = content_locale() == "tr" and title_language() == "localized"
+        queued = media.warm_library(db, catalog, want_tr_poster=want_tr)
+        if wants_json():
+            return jsonify(ok=True, queued=queued, stats=media.stats(db))
+        if content_locale() == "tr":
+            flash(
+                f"{queued} afiş/arka plan arka planda cihaza indiriliyor."
+                if queued
+                else "Tüm kütüphane afişlerin ve arka planların zaten bu cihazda kayıtlı."
+            )
+        else:
+            flash(
+                f"Caching {queued} posters and backdrops to this device in the background."
+                if queued
+                else "All library posters and backdrops are already cached offline on this device."
+            )
+        return redirect(url_for("settings"), code=303)
+
+    @app.get("/terms")
+    def terms_page():
+        return render_template("legal.html", doc="terms")
+
+    @app.get("/privacy")
+    def privacy_page():
+        return render_template("legal.html", doc="privacy")
 
     @app.get("/api/ui-language")
     def ui_language():
@@ -1270,13 +1896,27 @@ def create_app(config=None):
             choice,
         )
         # Capture the new locale for the confirmation and response headers.
-        from flask import g
-
         g.ui_language = choice
         if request.form.get("stay") == "1":
             return jsonify(language=choice, ok=True)
         flash(t("Language saved."))
         return redirect(url_for("settings"), code=303)
+
+    @app.post("/settings/title-language")
+    def change_title_language():
+        mode = request.form.get("mode", "").strip()
+        if mode not in ("original", "localized"):
+            abort(400, "Choose original or Turkish titles.")
+        device_db.execute(
+            "INSERT OR REPLACE INTO settings(key,value) VALUES ('title_language',?)",
+            mode,
+        )
+        g._mml_title_lang_raw = mode
+        _auto_warm_media(force=True)
+        if wants_json() or request.form.get("stay") == "1":
+            return jsonify(ok=True, title_language=mode)
+        flash(t("Title and poster language saved."))
+        return redirect(safe_path(request.form.get("next"), "/settings"), code=303)
 
     @app.post("/settings/import-external")
     def import_external():

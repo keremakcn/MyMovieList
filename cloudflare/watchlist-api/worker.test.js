@@ -41,8 +41,12 @@ test('movie discovery allows fixed routes and calendar-valid filters', () => {
     '/3/trending/movie/day?language=en-US&page=2',
     '/3/trending/movie/week?language=tr-TR',
     '/3/movie/top_rated?page=500',
+    '/3/movie/popular?language=tr-TR&include_adult=false&page=1',
+    '/3/movie/now_playing?language=en-US&include_adult=false&page=1',
+    '/3/movie/upcoming?language=en-US&page=1',
+    '/3/search/movie?query=Inception&year=2010&language=en-US',
     '/3/genre/movie/list?language=en-US',
-    '/3/discover/movie?primary_release_date.gte=2024-02-29&primary_release_date.lte=2024-12-31&with_genres=18,878&vote_count.gte=100&sort_by=primary_release_date.desc&include_video=false',
+    '/3/discover/movie?primary_release_date.gte=2024-02-29&primary_release_date.lte=2024-12-31&with_genres=18,878&vote_count.gte=100&vote_average.gte=7.8&sort_by=primary_release_date.desc&include_video=false',
     '/3/discover/movie?primary_release_date.gte=2000-02-29',
     '/3/discover/movie?primary_release_date.lte=1900-02-28',
   ];

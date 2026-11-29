@@ -1,5 +1,5 @@
 // Obsidian Screening Room UX Engine for MyShelf Web PWA (100% CSP-safe, zero inline HTML style attributes).
-import {entryTitle,entryYear,foldTitle,tmdbIdOf} from './library-model.mjs';
+import {displayMovieTitle,entryTitle,entryYear,foldTitle,tmdbIdOf} from './library-model.mjs';
 
 export const NOIR_SILHOUETTE_SVG=
   `<svg class="noir-silhouette-svg" viewBox="0 0 64 80" fill="none" aria-hidden="true">`+
@@ -19,7 +19,7 @@ export function withTransition(fn){
   }
 }
 
-export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSync,toast,openMovie,switchLanguage,setLibraryView,openImport}){
+export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSync,toast,openMovie,switchLanguage,switchTitleMode,setLibraryView,openImport}){
   const mq=window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduceMotion=mq.matches;
   mq.addEventListener?.('change',ev=>{reduceMotion=ev.matches;});
@@ -48,8 +48,10 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
     if(ambientCanvas){
       const ctx=ambientCanvas.getContext('2d');
       if(ctx){
-        const w=ambientCanvas.width=Math.min(window.innerWidth,960);
-        const h=ambientCanvas.height=Math.min(window.innerHeight,640);
+        const w=Math.min(window.innerWidth,960);
+        const h=Math.min(window.innerHeight,640);
+        if(ambientCanvas.width!==w)ambientCanvas.width=w;
+        if(ambientCanvas.height!==h)ambientCanvas.height=h;
         ctx.clearRect(0,0,w,h);
         const g1=ctx.createRadialGradient(w*0.52,h*0.14,12,w*0.52,h*0.14,w*0.58);
         g1.addColorStop(0,`rgba(${Math.round(amb.r1)},${Math.round(amb.g1)},${Math.round(amb.b1)},0.19)`);
@@ -71,6 +73,74 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
     if(!amb.raf)amb.raf=requestAnimationFrame(drawAmbient);
   }
   drawAmbient();
+
+  // 1b. Ambient Projector sync on 3D Shelf hover + anti-flicker row chunking (reserves full expansion headroom per row)
+  document.addEventListener('pointerenter',ev=>{
+    const card=ev.target instanceof Element ? ev.target.closest('.view-shelf .movie-card') : null;
+    if(!card)return;
+    const label=card.querySelector('.shelf-spine-title')?.textContent || card.querySelector('.poster-open')?.getAttribute('aria-label') || '';
+    if(label)setAmbientSeed(label);
+  },true);
+
+  let shelfObserver=null,observedGrid=null,shelfLayoutRaf=0;
+  function unwrapShelfRows(grid){
+    if(!grid)return;
+    const rows=[...grid.querySelectorAll(':scope > .shelf-row')];
+    if(!rows.length)return;
+    const frag=document.createDocumentFragment();
+    for(const row of rows){
+      while(row.firstElementChild)frag.appendChild(row.firstElementChild);
+      row.remove();
+    }
+    grid.appendChild(frag);
+  }
+  function layoutShelfRows(grid=document.getElementById('library-grid')){
+    if(!grid || !grid.isConnected)return;
+    if(!grid.classList.contains('view-shelf')){
+      unwrapShelfRows(grid);
+      return;
+    }
+    const cards=[...grid.querySelectorAll('.movie-card')];
+    if(!cards.length)return;
+    const styles=getComputedStyle(grid);
+    const padX=(parseFloat(styles.paddingLeft) || 0)+(parseFloat(styles.paddingRight) || 0);
+    const available=Math.max(280,(grid.clientWidth || window.innerWidth)-padX-4);
+    const narrow=window.innerWidth<=720;
+    const collapsed=narrow ? 52 : 64;
+    const gap=8;
+    const perRow=Math.max(1,Math.floor((available+gap)/(collapsed+gap)));
+    const existingRows=[...grid.querySelectorAll(':scope > .shelf-row')];
+    if(existingRows.length && existingRows.every((r,idx)=>r.children.length===(idx<existingRows.length-1 ? perRow : cards.length-idx*perRow))){
+      if(existingRows.reduce((s,r)=>s+r.children.length,0)===cards.length && grid.children.length===existingRows.length){
+        return;
+      }
+    }
+    const frag=document.createDocumentFragment();
+    for(let i=0;i<cards.length;i+=perRow){
+      const row=document.createElement('div');
+      row.className='shelf-row';
+      const end=Math.min(i+perRow,cards.length);
+      if(end-i===perRow && end-i>=4)row.classList.add('is-full-row');
+      for(let j=i;j<end;j++)row.appendChild(cards[j]);
+      frag.appendChild(row);
+    }
+    grid.replaceChildren(frag);
+    if(typeof ResizeObserver!=='undefined' && observedGrid!==grid){
+      shelfObserver?.disconnect();
+      observedGrid=grid;
+      shelfObserver=new ResizeObserver(()=>{
+        if(shelfLayoutRaf)cancelAnimationFrame(shelfLayoutRaf);
+        shelfLayoutRaf=requestAnimationFrame(()=>{
+          shelfLayoutRaf=0;
+          if(observedGrid?.isConnected && observedGrid.classList.contains('view-shelf'))layoutShelfRows(observedGrid);
+        });
+      });
+      shelfObserver.observe(grid);
+    }
+  }
+  function primeShelfPalettes(){
+    layoutShelfRows(document.getElementById('library-grid'));
+  }
 
   // 2. 3D Perspective Tilt + Specular Glare
   let tiltEl=null;
@@ -99,16 +169,45 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
     card.style.setProperty('--glare-opacity','1');
   },{passive:true});
 
-  // 3D Spatial Shelf tap-to-expand spine support
+  // 3D Spatial Shelf interaction: hover opens & auto-closes cleanly on desktop; clicking opens details without sticking open
+  const canHover=()=>window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   document.addEventListener('click',ev=>{
     const spine=ev.target.closest('.shelf-spine-face');
-    if(!spine)return;
-    const card=spine.closest('.movie-card');
-    const grid=card?.closest('.view-shelf');
-    if(!card || !grid)return;
-    const open=card.classList.contains('is-shelf-open');
-    grid.querySelectorAll('.movie-card.is-shelf-open').forEach(c=>c.classList.remove('is-shelf-open'));
-    if(!open)card.classList.add('is-shelf-open');
+    if(spine){
+      const card=spine.closest('.movie-card');
+      const grid=card?.closest('.view-shelf');
+      if(!card || !grid)return;
+      if(canHover()){
+        grid.querySelectorAll('.movie-card.is-shelf-open').forEach(c=>c.classList.remove('is-shelf-open'));
+        const openBtn=card.querySelector('.poster-open');
+        if(openBtn?.dataset.movie)openMovie(Number(openBtn.dataset.movie));
+        else if(openBtn?.dataset.custom)openMovie(null,openBtn.dataset.custom);
+        if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+        return;
+      }
+      const open=card.classList.contains('is-shelf-open');
+      grid.querySelectorAll('.movie-card.is-shelf-open').forEach(c=>c.classList.remove('is-shelf-open'));
+      if(!open)card.classList.add('is-shelf-open');
+      return;
+    }
+    const openCards=document.querySelectorAll('.view-shelf .movie-card.is-shelf-open');
+    if(openCards.length && !ev.target.closest('.view-shelf .movie-card')){
+      openCards.forEach(c=>c.classList.remove('is-shelf-open'));
+    }
+    const shelfPoster=ev.target.closest('.view-shelf .poster-open');
+    if(shelfPoster){
+      document.querySelectorAll('.view-shelf .movie-card.is-shelf-open').forEach(c=>c.classList.remove('is-shelf-open'));
+      setTimeout(()=>{if(document.activeElement===shelfPoster)shelfPoster.blur();},0);
+      return;
+    }
+    const shelfCopy=ev.target.closest('.view-shelf .card-copy-wrap');
+    if(shelfCopy && !ev.target.closest('button,a')){
+      const card=shelfCopy.closest('.movie-card');
+      const openBtn=card?.querySelector('.poster-open');
+      document.querySelectorAll('.view-shelf .movie-card.is-shelf-open').forEach(c=>c.classList.remove('is-shelf-open'));
+      if(openBtn?.dataset.movie)openMovie(Number(openBtn.dataset.movie));
+      else if(openBtn?.dataset.custom)openMovie(null,openBtn.dataset.custom);
+    }
   });
 
   // 3. Micro-Particle Heart Burst (<canvas>)
@@ -235,7 +334,7 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
       const meta=metaKeys.length ? await store.metadataBatch(metaKeys) : {};
       const libMatches=[];
       for(const entry of active){
-        const title=entryTitle(entry,meta,state.lang);
+        const title=entryTitle(entry,meta,state.lang,{mode:state.titleMode || 'original'});
         if(title && foldTitle(title).includes(qFold)){
           const id=tmdbIdOf(entry);
           const m=id ? meta[state.lang+':'+id] : null;
@@ -263,7 +362,7 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
         }) : ({
           thumb:image(r.poster_path,'w185'),
           symbol:'◈',
-          title:r.title || r.original_title || 'TMDB #'+r.id,
+          title:displayMovieTitle(r,'TMDB #'+r.id,{mode:state.titleMode || 'original'}),
           sub:[r.release_date?.slice(0,4),r.vote_average?'★ '+Number(r.vote_average).toFixed(1):''].filter(Boolean).join(' · '),
           catalogMovieId:r.id,
           run:()=>openMovie(r.id),
@@ -272,9 +371,10 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
     }
 
     const staticCmds=[
-      {group:'quick',title:t('cmdShelfView'),sub:t('viewShelf'),kbd:'1',run:()=>{setLibraryView('shelf');if(location.pathname!=='/library')navigate('/library');else render();}},
-      {group:'quick',title:t('cmdPosterView'),sub:t('viewPosters'),kbd:'2',run:()=>{setLibraryView('posters');if(location.pathname!=='/library')navigate('/library');else render();}},
-      {group:'quick',title:t('cmdEditorialView'),sub:t('viewEditorial'),kbd:'3',run:()=>{setLibraryView('editorial');if(location.pathname!=='/library')navigate('/library');else render();}},
+      {group:'quick',title:t('cmdEditorialView'),sub:t('viewEditorial'),kbd:'1',run:()=>{setLibraryView('editorial');if(location.pathname!=='/library')navigate('/library');else render();}},
+      {group:'quick',title:t('cmdShelfView'),sub:t('viewShelf'),kbd:'2',run:()=>{setLibraryView('shelf');if(location.pathname!=='/library')navigate('/library');else render();}},
+      {group:'quick',title:t('cmdPosterView'),sub:t('viewPosters'),kbd:'3',run:()=>{setLibraryView('posters');if(location.pathname!=='/library')navigate('/library');else render();}},
+      ...(state.lang==='tr' && switchTitleMode ? [{group:'quick',title:t('cmdSwitchTitleMode')+' → '+(state.titleMode==='original'?t('titleModeShortLoc'):t('titleModeShortOrig')),sub:'The Godfather / Baba',kbd:'Aa',run:()=>switchTitleMode()}] : []),
       {group:'quick',title:t('cmdSwitchLang')+' → '+(state.lang==='tr'?'English (EN)':'Türkçe (TR)'),sub:'TR / EN',kbd:state.lang==='tr'?'EN':'TR',run:()=>switchLanguage()},
       {group:'quick',title:t('importExternal'),sub:'.zip / .csv',kbd:'↗',run:()=>openImport()},
       {group:'nav',title:t('library'),sub:'/library',kbd:'G L',run:()=>navigate('/library')},
@@ -327,5 +427,5 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
     }
   },true);
 
-  return {openSpotlight,setAmbientSeed};
+  return {openSpotlight,setAmbientSeed,primeShelfPalettes,layoutShelfRows,unwrapShelfRows};
 }

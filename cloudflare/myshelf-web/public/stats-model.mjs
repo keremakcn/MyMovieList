@@ -44,7 +44,7 @@ function lookup(map,key){
 }
 
 // Merge localized + fallback metadata so localized titles pair with cached runtime/credits/genres from either key.
-function resolvedMetadata(entry,metadataMap,lang='en'){
+function resolvedMetadata(entry,metadataMap,lang='en',titleMode='original'){
   const id=tmdbIdOf(entry);
   if(id===null)return null;
   const fallback=lang==='tr' ? 'en' : 'tr';
@@ -53,6 +53,8 @@ function resolvedMetadata(entry,metadataMap,lang='en'){
   const generic=lookup(metadataMap,'tmdb:'+id) || lookup(metadataMap,String(id));
   const features=lookup(metadataMap,'recommendation-features:'+id);
   if(!primary && !secondary && !generic && !features)return null;
+  const origLang=String(primary?.original_language || secondary?.original_language || generic?.original_language || '').toLowerCase();
+  const preferOriginalArt=lang==='tr' && titleMode==='original' && origLang!=='tr';
   return {...features,...generic,...secondary,...primary,
     runtime:primary?.runtime ?? secondary?.runtime ?? generic?.runtime ?? null,
     genres:primary?.genres?.length ? primary.genres : secondary?.genres?.length ? secondary.genres : generic?.genres || null,
@@ -60,7 +62,8 @@ function resolvedMetadata(entry,metadataMap,lang='en'){
     credits:primary?.credits?.cast || primary?.credits?.crew ? primary.credits : secondary?.credits?.cast || secondary?.credits?.crew ? secondary.credits : generic?.credits || null,
     production_companies:primary?.production_companies?.length ? primary.production_companies : secondary?.production_companies?.length ? secondary.production_companies : generic?.production_companies || null,
     vote_average:primary?.vote_average ?? secondary?.vote_average ?? generic?.vote_average ?? features?.vote_average ?? null,
-    poster_path:primary?.poster_path ?? secondary?.poster_path ?? generic?.poster_path ?? null,
+    poster_path:(preferOriginalArt ? (secondary?.poster_path ?? primary?.poster_path) : (primary?.poster_path ?? secondary?.poster_path)) ?? generic?.poster_path ?? null,
+    backdrop_path:(preferOriginalArt ? (secondary?.backdrop_path ?? primary?.backdrop_path) : (primary?.backdrop_path ?? secondary?.backdrop_path)) ?? generic?.backdrop_path ?? null,
   };
 }
 
@@ -153,8 +156,10 @@ function rankStudios(entries,metaByKey,lang){
       seenInFilm.add(sKey);
       let bucket=byStudio.get(sKey);
       if(!bucket){
-        bucket={id,name,count:0,ratingSum:0,ratingCount:0};
+        bucket={id,name,logo_path:company?.logo_path || null,count:0,ratingSum:0,ratingCount:0};
         byStudio.set(sKey,bucket);
+      }else if(!bucket.logo_path && company?.logo_path){
+        bucket.logo_path=company.logo_path;
       }
       bucket.count++;
       if(rating!==null){bucket.ratingSum+=rating;bucket.ratingCount++;}
@@ -164,6 +169,7 @@ function rankStudios(entries,metaByKey,lang){
     .map(b=>({
       id:b.id,
       name:b.name,
+      logo_path:b.logo_path,
       count:b.count,
       avgRating:b.ratingCount ? round1(b.ratingSum/b.ratingCount) : null,
     }))
@@ -171,7 +177,7 @@ function rankStudios(entries,metaByKey,lang){
     .slice(0,6);
 }
 
-function makeRecordRef(entry,metadataMap,meta,lang,runtimeOverride=null){
+function makeRecordRef(entry,metadataMap,meta,lang,runtimeOverride=null,titleMode='original'){
   const tmdbId=tmdbIdOf(entry);
   const rawRt=runtimeOverride!==null ? runtimeOverride : Number(meta?.runtime);
   const runtime=Number.isFinite(rawRt) && rawRt>0 && rawRt<=MAX_RUNTIME ? Math.round(rawRt) : null;
@@ -179,19 +185,21 @@ function makeRecordRef(entry,metadataMap,meta,lang,runtimeOverride=null){
   return {
     key:entry.key,
     tmdbId,
-    title:entryTitle(entry,metadataMap,lang) || (tmdbId ? 'TMDB #'+tmdbId : ''),
+    title:entryTitle(entry,metadataMap,lang,{mode:titleMode}) || (tmdbId ? 'TMDB #'+tmdbId : ''),
     year:Number.isInteger(y) && y>=1800 && y<=2200 ? y : null,
     runtime,
     rating:validRating(entry.data?.rating) ? entry.data.rating : null,
+    poster_path:meta?.poster_path || null,
+    backdrop_path:meta?.backdrop_path || null,
   };
 }
 
-export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Date().getFullYear()}={}){
+export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Date().getFullYear(),titleMode='original'}={}){
   const currentYear=new Date().getFullYear();
   const targetYear=Number.isInteger(year) && year>=1800 && year<=2200 ? year : currentYear;
   const rawList=Array.isArray(entries) ? entries : Object.values(entries || {});
   const active=rawList.filter(x=>x && x.data && !x.data.deleted_at);
-  const metaByKey=new Map(active.map(e=>[e.key,resolvedMetadata(e,metadataMap,lang)]));
+  const metaByKey=new Map(active.map(e=>[e.key,resolvedMetadata(e,metadataMap,lang,titleMode)]));
 
   let watched=0,watchlist=0,favorites=0,rated=0,ratingSum=0,withNotes=0,watchedThisYear=0,totalMinutes=0,runtimeCount=0;
   const ratingCounts=new Array(11).fill(0);
@@ -263,14 +271,14 @@ export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Da
         else if(rt<120)runtimeBucketCounts.feature++;
         else if(rt<150)runtimeBucketCounts.extended++;
         else runtimeBucketCounts.epic++;
-        if(!longestRecord || rt>longestRecord.runtime)longestRecord=makeRecordRef(entry,metadataMap,meta,lang,rt);
-        if(!shortestRecord || rt<shortestRecord.runtime)shortestRecord=makeRecordRef(entry,metadataMap,meta,lang,rt);
+        if(!longestRecord || rt>longestRecord.runtime)longestRecord=makeRecordRef(entry,metadataMap,meta,lang,rt,titleMode);
+        if(!shortestRecord || rt<shortestRecord.runtime)shortestRecord=makeRecordRef(entry,metadataMap,meta,lang,rt,titleMode);
       }
     }
     const relYear=entryYear(entry,metadataMap,lang);
     if(Number.isInteger(relYear) && relYear>=1800 && relYear<=2200){
-      if(!oldestRecord || relYear<oldestRecord.year)oldestRecord=makeRecordRef(entry,metadataMap,meta,lang);
-      if(!newestRecord || relYear>newestRecord.year)newestRecord=makeRecordRef(entry,metadataMap,meta,lang);
+      if(!oldestRecord || relYear<oldestRecord.year)oldestRecord=makeRecordRef(entry,metadataMap,meta,lang,null,titleMode);
+      if(!newestRecord || relYear>newestRecord.year)newestRecord=makeRecordRef(entry,metadataMap,meta,lang,null,titleMode);
     }
   }
 
@@ -375,7 +383,7 @@ export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Da
       return {
         key:entry.key,
         tmdbId,
-        title:entryTitle(entry,metadataMap,lang) || (tmdbId ? 'TMDB #'+tmdbId : ''),
+        title:entryTitle(entry,metadataMap,lang,{mode:titleMode}) || (tmdbId ? 'TMDB #'+tmdbId : ''),
         year:entryYear(entry,metadataMap,lang),
         poster_path:meta?.poster_path || null,
         rating:entry.data.rating,
@@ -505,5 +513,188 @@ export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Da
     topActors,
     topStudios,
     highestRated,
+  };
+}
+
+export function studioMonogram(name){
+  const cleaned=String(name || '').trim();
+  if(!cleaned)return '◈';
+  const parts=cleaned.split(/[\s\-/&·]+/).filter(Boolean);
+  if(parts.length===1){
+    const tok=parts[0].replace(/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]/g,'');
+    return (tok.length<=3 ? tok : tok.slice(0,2)).toUpperCase() || '◈';
+  }
+  const skip=new Set(['the','of','and','pictures','productions','films','film','studios','studio','entertainment','company','inc','llc']);
+  const kept=parts.filter(p=>!skip.has(p.toLowerCase().replace(/\.$/,'')));
+  const src=kept.length ? kept : parts;
+  const letters=src.slice(0,2).map(p=>p.replace(/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]/g,'').slice(0,1)).join('');
+  return letters.toUpperCase() || cleaned.slice(0,2).toUpperCase();
+}
+
+function buildMonthlyWave(monthlyActivity){
+  const width=560,padL=26,padR=26,topY=28,baseline=144;
+  const spanX=width-padL-padR,spanY=baseline-topY;
+  const peak=Math.max(0,...monthlyActivity.map(m=>m.count));
+  const points=monthlyActivity.map((item,idx)=>{
+    const x=round1(padL+(idx/11)*spanX);
+    const ratio=peak>0 ? item.count/peak : 0;
+    const y=round1(baseline-ratio*spanY);
+    return {month:item.month,count:item.count,x,y,isPeak:peak>0 && item.count===peak};
+  });
+  if(!points.length){
+    return {width,height:172,baseline,gridLines:[36,72,108],points:[],linePath:'',areaPath:'',hasData:false};
+  }
+  const cmds=[`M ${points[0].x},${points[0].y}`];
+  for(let i=0;i<points.length-1;i++){
+    const p0=points[i],p1=points[i+1],dx=(p1.x-p0.x)*0.42;
+    cmds.push(`C ${round1(p0.x+dx)},${p0.y} ${round1(p1.x-dx)},${p1.y} ${p1.x},${p1.y}`);
+  }
+  const linePath=cmds.join(' ');
+  const areaPath=`${linePath} L ${points[points.length-1].x},${baseline} L ${points[0].x},${baseline} Z`;
+  return {width,height:172,baseline,gridLines:[36,72,108],points,linePath,areaPath,hasData:peak>0};
+}
+
+// Privacy-safe view extras for Web /stats: NEVER reads or includes personal notes.
+export function buildWebStatsExtras(entries,metadataMap,stats,{lang='en',titleMode='original'}={}){
+  const targetYear=stats.year;
+  const rawList=Array.isArray(entries) ? entries : Object.values(entries || {});
+  const active=rawList.filter(x=>x && x.data && !x.data.deleted_at);
+  const metaByKey=new Map(active.map(e=>[e.key,resolvedMetadata(e,metadataMap,lang,titleMode)]));
+
+  const byDate=Object.create(null);
+  const byMonth=Object.create(null);
+  for(let m=1;m<=12;m++)byMonth[String(m)]=[];
+  const byWeekday=Object.create(null);
+  for(let d=0;d<7;d++)byWeekday[String(d)]=[];
+  const byRating=Object.create(null);
+  for(let r=1;r<=10;r++)byRating[String(r)]=[];
+  const byGenre=Object.create(null);
+  const byDecade=Object.create(null);
+  const byRuntime={short:[],feature:[],extended:[],epic:[]};
+  const studioFilmMap=new Map();
+
+  const genreCanonical=new Map((stats.topGenres || []).map(g=>[foldTitle(g.name),g.name]));
+  const watchedEntries=active.filter(e=>e.data.status==='Watched');
+  const genreUsesWatched=watchedEntries.some(e=>extractGenres(e,metaByKey.get(e.key),lang).length>0);
+
+  const pushTo=(obj,k,item)=>{if(!obj[k])obj[k]=[];obj[k].push(item);};
+
+  for(const entry of active){
+    const d=entry.data,meta=metaByKey.get(entry.key);
+    const isWatched=d.status==='Watched';
+    const tmdbId=tmdbIdOf(entry);
+    const y=entryYear(entry,metadataMap,lang);
+    const rawRt=Number(meta?.runtime);
+    const rt=Number.isFinite(rawRt) && rawRt>0 && rawRt<=MAX_RUNTIME ? Math.round(rawRt) : null;
+    const film={
+      key:entry.key,
+      tmdbId,
+      title:entryTitle(entry,metadataMap,lang,{mode:titleMode}) || (tmdbId ? 'TMDB #'+tmdbId : ''),
+      year:Number.isInteger(y) && y>=1800 && y<=2200 ? y : null,
+      runtime:rt,
+      rating:validRating(d.rating) ? d.rating : null,
+      favorite:Boolean(d.favorite),
+      poster_path:meta?.poster_path || null,
+      backdrop_path:meta?.backdrop_path || null,
+      watched_date:typeof d.watched_date==='string' && d.watched_date.trim() ? d.watched_date.trim() : null,
+      status:d.status || 'Watchlist',
+    };
+
+    if(film.rating!==null)byRating[String(film.rating)].push(film);
+
+    if(isWatched && typeof d.watched_date==='string'){
+      const match=DATE_RE.exec(d.watched_date);
+      if(match){
+        const wYear=Number(match[1]),wMonth=Number(match[2]);
+        if(wYear===targetYear && wMonth>=1 && wMonth<=12)byMonth[String(wMonth)].push(film);
+        if(match[3] && wYear>=1800 && wYear<=2200 && wMonth>=1 && wMonth<=12){
+          const wDay=Number(match[3]);
+          const dt=new Date(Date.UTC(wYear,wMonth-1,wDay));
+          if(dt.getUTCFullYear()===wYear && dt.getUTCMonth()===wMonth-1 && dt.getUTCDate()===wDay){
+            byWeekday[String((dt.getUTCDay()+6)%7)].push(film);
+            if(wYear===targetYear){
+              const isoDay=`${String(wYear).padStart(4,'0')}-${String(wMonth).padStart(2,'0')}-${String(wDay).padStart(2,'0')}`;
+              pushTo(byDate,isoDay,film);
+            }
+          }
+        }
+      }
+    }
+
+    if(isWatched && rt!==null){
+      if(rt<90)byRuntime.short.push(film);
+      else if(rt<120)byRuntime.feature.push(film);
+      else if(rt<150)byRuntime.extended.push(film);
+      else byRuntime.epic.push(film);
+    }
+
+    if(!genreUsesWatched || isWatched){
+      for(const g of extractGenres(entry,meta,lang)){
+        const canonical=genreCanonical.get(g.key) || g.name;
+        pushTo(byGenre,canonical,film);
+      }
+    }
+
+    if(film.year!==null){
+      pushTo(byDecade,`${Math.floor(film.year/10)*10}s`,film);
+    }
+
+    if(isWatched){
+      const companies=Array.isArray(meta?.production_companies) ? meta.production_companies : Array.isArray(meta?.entities?.companies) ? meta.entities.companies : [];
+      for(const comp of companies){
+        const cid=Number.isSafeInteger(comp?.id) && comp.id>0 ? 'id:'+comp.id : null;
+        const cname=String(comp?.name || '').trim();
+        const sKey=cid || (cname ? 'name:'+foldTitle(cname) : null);
+        if(!sKey)continue;
+        if(!studioFilmMap.has(sKey))studioFilmMap.set(sKey,[]);
+        studioFilmMap.get(sKey).push(film);
+      }
+    }
+  }
+
+  const sortFilms=arr=>arr.sort((a,b)=>(b.rating ?? 0)-(a.rating ?? 0) || (b.favorite?1:0)-(a.favorite?1:0) || (b.year ?? 0)-(a.year ?? 0) || a.title.localeCompare(b.title));
+  for(const bucket of [byDate,byMonth,byWeekday,byRating,byGenre,byDecade,byRuntime]){
+    for(const items of Object.values(bucket))sortFilms(items);
+  }
+
+  const heatmapTitles=Object.create(null);
+  for(const [dKey,items] of Object.entries(byDate)){
+    const names=items.slice(0,3).map(f=>f.title);
+    heatmapTitles[dKey]=names.join(', ')+(items.length>3 ? ` +${items.length-3}` : '');
+  }
+
+  const decadePosters=Object.create(null);
+  for(const [decKey,items] of Object.entries(byDecade)){
+    decadePosters[decKey]=items.filter(f=>f.poster_path).slice(0,3).map(f=>({poster_path:f.poster_path,title:f.title}));
+  }
+
+  const studioVisuals=Object.create(null);
+  for(const s of (stats.topStudios || [])){
+    const sKey=s.id ? 'id:'+s.id : 'name:'+foldTitle(s.name);
+    const unique=new Map((studioFilmMap.get(sKey) || []).map(f=>[f.key,f]));
+    const films=sortFilms([...unique.values()]);
+    studioVisuals[sKey]={
+      logo_path:s.logo_path || null,
+      monogram:studioMonogram(s.name),
+      posters:films.filter(f=>f.poster_path).slice(0,3).map(f=>({poster_path:f.poster_path,title:f.title})),
+    };
+  }
+
+  const ratedTotal=stats.totals?.rated || 0;
+  const ratingPeak=Math.max(0,...(stats.ratingDistribution || []).map(r=>r.count));
+  const ratingLadder=[...(stats.ratingDistribution || [])].reverse().map(r=>({
+    rating:r.rating,
+    count:r.count,
+    barWidth:r.count>0 && ratingPeak>0 ? Math.max(6,Math.round(r.count*100/ratingPeak)) : 0,
+    sharePct:ratedTotal>0 ? Math.round(r.count*100/ratedTotal) : 0,
+  }));
+
+  return {
+    drilldown:{by_date:byDate,by_month:byMonth,by_weekday:byWeekday,by_rating:byRating,by_genre:byGenre,by_decade:byDecade,by_runtime:byRuntime},
+    heatmapTitles,
+    decadePosters,
+    studioVisuals,
+    monthlyWave:buildMonthlyWave(stats.monthlyActivity || []),
+    ratingLadder,
   };
 }

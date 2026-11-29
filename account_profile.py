@@ -29,12 +29,16 @@ DEFAULT_PROFILE = {"display_name": "", "avatar_id": "cat-luna"}
 SHOWCASE_LIMIT = 6
 
 
+SHOWCASE_REQUIRED = frozenset({"record_keys", "show_ratings", "show_stats"})
+SHOWCASE_OPTIONAL = frozenset({"show_people", "show_studios"})
+
+
 def validate_showcase(value):
-    if not isinstance(value, dict) or set(value) != {
-        "record_keys",
-        "show_ratings",
-        "show_stats",
-    }:
+    if (
+        not isinstance(value, dict)
+        or not SHOWCASE_REQUIRED.issubset(value)
+        or not set(value).issubset(SHOWCASE_REQUIRED | SHOWCASE_OPTIONAL)
+    ):
         raise ValueError("Choose valid showcase settings.")
     keys = value["record_keys"]
     if not isinstance(keys, list) or len(keys) > SHOWCASE_LIMIT:
@@ -43,9 +47,21 @@ def validate_showcase(value):
         raise ValueError("Choose films from your current library.")
     if len(set(keys)) != len(keys):
         raise ValueError("Each film can appear only once in your showcase.")
-    if any(type(value[field]) is not bool for field in ("show_ratings", "show_stats")):
-        raise ValueError("Choose valid showcase settings.")
-    return dict(value, record_keys=list(keys))
+    for field in ("show_ratings", "show_stats"):
+        if type(value[field]) is not bool:
+            raise ValueError("Choose valid showcase settings.")
+    result = {
+        "record_keys": list(keys),
+        "show_ratings": value["show_ratings"],
+        "show_stats": value["show_stats"],
+    }
+    for field in ("show_people", "show_studios"):
+        if field in value:
+            if type(value[field]) is not bool:
+                raise ValueError("Choose valid showcase settings.")
+            if value[field]:
+                result[field] = True
+    return result
 
 
 def showcase_settings(profile):

@@ -5,7 +5,7 @@ import re
 import time
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
 
@@ -28,7 +28,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 class SupabaseClient:
-    def __init__(self, url, key, opener=None):
+    def __init__(self, url, key, opener=None, google_relay_url=None):
         if not isinstance(url, str) or not isinstance(key, str):
             raise TypeError("Choose a valid Supabase URL and publishable key.")
         parts = urlsplit(url)
@@ -43,6 +43,19 @@ class SupabaseClient:
         if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", key):
             raise ValueError("Use a Supabase publishable key.")
         self.url, self.key = url.rstrip("/"), key
+        self.google_relay_url = None
+        if isinstance(google_relay_url, str) and google_relay_url.strip():
+            rparts = urlsplit(google_relay_url.strip())
+            if (
+                rparts.scheme == "https"
+                and rparts.netloc
+                and not rparts.username
+                and not rparts.password
+                and rparts.path in ("", "/")
+                and not rparts.query
+                and not rparts.fragment
+            ):
+                self.google_relay_url = google_relay_url.strip().rstrip("/")
         self.opener = opener or build_opener(NoRedirect())
         self.field_sync = False
         self.clock_offset = 0.0
@@ -181,6 +194,51 @@ class SupabaseClient:
             ),
         }
 
+    def google_authorize_url(self, callback, challenge):
+        if self.google_relay_url:
+            return (
+                self.google_relay_url
+                + "/api/auth/google/native/start?"
+                + urlencode({"redirect_to": callback, "code_challenge": challenge})
+            )
+        return self.url + "/auth/v1/authorize?" + urlencode({
+            "provider": "google", "redirect_to": callback,
+            "code_challenge_method": "s256", "code_challenge": challenge,
+        })
+
+    def exchange_google_code(self, code, verifier):
+        if self.google_relay_url and "." in code:
+            req = Request(
+                self.google_relay_url + "/api/auth/google/native/exchange",
+                data=json.dumps({"ticket": code, "code_verifier": verifier}).encode("utf-8"),
+                method="POST",
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "X-MyShelf-Client": "native-v1",
+                },
+            )
+            try:
+                with self.opener.open(req, timeout=12) as response:
+                    raw = response.read(5 * 1024 * 1024 + 1)
+                    if len(raw) > 5 * 1024 * 1024:
+                        raise CloudError("Cloud returned an unexpected response.", "protocol")
+                    payload = json.loads(raw) if raw else {}
+                    if not isinstance(payload, dict):
+                        raise CloudError("Cloud returned an unexpected response.", "protocol")
+                    return self.session(payload)
+            except HTTPError as error:
+                if error.code in (400, 401, 403, 422):
+                    raise CloudError("Google sign-in did not finish. Please try again.", "auth") from None
+                if error.code == 429:
+                    raise CloudError("Cloud sync is resting for a moment.", "limited", 60) from None
+                raise CloudError("Cloud is temporarily unavailable.", "offline") from None
+            except (URLError, TimeoutError, OSError, ValueError):
+                raise CloudError("Could not reach the cloud.", "offline") from None
+        return self.session(self.request(
+            "/auth/v1/token?grant_type=pkce", {"auth_code": code, "code_verifier": verifier}
+        ))
+
     def sign_in(self, email, password):
         return self.session(
             self.request(
@@ -251,16 +309,43 @@ class SupabaseClient:
         )
 
     def write_showcase(self, token, operation):
-        return self.request(
-            "/rest/v1/rpc/mml_write_showcase",
-            {
-                "p_operation_id": operation["operation_id"],
-                "p_expected_revision": operation["expected_revision"],
-                "p_action": operation["action"],
-                "p_payload": operation["payload"],
-            },
-            token=token,
-        )
+        body = {
+            "p_operation_id": operation["operation_id"],
+            "p_expected_revision": operation["expected_revision"],
+            "p_action": operation["action"],
+            "p_payload": operation["payload"],
+        }
+        try:
+            return self.request(
+                "/rest/v1/rpc/mml_write_showcase",
+                body,
+                token=token,
+            )
+        except CloudError as error:
+            payload = operation.get("payload")
+            if (
+                operation.get("action") != "unpublish"
+                and isinstance(payload, dict)
+                and any(k in payload for k in ("show_people", "show_studios", "studio_ids"))
+                and error.kind not in ("auth", "limited")
+            ):
+                legacy = {
+                    k: payload[k]
+                    for k in (
+                        "display_name",
+                        "avatar_id",
+                        "tmdb_ids",
+                        "show_ratings",
+                        "show_stats",
+                    )
+                    if k in payload
+                }
+                return self.request(
+                    "/rest/v1/rpc/mml_write_showcase",
+                    dict(body, p_payload=legacy),
+                    token=token,
+                )
+            raise
 
     def public_profile(self, share_id):
         # Public reads never send the current owner's session credentials.

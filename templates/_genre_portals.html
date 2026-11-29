@@ -1,0 +1,37 @@
+{% from "_icons.html" import icon %}
+{% set genre_items = [
+    (878, 'Science fiction', 'spark', '01 · SCI-FI', 'Zamanın ve yıldızların ötesine', 'Beyond time, space and starlight', '/8sNiAPPYU14PUepFNeSNGUTiHW.jpg'),
+    (53, 'Thriller', 'explore', '02 · THRILLER', 'Nefesini tutacağın karanlık koridorlar', 'Shadows, tension and sharp turns', '/jwBs4djVIe9Kz3Vu9rsI9aEEKWU.jpg'),
+    (18, 'Drama', 'film', '03 · DRAMA', 'İnsana dokunan büyük hikâyeler', 'Intimate stories that linger', '/v8xVDqt8uCul3c3mgx4VpGCwxJC.jpg'),
+    (80, 'Crime', 'award', '04 · CRIME', 'Gölgelerdeki güç ve sadakat oyunları', 'Underworld codes and high stakes', '/ejdD20cdHNFAYAN2DlqPToXKyzx.jpg'),
+    (35, 'Comedy', 'star', '05 · COMEDY', 'İnce mizah ve renkli kadrajlar', 'Wit, warmth and bright frames', '/jK65srQczOKTpW62wPxwwKztGgE.jpg'),
+    (28, 'Action', 'arrow', '06 · ACTION', 'Yüksek tempo ve unutulmaz sahneler', 'Pure momentum and spectacle', '/cfT29Im5VDvjE0RpyKOSdCKZal7.jpg'),
+    (9648, 'Mystery', 'search', '07 · MYSTERY', 'Her ipucu yepyeni bir sır perdesi', 'Clues hidden inside every frame', '/rbZvGN1A1QyZuoKzhCw8QPmf2q0.jpg'),
+    (27, 'Horror', 'clock', '08 · HORROR', 'Gece ışıkları söndüğünde başlayanlar', 'Echoes after the lights go out', '/AdKA2F1SzYPhSZdEbjH1Zh75UVQ.jpg'),
+    (14, 'Fantasy', 'spark', '09 · FANTASY', 'Efsaneler ve büyülü diyarlar', 'Mythic realms and wonder', '/oiwc338EoBgS4sEI2ixAny4KQKg.jpg'),
+    (12, 'Adventure', 'explore', '10 · ADVENTURE', 'Ufuk çizgisinin ötesine yolculuk', 'Expeditions beyond the horizon', '/zPACwR32amTNvzId9qyapCWXYDJ.jpg'),
+    (16, 'Animation', 'spark', '11 · ANIMATION', 'Çizgilerin ve düşlerin sineması', 'Handcrafted worlds in motion', '/dyJvKsNs2KP8qQnAXbRwDjblViy.jpg'),
+    (10749, 'Romance', 'heart', '12 · ROMANCE', 'Kalpte iz bırakan bakışlar', 'Fleeting glances, lasting songs', '/nlPCdZlHtRNcF6C9hzUH4ebmV1w.jpg')
+] %}
+<div class="discovery-genre-tiles">
+    {% for id, name, symbol, code, mood_tr, mood_en, bg_path in genre_items %}
+        <a class="genre-portal genre-portal-{{ id }}" href="/discover/genres?genre={{ id }}">
+            <span class="genre-portal-art" aria-hidden="true">
+                <img class="genre-portal-still"
+                     src="https://image.tmdb.org/t/p/w780{{ bg_path }}"
+                     alt=""
+                     loading="lazy"
+                     decoding="async">
+            </span>
+            <span class="genre-portal-top">
+                <span class="genre-portal-code">{{ code }}</span>
+                <span class="genre-portal-ico">{{ icon(symbol, 16) }}</span>
+            </span>
+            <span class="genre-portal-body">
+                <strong>{{ t(name) }}</strong>
+                <small class="genre-portal-mood">{{ mood_tr if ui_language == 'tr' else mood_en }}</small>
+            </span>
+            <span class="genre-portal-go" aria-hidden="true">{{ icon('arrow', 15) }}</span>
+        </a>
+    {% endfor %}
+</div>

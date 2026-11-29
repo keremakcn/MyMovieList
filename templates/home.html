@@ -1,0 +1,433 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}
+    {{ 'Ana Sayfa' if ui_language == 'tr' else 'Home' }} · MyMovieList
+{% endblock %}
+{% block page_backdrop %}
+    {% set hero_bg = (home_backdrop.url if home_backdrop is mapping else home_backdrop) or (spotlight_films[0].backdrop_url if spotlight_films else '') or (spotlight_films[0].poster_url if spotlight_films else '') %}
+    {% if hero_bg %}
+        <div class="page-cinema-backdrop is-library-ambient" aria-hidden="true">
+            <img class="page-cinema-backdrop-img"
+                 id="home-ambient-bg-img"
+                 src="{{ hero_bg }}"
+                 alt=""
+                 loading="eager"
+                 decoding="async">
+        </div>
+    {% endif %}
+{% endblock %}
+{% block content %}
+    {% set first_spot = spotlight_films[0] if spotlight_films else none %}
+    {% set hero_backdrop_src = (first_spot.backdrop_url or first_spot.poster_url) if first_spot else ((home_backdrop.url if home_backdrop is mapping else home_backdrop) or '') %}
+
+    <section class="home-spotlight-hero"
+             data-home-spotlight
+             aria-label="{{ t('Featured Cinema Showcase') }}">
+        <div class="home-spotlight-backdrop" aria-hidden="true">
+            {% if hero_backdrop_src %}
+                <img class="home-spotlight-bg-img"
+                     data-spotlight-bg
+                     src="{{ hero_backdrop_src }}"
+                     alt=""
+                     loading="eager"
+                     decoding="async">
+            {% endif %}
+        </div>
+        <div class="home-spotlight-grid">
+            <div class="home-spotlight-copy">
+                <p class="eyebrow">{{ 'VİZYONDA · KİŞİSEL SİNEMAN' if ui_language == 'tr' else 'NOW SHOWING · YOUR SCREENING ROOM' }}</p>
+                <h1>{{ t("Good films.") }} <span>{{ t("Kept close.") }}</span></h1>
+                <p class="home-spotlight-subtitle">{{ t("Keep the films you love, the notes you write, and the moments you want to remember.") }}</p>
+
+                <form class="home-search-bar" action="/search" method="get" role="search">
+                    {{ icon('search', 18) }}
+                    <label class="sr-only" for="home-search-input">{{ t("Search TMDB") }}</label>
+                    <input id="home-search-input"
+                           type="search"
+                           name="q"
+                           maxlength="200"
+                           autocomplete="off"
+                           placeholder="{{ t('Search movies, actors, directors or companies…') }}">
+                    <button type="submit">{{ t("Search") }}</button>
+                </form>
+
+                {% if first_spot %}
+                    <div class="home-spotlight-caption">
+                        <a class="home-spotlight-pill"
+                           data-spotlight-link
+                           href="{{ url_for('catalog_movie', tmdb_id=first_spot.id, back='/home') }}">
+                            <span class="home-spotlight-dot" aria-hidden="true">✦</span>
+                            <strong data-spotlight-title>{{ first_spot.title }}</strong>
+                            <span class="home-spotlight-meta" data-spotlight-meta>
+                                {% if first_spot.year %}{{ first_spot.year }}{% endif %}{% if first_spot.vote_average %} · ★ {{ "%.1f"|format(first_spot.vote_average) }}{% endif %}
+                            </span>
+                            {{ icon('arrow', 14) }}
+                        </a>
+                        {% if first_spot.overview %}
+                            <p class="home-spotlight-overview" data-spotlight-overview>{{ first_spot.overview }}</p>
+                        {% else %}
+                            <p class="home-spotlight-overview" data-spotlight-overview hidden></p>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+
+            {% if spotlight_films %}
+                <div class="home-spotlight-dock"
+                     role="group"
+                     aria-label="{{ t('Featured films') }}">
+                    {% for film in spotlight_films[:4] %}
+                        {% set film_href = url_for('catalog_movie', tmdb_id=film.id, back='/home') %}
+                        {% set film_bg = film.backdrop_url or film.poster_url or '' %}
+                        {% set film_rating = ("%.1f"|format(film.vote_average)) if film.vote_average else '' %}
+                        <button type="button"
+                                class="home-spotlight-card{{ ' is-active' if loop.first }}"
+                                data-spotlight-pick="{{ loop.index0 }}"
+                                data-title="{{ film.title }}"
+                                data-year="{{ film.year or '' }}"
+                                data-rating="{{ film_rating }}"
+                                data-overview="{{ (film.overview or '')[:220] }}"
+                                data-href="{{ film_href }}"
+                                data-backdrop="{{ film_bg }}"
+                                aria-pressed="{{ 'true' if loop.first else 'false' }}"
+                                aria-label="{{ film.title }}">
+                            <span class="home-spotlight-poster">
+                                {% if film.poster_url %}
+                                    <img src="{{ film.poster_url }}"
+                                         alt=""
+                                         loading="{{ 'eager' if loop.index0 < 2 else 'lazy' }}"
+                                         decoding="async">
+                                {% else %}
+                                    <span class="poster-placeholder">◈</span>
+                                {% endif %}
+                                {% if film_rating %}
+                                    <span class="home-spotlight-score">★ {{ film_rating }}</span>
+                                {% endif %}
+                            </span>
+                            <span class="home-spotlight-card-title">{{ film.title }}</span>
+                        </button>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="home-resume-section" aria-labelledby="home-resume-heading">
+        <div class="section-heading">
+            <div>
+                <h2 id="home-resume-heading">{{ 'Rafına Devam Et' if ui_language == 'tr' else 'Continue on your shelf' }}</h2>
+            </div>
+            <div class="section-heading-meta">
+                <a class="text-button" href="/">{{ t("Your library") }} {{ icon('arrow', 14) }}</a>
+            </div>
+        </div>
+
+        {% set lstats = library_stats or {} %}
+        {% set avg_val = lstats.avg_rating if lstats.avg_rating is defined else lstats.average %}
+        <div class="home-kpi-strip" aria-label="{{ t('Library statistics') }}">
+            <a class="home-kpi-pill stat-tone-watched" href="{{ url_for('index', status='Watched') }}">
+                <span class="home-kpi-icon">{{ icon('check', 14) }}</span>
+                <span class="home-kpi-label">{{ t("Watched") }}</span>
+                <strong class="home-kpi-num">{{ lstats.watched or 0 }}</strong>
+            </a>
+            <a class="home-kpi-pill stat-tone-watchlist" href="{{ url_for('index', status='Watchlist') }}">
+                <span class="home-kpi-icon">{{ icon('clock', 14) }}</span>
+                <span class="home-kpi-label">{{ t("Want to watch") }}</span>
+                <strong class="home-kpi-num">{{ lstats.watchlist or 0 }}</strong>
+            </a>
+            <a class="home-kpi-pill stat-tone-favorites" href="{{ url_for('index', status='favorite') }}">
+                <span class="home-kpi-icon">{{ icon('heart', 14) }}</span>
+                <span class="home-kpi-label">{{ t("Favorites") }}</span>
+                <strong class="home-kpi-num">{{ lstats.favorites or 0 }}</strong>
+            </a>
+            <a class="home-kpi-pill stat-tone-rating" href="{{ url_for('stats') }}">
+                <span class="home-kpi-icon">{{ icon('star', 14) }}</span>
+                <span class="home-kpi-label">{{ t("Average rating") }}</span>
+                <strong class="home-kpi-num">{{ ('★ ' ~ avg_val ~ '/10') if avg_val else '—' }}</strong>
+            </a>
+        </div>
+
+        {% if recent_library %}
+            <div class="profile-film-row home-recent-row">
+                {% for film in recent_library[:6] %}
+                    <a class="profile-film home-recent-card" href="{{ url_for('movie', movie_id=film.id, back='/home') }}">
+                        <div class="profile-film-poster">
+                            {% if film.poster_path %}
+                                <img src="{{ film.poster_path }}"
+                                     alt="{{ t('Poster for {title}', title=film.title) }}"
+                                     width="180"
+                                     height="270"
+                                     loading="lazy"
+                                     decoding="async">
+                            {% else %}
+                                <span class="poster-placeholder">◈</span>
+                            {% endif %}
+                            {% if film.favorite %}
+                                <span class="home-poster-heart" aria-hidden="true">♥</span>
+                            {% endif %}
+                            {% if film.rating %}
+                                <span class="profile-film-rating">★ {{ film.rating }}<small>/10</small></span>
+                            {% endif %}
+                        </div>
+                        <h3>{{ film.title }}</h3>
+                        <p>{{ film.year or t("Year unknown") }} · {{ t('Watched' if film.status == 'Watched' else 'Want to watch') }}</p>
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="profile-shelf-empty home-resume-empty">
+                <span class="profile-empty-icon">{{ icon('film', 24) }}</span>
+                <div>
+                    <h3>{{ t("Your story starts here") }}</h3>
+                    <p>{{ t("Find a favorite or discover your next watch.") }}</p>
+                </div>
+                <a class="add-movie-link" href="/search">{{ icon('plus', 15) }} {{ t("Find a film") }}</a>
+            </div>
+        {% endif %}
+    </section>
+
+    {% if watchlist_films %}
+        <section class="home-watchlist-section" aria-labelledby="home-watchlist-heading">
+            <div class="section-heading">
+                <div class="home-trending-title-wrap">
+                    <h2 id="home-watchlist-heading">{{ 'Sıradaki Filmin?' if ui_language == 'tr' else 'Up next on your watchlist' }}</h2>
+                    <span class="home-trending-badge">{{ t("Want to watch") }}</span>
+                </div>
+                <div class="section-heading-meta">
+                    <a class="text-button" href="{{ url_for('index', status='Watchlist') }}">{{ 'Tüm izleme listesi' if ui_language == 'tr' else 'Full watchlist' }} {{ icon('arrow', 14) }}</a>
+                </div>
+            </div>
+            <div class="profile-film-row home-recent-row">
+                {% for film in watchlist_films[:6] %}
+                    <a class="profile-film home-recent-card" href="{{ url_for('movie', movie_id=film.id, back='/home') }}">
+                        <div class="profile-film-poster">
+                            {% if film.poster_path %}
+                                <img src="{{ film.poster_path }}"
+                                     alt="{{ t('Poster for {title}', title=film.title) }}"
+                                     width="180"
+                                     height="270"
+                                     loading="lazy"
+                                     decoding="async">
+                            {% else %}
+                                <span class="poster-placeholder">◈</span>
+                            {% endif %}
+                            {% if film.favorite %}
+                                <span class="home-poster-heart" aria-hidden="true">♥</span>
+                            {% endif %}
+                        </div>
+                        <h3>{{ film.title }}</h3>
+                        <p>{{ film.year or t("Year unknown") }} · {{ t('Want to watch') }}</p>
+                    </a>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    <section class="home-trending-section" aria-labelledby="home-trending-heading">
+        <div class="section-heading">
+            <div class="home-trending-title-wrap">
+                <h2 id="home-trending-heading">{{ t("Trending films") }}</h2>
+                <span class="home-trending-badge">{{ t("This week") }}</span>
+            </div>
+            <div class="section-heading-meta">
+                <a class="text-button" href="/search">{{ t("Explore") }} {{ icon('arrow', 14) }}</a>
+            </div>
+        </div>
+
+        {% if trending_films %}
+            <div class="home-trending-grid">
+                {% for film in trending_films[:12] %}
+                    {% set film_href = url_for('movie', movie_id=film.local_id, back='/home') if (film.in_library and film.local_id) else url_for('catalog_movie', tmdb_id=film.id, back='/home') %}
+                    <a class="home-trending-card" href="{{ film_href }}">
+                        <div class="home-trending-poster">
+                            {% if film.poster_url %}
+                                <img src="{{ film.poster_url }}"
+                                     alt="{{ t('Poster for {title}', title=film.title) }}"
+                                     width="200"
+                                     height="300"
+                                     loading="lazy"
+                                     decoding="async">
+                            {% else %}
+                                <span class="poster-placeholder">◈</span>
+                            {% endif %}
+                            {% if film.vote_average %}
+                                <span class="home-trending-score">★ {{ "%.1f"|format(film.vote_average) }}</span>
+                            {% endif %}
+                            {% if film.in_library %}
+                                <span class="home-trending-saved" title="{{ t('✓ In your library') }}">✓</span>
+                            {% endif %}
+                        </div>
+                        <div class="home-trending-copy">
+                            <h3>{{ film.title }}</h3>
+                            <p>{{ film.year or t("TBA") }}</p>
+                        </div>
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <div class="empty-state-icon">◈</div>
+                <h2>{{ t("Discovery is taking a break.") }}</h2>
+                <p>{{ t("Discovery needs an internet connection. If the service is unavailable, your saved library and downloaded posters remain accessible.") }}</p>
+                <a class="secondary-button" href="/">{{ t("Your library") }}</a>
+            </div>
+        {% endif %}
+    </section>
+
+    {% if popular_films %}
+        <section class="home-trending-section home-popular-section" aria-labelledby="home-popular-heading">
+            <div class="section-heading">
+                <div class="home-trending-title-wrap">
+                    <h2 id="home-popular-heading">{{ t("Popular right now") }}</h2>
+                    <span class="home-trending-badge">{{ 'Dünya çapında' if ui_language == 'tr' else 'Worldwide' }}</span>
+                </div>
+                <div class="section-heading-meta">
+                    <a class="text-button" href="/discover/popular">{{ t("View all") }} {{ icon('arrow', 14) }}</a>
+                </div>
+            </div>
+            <div class="home-trending-grid">
+                {% for film in popular_films[:12] %}
+                    {% set film_href = url_for('movie', movie_id=film.local_id, back='/home') if (film.in_library and film.local_id) else url_for('catalog_movie', tmdb_id=film.id, back='/home') %}
+                    <a class="home-trending-card" href="{{ film_href }}">
+                        <div class="home-trending-poster">
+                            {% if film.poster_url %}
+                                <img src="{{ film.poster_url }}" alt="{{ t('Poster for {title}', title=film.title) }}" width="200" height="300" loading="lazy" decoding="async">
+                            {% else %}
+                                <span class="poster-placeholder">◈</span>
+                            {% endif %}
+                            {% if film.vote_average %}<span class="home-trending-score">★ {{ "%.1f"|format(film.vote_average) }}</span>{% endif %}
+                            {% if film.in_library %}<span class="home-trending-saved" title="{{ t('✓ In your library') }}">✓</span>{% endif %}
+                        </div>
+                        <div class="home-trending-copy">
+                            <h3>{{ film.title }}</h3>
+                            <p>{{ film.year or t("TBA") }}</p>
+                        </div>
+                    </a>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {% if now_playing_films %}
+        <section class="home-trending-section home-now-playing-section" aria-labelledby="home-now-playing-heading">
+            <div class="section-heading">
+                <div class="home-trending-title-wrap">
+                    <h2 id="home-now-playing-heading">{{ 'Vizyonda & Yeni Çıkanlar' if ui_language == 'tr' else 'Now playing & new releases' }}</h2>
+                    <span class="home-trending-badge">{{ t("New releases") }}</span>
+                </div>
+                <div class="section-heading-meta">
+                    <a class="text-button" href="/discover/new-releases">{{ t("View all") }} {{ icon('arrow', 14) }}</a>
+                </div>
+            </div>
+            <div class="home-trending-grid">
+                {% for film in now_playing_films[:12] %}
+                    {% set film_href = url_for('movie', movie_id=film.local_id, back='/home') if (film.in_library and film.local_id) else url_for('catalog_movie', tmdb_id=film.id, back='/home') %}
+                    <a class="home-trending-card" href="{{ film_href }}">
+                        <div class="home-trending-poster">
+                            {% if film.poster_url %}
+                                <img src="{{ film.poster_url }}" alt="{{ t('Poster for {title}', title=film.title) }}" width="200" height="300" loading="lazy" decoding="async">
+                            {% else %}
+                                <span class="poster-placeholder">◈</span>
+                            {% endif %}
+                            {% if film.vote_average %}<span class="home-trending-score">★ {{ "%.1f"|format(film.vote_average) }}</span>{% endif %}
+                            {% if film.in_library %}<span class="home-trending-saved" title="{{ t('✓ In your library') }}">✓</span>{% endif %}
+                        </div>
+                        <div class="home-trending-copy">
+                            <h3>{{ film.title }}</h3>
+                            <p>{{ film.year or t("TBA") }}</p>
+                        </div>
+                    </a>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {% if top_rated_films %}
+        <section class="home-trending-section home-classics-section" aria-labelledby="home-top-rated-heading">
+            <div class="section-heading">
+                <div class="home-trending-title-wrap">
+                    <h2 id="home-top-rated-heading">{{ 'Sinema Tarihinin Zirvesi' if ui_language == 'tr' else 'Highest rated classics' }}</h2>
+                    <span class="home-trending-badge">{{ t("Highest rated") }}</span>
+                </div>
+                <div class="section-heading-meta">
+                    <a class="text-button" href="/discover/top-rated">{{ t("View all") }} {{ icon('arrow', 14) }}</a>
+                </div>
+            </div>
+            <div class="home-trending-grid">
+                {% for film in top_rated_films[:12] %}
+                    {% set film_href = url_for('movie', movie_id=film.local_id, back='/home') if (film.in_library and film.local_id) else url_for('catalog_movie', tmdb_id=film.id, back='/home') %}
+                    <a class="home-trending-card" href="{{ film_href }}">
+                        <div class="home-trending-poster">
+                            {% if film.poster_url %}
+                                <img src="{{ film.poster_url }}"
+                                     alt="{{ t('Poster for {title}', title=film.title) }}"
+                                     width="200"
+                                     height="300"
+                                     loading="lazy"
+                                     decoding="async">
+                            {% else %}
+                                <span class="poster-placeholder">◈</span>
+                            {% endif %}
+                            {% if film.vote_average %}
+                                <span class="home-trending-score">★ {{ "%.1f"|format(film.vote_average) }}</span>
+                            {% endif %}
+                            {% if film.in_library %}
+                                <span class="home-trending-saved" title="{{ t('✓ In your library') }}">✓</span>
+                            {% endif %}
+                        </div>
+                        <div class="home-trending-copy">
+                            <h3>{{ film.title }}</h3>
+                            <p>{{ film.year or t("TBA") }}</p>
+                        </div>
+                    </a>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {% if top_library_films %}
+        <section class="home-watchlist-section home-top-picks-section" aria-labelledby="home-top-library-heading">
+            <div class="section-heading">
+                <div class="home-trending-title-wrap">
+                    <h2 id="home-top-library-heading">{{ 'Kütüphanendeki Başyapıtların' if ui_language == 'tr' else 'Your highest rated gems' }}</h2>
+                    <span class="home-trending-badge">★ 8–10</span>
+                </div>
+                <div class="section-heading-meta">
+                    <a class="text-button" href="/stats">{{ t("Stats") }} {{ icon('arrow', 14) }}</a>
+                </div>
+            </div>
+            <div class="profile-film-row home-recent-row">
+                {% for film in top_library_films[:6] %}
+                    <a class="profile-film home-recent-card" href="{{ url_for('movie', movie_id=film.id, back='/home') }}">
+                        <div class="profile-film-poster">
+                            {% if film.poster_path %}
+                                <img src="{{ film.poster_path }}" alt="{{ t('Poster for {title}', title=film.title) }}" width="180" height="270" loading="lazy" decoding="async">
+                            {% else %}
+                                <span class="poster-placeholder">◈</span>
+                            {% endif %}
+                            {% if film.favorite %}<span class="home-poster-heart" aria-hidden="true">♥</span>{% endif %}
+                            {% if film.rating %}<span class="profile-film-rating">★ {{ film.rating }}<small>/10</small></span>{% endif %}
+                        </div>
+                        <h3>{{ film.title }}</h3>
+                        <p>{{ film.year or t("Year unknown") }}</p>
+                    </a>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    <section class="home-genres-section" aria-labelledby="home-genres-heading">
+        <div class="section-heading">
+            <div>
+                <h2 id="home-genres-heading">{{ t("Find your kind of film") }}</h2>
+            </div>
+            <div class="section-heading-meta">
+                <a class="text-button" href="/discover/genres">{{ t("All genres") }} {{ icon('arrow', 14) }}</a>
+            </div>
+        </div>
+        {% include "_genre_portals.html" %}
+    </section>
+
+    {% set is_home_cta = true %}
+    {% include "_for_you_stage.html" %}
+{% endblock %}

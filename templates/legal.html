@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}
+    {% if doc == 'terms' %}
+        {{ 'Kullanım Şartları · MyMovieList' if ui_language == 'tr' else 'Terms of Use · MyMovieList' }}
+    {% else %}
+        {{ 'Gizlilik ve Çerez Politikası · MyMovieList' if ui_language == 'tr' else 'Privacy & Cookie Policy · MyMovieList' }}
+    {% endif %}
+{% endblock %}
+{% block content %}
+    <article class="form-page legal-page">
+        <p class="eyebrow">MYMOVIELIST · {{ 'YASAL BİLGİLENDİRME' if ui_language == 'tr' else 'LEGAL INFORMATION' }}</p>
+        {% if doc == 'terms' %}
+            {% if ui_language == 'tr' %}
+                <h1>Kullanım Şartları</h1>
+                <p class="legal-updated">Son güncelleme: 28 Kasım 2026</p>
+                <section class="form-card legal-card">
+                    <h2>1. Hizmetin Kapsamı</h2>
+                    <p>MyMovieList (myshelf.cloud, Masaüstü ve Android uygulamaları), izlediğin ve izleyeceğin filmleri, kişisel puanlarını ve notlarını saklaman için geliştirilmiş kişisel bir sinema arşiv aracıdır. Hesap açmadan yerel/misafir modda kullanabilir veya isteğe bağlı olarak bulut eşitlemeli hesap oluşturabilirsin.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>2. Hesap, Yaş Şartı ve Kullanıcı Sorumluluğu</h2>
+                    <p>Hesap oluşturmak için en az 13 yaşında (veya bulunduğun ülkedeki yasal dijital rıza yaşında) olmalısın. Hesap güvenliğinden, şifreni gizli tutmaktan ve belirlediğin görünen ad ile kullanıcı adının hukuka uygunluğundan sen sorumlusun.</p>
+                    <p>Herkese açık vitrinlerde (@kullanıcı adı ve görünen ad) hakaret, nefret söylemi, taciz, taklit, spam veya yasa dışı ifadeler yasaktır. Kural ihlali tespit edilirse herkese açık vitrin gizlenebilir veya hesap erişimi sonlandırılabilir.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>3. Film Verileri ve TMDB Bildirimi</h2>
+                    <p>Bu ürün TMDB API’sini kullanmaktadır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır (<em>"This product uses the TMDB API but is not endorsed or certified by TMDB."</em>). Film adları, özetleri, afişler ve oyuncu/stüdyo görselleri ilgili hak sahiplerine ve TMDB’ye aittir. Kişisel notların ve puanların sana aittir.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>4. "Olduğu Gibi" Sunum ve Veri Yedekleme</h2>
+                    <p>Hizmet "olduğu gibi" ve "mevcut olduğu şekliyle" sunulur; kesintisiz çalışma veya üçüncü taraf katalog erişimi konusunda mutlak garanti verilmez. Kütüphaneni dilediğin zaman Ayarlar üzerinden JSON olarak cihazına yedekleyebilirsin.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>5. İletişim ve Değişiklikler</h2>
+                    <p>Bu şartlar güncellendiğinde yeni tarih bu sayfada yayımlanır. Soruların veya bildirimlerin için GitHub deposu (<a href="https://github.com/keremakcn/MyMovieList" target="_blank" rel="noopener">github.com/keremakcn/MyMovieList</a>) üzerinden ulaşabilirsin.</p>
+                </section>
+            {% else %}
+                <h1>Terms of Use</h1>
+                <p class="legal-updated">Last updated: November 28, 2026</p>
+                <section class="form-card legal-card">
+                    <h2>1. Scope of Service</h2>
+                    <p>MyMovieList (myshelf.cloud, Desktop and Android apps) is a personal cinema catalog and journal tool for tracking films, ratings, and private notes. You may use it locally without an account or optionally create a cloud-synced account.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>2. Accounts, Age &amp; Acceptable Use</h2>
+                    <p>You must be at least 13 years old (or the minimum digital consent age in your jurisdiction) to create an account. You are responsible for keeping your password secure and for any public profile name or username you choose.</p>
+                    <p>Abusive, hateful, harassing, impersonating, spam, or unlawful usernames and display names are prohibited in public showcases. We reserve the right to hide offending public showcases or suspend accounts that violate these rules.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>3. Film Metadata &amp; TMDB Attribution</h2>
+                    <p>This product uses the TMDB API but is not endorsed or certified by TMDB. Film titles, synopses, posters, and cast/studio imagery belong to their respective owners and TMDB. Your personal notes, ratings, and library organization belong to you.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>4. Disclaimer &amp; Backups</h2>
+                    <p>The service is provided "as is" and "as available" without warranties of uninterrupted availability. You can export a full local backup of your library at any time from Settings.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>5. Contact &amp; Updates</h2>
+                    <p>Updates to these terms are posted on this page with an updated date. For inquiries or reports, please reach out via <a href="https://github.com/keremakcn/MyMovieList" target="_blank" rel="noopener">github.com/keremakcn/MyMovieList</a>.</p>
+                </section>
+            {% endif %}
+        {% else %}
+            {% if ui_language == 'tr' %}
+                <h1>Gizlilik ve Çerez Politikası</h1>
+                <p class="legal-updated">Son güncelleme: 28 Kasım 2026</p>
+                <section class="form-card legal-card">
+                    <h2>1. Hangi Verileri İşliyoruz?</h2>
+                    <p><strong>Hesapsız (Yerel) Kullanım:</strong> Kütüphanen, notların, puanların ve indirilen afişler yalnızca kendi cihazında saklanır; hiçbir sunucuya gönderilmez.</p>
+                    <p><strong>Bulut Hesabı:</strong> İsteğe bağlı hesap açtığında e-posta adresin (giriş ve doğrulama kodu için), şifre özetin, seçtiğin kullanıcı adı/görünen ad/avatar ile kütüphane kayıtların ve notların yalnızca sana özel bulut eşitlemesi amacıyla Supabase altyapısında saklanır.</p>
+                    <p><strong>Herkese Açık Vitrin:</strong> Tamamen isteğe bağlıdır ve varsayılan olarak kapalıdır. Kişisel notların ve özel filmlerin hiçbir koşulda herkese açık paylaşılmaz.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>2. Çerezler ve Yerel Depolama</h2>
+                    <p>MyMovieList <strong>reklam, profilleme veya üçüncü taraf analitik/takip çerezi kullanmaz.</strong> Yalnızca uygulamanın güvenli çalışması için kesinlikle zorunlu olan oturum çerezi (şifreli, <code>HttpOnly</code>) ile dil, görünüm modu (3D Raf / Günlük) ve çevrimdışı kütüphane verisi için cihaz depolaması kullanılır.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>3. Altyapı Sağlayıcıları ve KVKK / GDPR Hakların</h2>
+                    <p>Verilerin asla satılmaz veya reklam ağlarıyla paylaşılmaz. Kimlik doğrulama ve özel bulut eşitleme için <strong>Supabase</strong>, web/API güvenliği için <strong>Cloudflare</strong> ve film kataloğu için <strong>TMDB</strong> kullanılır.</p>
+                    <p>Kayıtlarını dilediğin zaman Ayarlar üzerinden dışa aktarabilir, herkese açık vitrinini tek tıkla kapatabilir veya verilerinin/hesabının silinmesini talep edebilirsin.</p>
+                </section>
+            {% else %}
+                <h1>Privacy &amp; Cookie Policy</h1>
+                <p class="legal-updated">Last updated: November 28, 2026</p>
+                <section class="form-card legal-card">
+                    <h2>1. What Data We Process</h2>
+                    <p><strong>Local / Guest Mode:</strong> Your films, notes, ratings, and cached posters stay exclusively on your device.</p>
+                    <p><strong>Optional Cloud Account:</strong> When you create an account, your email address (for sign-in and verification codes), password hash, chosen username/display name/avatar, and synced library records are stored privately via Supabase solely to sync your library across your devices.</p>
+                    <p><strong>Public Showcase:</strong> Strictly opt-in and disabled by default. Your private notes and full library are never exposed publicly.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>2. Cookies &amp; Local Storage</h2>
+                    <p>MyMovieList uses <strong>zero advertising, profiling, or third-party analytics tracking cookies.</strong> We only use strictly necessary encrypted <code>HttpOnly</code> session cookies for authentication and local storage (SQLite / IndexedDB / localStorage) for language, view preferences, and offline access.</p>
+                </section>
+                <section class="form-card legal-card">
+                    <h2>3. Subprocessors &amp; Your Data Rights</h2>
+                    <p>We never sell your data. Optional cloud auth and sync run on <strong>Supabase</strong>, edge security and delivery run on <strong>Cloudflare</strong>, and public film metadata is fetched via <strong>TMDB</strong>.</p>
+                    <p>You may export all your library records at any time from Settings, disable public sharing instantly, or request deletion of your account and cloud data.</p>
+                </section>
+            {% endif %}
+        {% endif %}
+        <div class="legal-nav-links">
+            <a class="secondary-button" href="/terms">{{ 'Kullanım Şartları' if ui_language == 'tr' else 'Terms of Use' }}</a>
+            <a class="secondary-button" href="/privacy">{{ 'Gizlilik ve Çerez Politikası' if ui_language == 'tr' else 'Privacy & Cookie Policy' }}</a>
+            <a class="text-button" href="/">{{ 'Kütüphaneye dön' if ui_language == 'tr' else 'Back to library' }}</a>
+        </div>
+    </article>
+{% endblock %}

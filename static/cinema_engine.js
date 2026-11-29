@@ -11,8 +11,7 @@
     let reduceMotion = reducedMotionQuery.matches;
     reducedMotionQuery.addEventListener?.('change', e => { reduceMotion = e.matches; });
 
-    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-    const csrf = csrfMeta ? csrfMeta.content : '';
+    const getCsrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
 
     /* ----------------------------------------------------------------------
        1. Collapsible Floating Desktop Sidebar Persistence
@@ -43,11 +42,15 @@
        Samples local posters or derives a rich harmonic palette per film
        ---------------------------------------------------------------------- */
     const ambientCanvas = document.getElementById('ambient-canvas');
+    const ambientCtx = ambientCanvas ? ambientCanvas.getContext('2d') : null;
     const ambientState = {
         curR1: 196, curG1: 177, curB1: 255,
         curR2: 235, curG2: 208, curB2: 150,
         tgtR1: 196, tgtG1: 177, tgtB1: 255,
         tgtR2: 235, tgtG2: 208, tgtB2: 150,
+        lastKey: '',
+        canvasW: 0,
+        canvasH: 0,
         raf: 0
     };
     const sampleCache = new Map();
@@ -55,6 +58,22 @@
     samplerCanvas.width = 12;
     samplerCanvas.height = 12;
     const samplerCtx = samplerCanvas.getContext('2d', {willReadFrequently: true});
+
+    function syncAmbientCanvasSize() {
+        if (!ambientCanvas) return;
+        const w = Math.max(320, Math.min(window.innerWidth, 640));
+        const h = Math.max(200, Math.min(window.innerHeight, 420));
+        if (ambientState.canvasW !== w || ambientState.canvasH !== h) {
+            ambientCanvas.width = ambientState.canvasW = w;
+            ambientCanvas.height = ambientState.canvasH = h;
+            ambientState.lastKey = '';
+        }
+    }
+    syncAmbientCanvasSize();
+    window.addEventListener('resize', () => {
+        syncAmbientCanvasSize();
+        if (!ambientState.raf) ambientState.raf = requestAnimationFrame(renderAmbientFrame);
+    }, {passive: true});
 
     function hashPalette(seedText) {
         let h = 2166136261;
@@ -113,7 +132,7 @@
 
     function renderAmbientFrame() {
         ambientState.raf = 0;
-        const lerp = 0.08;
+        const lerp = 0.14;
         ambientState.curR1 += (ambientState.tgtR1 - ambientState.curR1) * lerp;
         ambientState.curG1 += (ambientState.tgtG1 - ambientState.curG1) * lerp;
         ambientState.curB1 += (ambientState.tgtB1 - ambientState.curB1) * lerp;
@@ -123,36 +142,33 @@
 
         const r1 = Math.round(ambientState.curR1), g1 = Math.round(ambientState.curG1), b1 = Math.round(ambientState.curB1);
         const r2 = Math.round(ambientState.curR2), g2 = Math.round(ambientState.curG2), b2 = Math.round(ambientState.curB2);
+        const key = `${r1},${g1},${b1}|${r2},${g2},${b2}`;
 
-        document.documentElement.style.setProperty('--ambient-r', String(r1));
-        document.documentElement.style.setProperty('--ambient-g', String(g1));
-        document.documentElement.style.setProperty('--ambient-b', String(b1));
-        document.documentElement.style.setProperty('--ambient-2-r', String(r2));
-        document.documentElement.style.setProperty('--ambient-2-g', String(g2));
-        document.documentElement.style.setProperty('--ambient-2-b', String(b2));
-
-        if (ambientCanvas) {
-            const ctx = ambientCanvas.getContext('2d');
-            if (ctx) {
-                const w = ambientCanvas.width = Math.min(window.innerWidth, 960);
-                const h = ambientCanvas.height = Math.min(window.innerHeight, 640);
-                ctx.clearRect(0, 0, w, h);
-                const grad1 = ctx.createRadialGradient(w * 0.56, h * 0.14, 10, w * 0.56, h * 0.14, w * 0.58);
-                grad1.addColorStop(0, `rgba(${r1}, ${g1}, ${b1}, 0.20)`);
+        if (key !== ambientState.lastKey) {
+            ambientState.lastKey = key;
+            // Draw exclusively to GPU-composited #ambient-canvas during animation;
+            // never mutate :root CSS vars at 60Hz (avoids full-document style & backdrop-filter reflows).
+            if (ambientCanvas && ambientCtx) {
+                const w = ambientState.canvasW || ambientCanvas.width;
+                const h = ambientState.canvasH || ambientCanvas.height;
+                ambientCtx.clearRect(0, 0, w, h);
+                const grad1 = ambientCtx.createRadialGradient(w * 0.56, h * 0.14, 10, w * 0.56, h * 0.14, w * 0.58);
+                grad1.addColorStop(0, `rgba(${r1}, ${g1}, ${b1}, 0.22)`);
                 grad1.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                ctx.fillStyle = grad1;
-                ctx.fillRect(0, 0, w, h);
+                ambientCtx.fillStyle = grad1;
+                ambientCtx.fillRect(0, 0, w, h);
 
-                const grad2 = ctx.createRadialGradient(w * 0.88, h * 0.42, 10, w * 0.88, h * 0.42, w * 0.46);
-                grad2.addColorStop(0, `rgba(${r2}, ${g2}, ${b2}, 0.13)`);
+                const grad2 = ambientCtx.createRadialGradient(w * 0.88, h * 0.42, 10, w * 0.88, h * 0.42, w * 0.46);
+                grad2.addColorStop(0, `rgba(${r2}, ${g2}, ${b2}, 0.14)`);
                 grad2.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                ctx.fillStyle = grad2;
-                ctx.fillRect(0, 0, w, h);
+                ambientCtx.fillStyle = grad2;
+                ambientCtx.fillRect(0, 0, w, h);
             }
         }
 
-        const delta = Math.abs(ambientState.tgtR1 - ambientState.curR1) + Math.abs(ambientState.tgtG1 - ambientState.curG1) + Math.abs(ambientState.tgtB1 - ambientState.curB1);
-        if (delta > 0.8 && !reduceMotion) {
+        const delta = Math.abs(ambientState.tgtR1 - ambientState.curR1) + Math.abs(ambientState.tgtG1 - ambientState.curG1) + Math.abs(ambientState.tgtB1 - ambientState.curB1)
+            + Math.abs(ambientState.tgtR2 - ambientState.curR2) + Math.abs(ambientState.tgtG2 - ambientState.curG2) + Math.abs(ambientState.tgtB2 - ambientState.curB2);
+        if (delta > 2.2 && !reduceMotion) {
             ambientState.raf = requestAnimationFrame(renderAmbientFrame);
         }
     }
@@ -163,25 +179,33 @@
         if (!ambientState.raf) ambientState.raf = requestAnimationFrame(renderAmbientFrame);
     }
 
-    // Seed ambient light from detail poster/backdrop on page open
-    const heroImg = document.querySelector('.detail-poster, .detail-backdrop img');
-    if (heroImg) {
-        const applyDetailBleed = () => {
-            const titleSeed = document.querySelector('h1')?.textContent || '';
-            const [p1, p2] = extractImagePalette(heroImg, titleSeed);
-            setAmbientTarget(p1, p2);
-        };
-        if (heroImg.complete) applyDetailBleed();
-        else heroImg.addEventListener('load', applyDetailBleed, {once: true});
-    } else {
-        renderAmbientFrame();
+    function seedDetailAmbient() {
+        const heroImg = document.querySelector('.detail-poster, .detail-backdrop img');
+        if (heroImg) {
+            const applyDetailBleed = () => {
+                const titleSeed = document.querySelector('h1')?.textContent || '';
+                const [p1, p2] = extractImagePalette(heroImg, titleSeed);
+                setAmbientTarget(p1, p2);
+            };
+            if (heroImg.complete) applyDetailBleed();
+            else heroImg.addEventListener('load', applyDetailBleed, {once: true});
+        } else {
+            renderAmbientFrame();
+        }
     }
+    seedDetailAmbient();
 
     /* ----------------------------------------------------------------------
        3. 3D Perspective Tilt & Specular Holographic Glare (60fps GPU)
        ---------------------------------------------------------------------- */
     const TILT_SELECTOR = '.movie-card, .discovery-card, .profile-film-poster, .taste-card';
     let activeTiltEl = null;
+    let activeTiltRect = null;
+    let lastAmbientShelfCard = null;
+    let shelfAmbientTimer = 0;
+    const clearTiltRect = () => { activeTiltRect = null; };
+    window.addEventListener('scroll', clearTiltRect, {passive: true});
+    window.addEventListener('resize', clearTiltRect, {passive: true});
 
     document.addEventListener('pointermove', event => {
         if (reduceMotion || event.pointerType === 'touch') return;
@@ -191,15 +215,22 @@
                 activeTiltEl.classList.remove('is-tilting');
                 activeTiltEl.style.setProperty('--glare-opacity', '0');
                 activeTiltEl = null;
+                activeTiltRect = null;
             }
             if (card && card.closest('.view-shelf')) {
-                const img = card.querySelector('.shelf-card-backdrop-img, .movie-card-poster, .shelf-spine-art');
-                const seed = card.dataset.title || card.querySelector('h2, h3, strong')?.textContent || '';
-                if (card.dataset.ambientSynced !== '1') {
-                    document.querySelectorAll('.view-shelf .movie-card[data-ambient-synced="1"]').forEach(c => { delete c.dataset.ambientSynced; });
-                    card.dataset.ambientSynced = '1';
-                    const [p1, p2] = extractImagePalette(img, seed);
-                    setAmbientTarget(p1, p2);
+                if (lastAmbientShelfCard !== card) {
+                    lastAmbientShelfCard = card;
+                    clearTimeout(shelfAmbientTimer);
+                    // Defer ambient canvas shift until the 200ms book-open animation is already underway
+                    // so hover-start frame never stalls on canvas/getImageData readback.
+                    const targetCard = card;
+                    shelfAmbientTimer = setTimeout(() => {
+                        if (lastAmbientShelfCard !== targetCard || !targetCard.isConnected) return;
+                        const img = targetCard.querySelector('.shelf-card-backdrop-img, .movie-card-poster, .shelf-spine-art');
+                        const seed = targetCard.dataset.title || targetCard.querySelector('h2, h3, strong')?.textContent || '';
+                        const [p1, p2] = extractImagePalette(img, seed);
+                        setAmbientTarget(p1, p2);
+                    }, 90);
                 }
             }
             return;
@@ -207,15 +238,17 @@
         if (activeTiltEl && activeTiltEl !== card) {
             activeTiltEl.classList.remove('is-tilting');
             activeTiltEl.style.setProperty('--glare-opacity', '0');
+            activeTiltRect = null;
         }
         if (activeTiltEl !== card) {
             activeTiltEl = card;
+            activeTiltRect = card.getBoundingClientRect();
             const img = card.querySelector('img');
             const seed = card.dataset.title || card.querySelector('h2, h3, strong')?.textContent || '';
             const [p1, p2] = extractImagePalette(img, seed);
             setAmbientTarget(p1, p2);
         }
-        const rect = card.getBoundingClientRect();
+        const rect = activeTiltRect || (activeTiltRect = card.getBoundingClientRect());
         if (!rect.width || !rect.height) return;
         const px = (event.clientX - rect.left) / rect.width;
         const py = (event.clientY - rect.top) / rect.height;
@@ -234,25 +267,38 @@
             activeTiltEl.classList.remove('is-tilting');
             activeTiltEl.style.setProperty('--glare-opacity', '0');
             activeTiltEl = null;
+            activeTiltRect = null;
         }
     }, {passive: true});
 
-    // Touch / click support for 3D Spatial Shelf spines
+    // Touch / click support for 3D Spatial Shelf spines (hover opens on desktop; click opens detail without sticking)
+    const canHoverShelf = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     document.addEventListener('click', event => {
         const spine = event.target.closest('.shelf-spine-face');
-        if (!spine) return;
-        const card = spine.closest('.movie-card');
-        if (!card) return;
-        const list = card.closest('.view-shelf');
-        if (!list) return;
-        const alreadyOpen = card.classList.contains('is-shelf-open');
-        list.querySelectorAll('.movie-card.is-shelf-open').forEach(c => c.classList.remove('is-shelf-open'));
-        if (!alreadyOpen) {
-            card.classList.add('is-shelf-open');
-            const img = card.querySelector('.shelf-card-backdrop-img, .movie-card-poster, .shelf-spine-art');
-            const seed = card.dataset.title || card.querySelector('h2, h3, strong')?.textContent || '';
-            const [p1, p2] = extractImagePalette(img, seed);
-            setAmbientTarget(p1, p2);
+        if (spine) {
+            const card = spine.closest('.movie-card');
+            const list = card?.closest('.view-shelf');
+            if (!card || !list) return;
+            if (canHoverShelf()) {
+                list.querySelectorAll('.movie-card.is-shelf-open').forEach(c => c.classList.remove('is-shelf-open'));
+                const detailLink = card.querySelector('.movie-card-body h2 a[href]');
+                if (detailLink) detailLink.click();
+                return;
+            }
+            const alreadyOpen = card.classList.contains('is-shelf-open');
+            list.querySelectorAll('.movie-card.is-shelf-open').forEach(c => c.classList.remove('is-shelf-open'));
+            if (!alreadyOpen) {
+                card.classList.add('is-shelf-open');
+                const img = card.querySelector('.shelf-card-backdrop-img, .movie-card-poster, .shelf-spine-art');
+                const seed = card.dataset.title || card.querySelector('h2, h3, strong')?.textContent || '';
+                const [p1, p2] = extractImagePalette(img, seed);
+                setAmbientTarget(p1, p2);
+            }
+            return;
+        }
+        const openCards = document.querySelectorAll('.view-shelf .movie-card.is-shelf-open');
+        if (openCards.length && !event.target.closest('.view-shelf .movie-card')) {
+            openCards.forEach(c => c.classList.remove('is-shelf-open'));
         }
     });
 
@@ -281,7 +327,7 @@
         } catch (_) {}
     });
 
-    (() => {
+    function playFlipPoster() {
         if (reduceMotion) return;
         let saved = null;
         try {
@@ -304,10 +350,11 @@
             {transformOrigin: 'top left', transform: `translate(${dx}px, ${dy}px) scale(${sw}, ${sh})`, borderRadius: '9px'},
             {transformOrigin: 'top left', transform: 'translate(0, 0) scale(1, 1)', borderRadius: '14px'}
         ], {
-            duration: 420,
+            duration: 320,
             easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
         });
-    })();
+    }
+    playFlipPoster();
 
     /* ----------------------------------------------------------------------
        5. Sliding Pill Filter Capsule Indicator
@@ -574,25 +621,64 @@
     }
 
     /* ----------------------------------------------------------------------
+       9b. Home Cinema Spotlight Switcher
+       ---------------------------------------------------------------------- */
+    function initHomeSpotlight() {
+        const homeSpotlight = document.querySelector('[data-home-spotlight]');
+        if (!homeSpotlight || homeSpotlight.dataset.cinemaBound === '1') return;
+        homeSpotlight.dataset.cinemaBound = '1';
+        const bgImg = homeSpotlight.querySelector('[data-spotlight-bg]');
+        const ambientBgImg = document.getElementById('home-ambient-bg-img');
+        const titleEl = homeSpotlight.querySelector('[data-spotlight-title]');
+        const metaEl = homeSpotlight.querySelector('[data-spotlight-meta]');
+        const overviewEl = homeSpotlight.querySelector('[data-spotlight-overview]');
+        const linkEl = homeSpotlight.querySelector('[data-spotlight-link]');
+        const picks = [...homeSpotlight.querySelectorAll('[data-spotlight-pick]')];
+
+        const activatePick = btn => {
+            if (!btn) return;
+            picks.forEach(p => {
+                const active = p === btn;
+                p.classList.toggle('is-active', active);
+                p.setAttribute('aria-pressed', String(active));
+            });
+            const title = btn.dataset.title || '';
+            const year = btn.dataset.year || '';
+            const rating = btn.dataset.rating || '';
+            const overview = btn.dataset.overview || '';
+            const href = btn.dataset.href || '/search';
+            const backdrop = btn.dataset.backdrop || '';
+            if (titleEl) titleEl.textContent = title;
+            if (metaEl) {
+                metaEl.textContent = [year, rating ? `★ ${rating}` : ''].filter(Boolean).join(' · ');
+            }
+            if (overviewEl) {
+                overviewEl.textContent = overview;
+                overviewEl.hidden = !overview;
+            }
+            if (linkEl) linkEl.href = href;
+            if (backdrop) {
+                if (bgImg) bgImg.src = backdrop;
+                if (ambientBgImg) ambientBgImg.src = backdrop;
+            }
+            const img = btn.querySelector('img');
+            const [p1, p2] = extractImagePalette(img, title);
+            setAmbientTarget(p1, p2);
+        };
+
+        picks.forEach(btn => {
+            btn.addEventListener('click', () => activatePick(btn));
+        });
+    }
+    initHomeSpotlight();
+
+    /* ----------------------------------------------------------------------
        10. Live Public/Private Showcase Visibility Matrix & Drag-Drop Booth
        ---------------------------------------------------------------------- */
-    const showcaseForm = document.querySelector('[data-showcase-editor]');
-    if (showcaseForm) {
-        const syncVisibilityPreview = () => {
-            const showRatings = showcaseForm.querySelector('input[name="show_ratings"]')?.checked;
-            const showStats = showcaseForm.querySelector('input[name="show_stats"]')?.checked;
-            const ratingItem = document.querySelector('[data-vis-item="ratings"]');
-            const statsItem = document.querySelector('[data-vis-item="stats"]');
-            if (ratingItem) ratingItem.dataset.visOff = String(!showRatings);
-            if (statsItem) statsItem.dataset.visOff = String(!showStats);
-        };
-        showcaseForm.addEventListener('change', syncVisibilityPreview);
-        syncVisibilityPreview();
-    }
-
-    // External Import Drag-and-Drop Booth + Spinning 35mm Reel state
-    const importCard = document.getElementById('external-import');
-    if (importCard) {
+    function initImportBooth() {
+        const importCard = document.getElementById('external-import');
+        if (!importCard || importCard.dataset.cinemaBound === '1') return;
+        importCard.dataset.cinemaBound = '1';
         const fileInput = document.getElementById('external-import-file');
         const booth = importCard.querySelector('[data-import-booth]');
         const fileReadout = importCard.querySelector('[data-import-filename]');
@@ -622,6 +708,27 @@
             });
         }
     }
+
+    const showcaseForm = document.querySelector('[data-showcase-editor]');
+    if (showcaseForm) {
+        const syncVisibilityPreview = () => {
+            const showRatings = showcaseForm.querySelector('input[name="show_ratings"]')?.checked;
+            const showStats = showcaseForm.querySelector('input[name="show_stats"]')?.checked;
+            const showPeople = showcaseForm.querySelector('input[name="show_people"]')?.checked;
+            const showStudios = showcaseForm.querySelector('input[name="show_studios"]')?.checked;
+            const ratingItem = document.querySelector('[data-vis-item="ratings"]');
+            const statsItem = document.querySelector('[data-vis-item="stats"]');
+            const peopleItem = document.querySelector('[data-vis-item="people"]');
+            const studiosItem = document.querySelector('[data-vis-item="studios"]');
+            if (ratingItem) ratingItem.dataset.visOff = String(!showRatings);
+            if (statsItem) statsItem.dataset.visOff = String(!showStats);
+            if (peopleItem) peopleItem.dataset.visOff = String(!showPeople);
+            if (studiosItem) studiosItem.dataset.visOff = String(!showStudios);
+        };
+        showcaseForm.addEventListener('change', syncVisibilityPreview);
+        syncVisibilityPreview();
+    }
+    initImportBooth();
 
     /* ----------------------------------------------------------------------
        11. Universal Ctrl+K / ⌘K Spotlight Command Palette
@@ -671,10 +778,17 @@
                 },
                 {
                     group: t('Navigate'),
+                    title: t('Home'),
+                    subtitle: t('Featured Cinema Showcase'),
+                    badge: 'G H',
+                    run: () => softNavigate('/home')
+                },
+                {
+                    group: t('Navigate'),
                     title: t('Library'),
                     subtitle: t('Your personal collection'),
                     badge: 'G L',
-                    run: () => location.assign('/')
+                    run: () => softNavigate('/')
                 },
                 {
                     group: t('Navigate'),
@@ -726,7 +840,7 @@
             dialog.close();
             const btn = document.querySelector(`[data-library-view="${mode}"]`);
             if (btn) btn.click();
-            else location.assign('/');
+            else softNavigate('/');
         }
 
         async function switchLanguageCommand(lang) {
@@ -737,7 +851,7 @@
                 const res = await window.MovieListHTTP.fetch('/settings/language', {
                     method: 'POST',
                     body: fd,
-                    headers: {'X-CSRF-Token': csrf, 'Accept': 'application/json'}
+                    headers: {'X-CSRF-Token': getCsrf(), 'Accept': 'application/json'}
                 });
                 if (res.ok) location.reload();
             } catch (_) {}
@@ -753,7 +867,7 @@
                 const res = await window.MovieListHTTP.fetch(endpoint, {
                     method: 'POST',
                     body: fd,
-                    headers: {'X-CSRF-Token': csrf, 'Accept': 'application/json'}
+                    headers: {'X-CSRF-Token': getCsrf(), 'Accept': 'application/json'}
                 });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || 'Error');
@@ -987,8 +1101,368 @@
         }, true);
     }
 
-    // Expose a refresh hook so script.js AJAX library updates re-sync the sliding pill
+    /* ----------------------------------------------------------------------
+       12. Instant SPA Soft Navigation & Hover Prefetch (Home <-> Library <-> Details <-> Settings)
+       ---------------------------------------------------------------------- */
+    const CORE_SCRIPT_NAMES = new Set(['i18n.js', 'script.js', 'account.js', 'cinema_engine.js']);
+    const SOFT_NAV_EXCLUDED = /^\/(?:api|static|posters|account|social|u|stats|recommendations|search|discover|logout|export)(?:\/|$)/;
+    const PREFETCH_TTL_MS = 60000;
+    const LIVE_VIEW_TTL_MS = 120000;
+    const prefetchCache = new Map();
+    const liveViewCache = new Map();
+    const inflightPrefetch = new Map();
+    let activeNavController = null;
+    let navSeq = 0;
+
+    function clearPrefetchCache() {
+        prefetchCache.clear();
+        liveViewCache.clear();
+    }
+    document.addEventListener('mml-invalidate-prefetch', clearPrefetchCache);
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        if (form instanceof HTMLFormElement && (form.method || 'get').toLowerCase() !== 'get') {
+            clearPrefetchCache();
+        }
+    }, true);
+
+    function canKeepLiveView(pathname, search) {
+        return pathname === '/home' || (pathname === '/' && !search) || pathname === '/settings';
+    }
+
+    function stashCurrentLiveView() {
+        const curKey = location.pathname + location.search;
+        if (!canKeepLiveView(location.pathname, location.search)) return;
+        const curMain = document.getElementById('main');
+        if (!curMain) return;
+        const curBackdrop = document.querySelector('.page-cinema-backdrop');
+        const activeHrefs = [...document.querySelectorAll('.app-nav a[aria-current="page"]')].map(a => a.getAttribute('href'));
+        if (liveViewCache.size >= 4 && !liveViewCache.has(curKey)) {
+            liveViewCache.delete(liveViewCache.keys().next().value);
+        }
+        liveViewCache.set(curKey, {
+            mainEl: curMain,
+            backdropEl: curBackdrop || null,
+            title: document.title,
+            activeHrefs,
+            scrollY: window.scrollY || 0,
+            expires: Date.now() + LIVE_VIEW_TTL_MS
+        });
+    }
+
+    function syncBackdropElement(nextBackdrop) {
+        const curBackdrop = document.querySelector('.page-cinema-backdrop');
+        if (curBackdrop && nextBackdrop) {
+            if (curBackdrop !== nextBackdrop) curBackdrop.replaceWith(nextBackdrop);
+        } else if (curBackdrop && !nextBackdrop) {
+            curBackdrop.remove();
+        } else if (!curBackdrop && nextBackdrop) {
+            const anchor = document.getElementById('ambient-canvas');
+            if (anchor) anchor.after(nextBackdrop);
+            else document.body.prepend(nextBackdrop);
+        }
+    }
+
+    function syncSidebarActiveHrefs(activeHrefSet) {
+        document.querySelectorAll('.app-nav a').forEach(a => {
+            if (activeHrefSet.has(a.getAttribute('href'))) a.setAttribute('aria-current', 'page');
+            else a.removeAttribute('aria-current');
+        });
+    }
+
+    function scheduleTwinPrefetch() {
+        const run = () => {
+            const nextTargets = location.pathname === '/home'
+                ? ['/']
+                : location.pathname === '/'
+                    ? ['/home']
+                    : ['/home', '/'];
+            for (const path of nextTargets) {
+                if (liveViewCache.has(path)) continue;
+                const cached = prefetchCache.get(path);
+                if (cached && cached.expires > Date.now()) continue;
+                fetchPageHtml(path).catch(() => {});
+            }
+        };
+        if (typeof requestIdleCallback === 'function') {
+            requestIdleCallback(run, {timeout: 600});
+        } else {
+            setTimeout(run, 250);
+        }
+    }
+    scheduleTwinPrefetch();
+
+    function canSoftNavUrl(rawUrl) {
+        try {
+            const url = new URL(rawUrl, location.origin);
+            if (url.origin !== location.origin) return false;
+            if (SOFT_NAV_EXCLUDED.test(url.pathname)) return false;
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function isSamePageHashOnly(url) {
+        return url.pathname === location.pathname && url.search === location.search && Boolean(url.hash);
+    }
+
+    function fetchPageHtml(urlString, signal) {
+        const now = Date.now();
+        const cached = prefetchCache.get(urlString);
+        if (cached && cached.expires > now) {
+            return Promise.resolve(cached);
+        }
+        const existing = inflightPrefetch.get(urlString);
+        if (existing) return existing;
+        const fetcher = window.MovieListHTTP ? window.MovieListHTTP.fetch : window.fetch;
+        const promise = fetcher(urlString, {
+            signal,
+            headers: {'Accept': 'text/html'}
+        }).then(async res => {
+            const ctype = res.headers.get('Content-Type') || '';
+            if (!res.ok || !ctype.includes('text/html')) {
+                return {fallback: true, finalUrl: res.url || urlString};
+            }
+            const text = await res.text();
+            const entry = {text, finalUrl: res.url || urlString, expires: Date.now() + PREFETCH_TTL_MS};
+            if (prefetchCache.size > 12) prefetchCache.delete(prefetchCache.keys().next().value);
+            prefetchCache.set(urlString, entry);
+            return entry;
+        }).finally(() => {
+            inflightPrefetch.delete(urlString);
+        });
+        inflightPrefetch.set(urlString, promise);
+        return promise;
+    }
+
+    function prefetchLink(anchor) {
+        if (!anchor || anchor.target || anchor.hasAttribute('download') || anchor.hasAttribute('data-no-softnav')) return;
+        const href = anchor.getAttribute('href');
+        if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+        if (!canSoftNavUrl(anchor.href)) return;
+        const url = new URL(anchor.href, location.origin);
+        if (url.pathname === location.pathname && url.search === location.search) return;
+        const key = url.pathname + url.search;
+        const cached = prefetchCache.get(key);
+        if (cached && cached.expires > Date.now()) return;
+        fetchPageHtml(key).catch(() => {});
+    }
+
+    document.addEventListener('pointerover', event => {
+        if (event.pointerType === 'touch') return;
+        const a = event.target.closest?.('.app-nav a[href], .brand[href], .home-poster-card[href], .home-spotlight-btn[href], .movie-card h2 a[href], .edit-link[href], .add-movie-link[href], .text-button[href]');
+        if (a) prefetchLink(a);
+    }, {passive: true});
+
+    document.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
+        const a = event.target.closest?.('a[href]');
+        if (a) prefetchLink(a);
+    }, {passive: true});
+
+    function docNeedsFullReload(doc) {
+        const curScope = document.querySelector('meta[name="library-scope"]')?.content;
+        const nextScope = doc.querySelector('meta[name="library-scope"]')?.content;
+        if (!nextScope || nextScope !== curScope) return true;
+        if (!doc.getElementById('main')) return true;
+        const loadedCss = new Set(
+            [...document.head.querySelectorAll('link[rel="stylesheet"]')].map(l => new URL(l.href, location.origin).pathname)
+        );
+        for (const link of doc.head.querySelectorAll('link[rel="stylesheet"]')) {
+            const p = new URL(link.getAttribute('href') || '', location.origin).pathname;
+            if (p && !loadedCss.has(p)) return true;
+        }
+        for (const sc of doc.querySelectorAll('script[src]')) {
+            const p = new URL(sc.getAttribute('src') || '', location.origin).pathname;
+            const file = p.split('/').pop();
+            if (file && !CORE_SCRIPT_NAMES.has(file)) return true;
+        }
+        return false;
+    }
+
+    function initCinemaPage() {
+        lastAmbientShelfCard = null;
+        clearTimeout(shelfAmbientTimer);
+        if (activeTiltEl) {
+            activeTiltEl.classList.remove('is-tilting');
+            activeTiltEl = null;
+            activeTiltRect = null;
+        }
+        seedDetailAmbient();
+        updateSlidingPill();
+        animateCounters();
+        initHomeSpotlight();
+        initImportBooth();
+        playFlipPoster();
+    }
+
+    async function softNavigate(rawUrl, {push = true} = {}) {
+        const target = new URL(rawUrl, location.origin);
+        if (!canSoftNavUrl(target.href)) {
+            location.assign(target.href);
+            return;
+        }
+        const seq = ++navSeq;
+        if (document.activeElement?.matches?.('textarea[data-autosave-url]')) {
+            document.activeElement.blur();
+        }
+        activeNavController?.abort();
+        activeNavController = new AbortController();
+        const key = target.pathname + target.search;
+
+        // Instant 0ms Live-DOM swap when switching back to a recently visited core tab (/home, /, /settings)
+        const liveHit = liveViewCache.get(key);
+        if (liveHit && liveHit.expires > Date.now() && key !== (location.pathname + location.search)) {
+            const cmdDialog = document.getElementById('command-palette');
+            if (cmdDialog?.open) cmdDialog.close();
+            document.querySelectorAll('details.account-menu[open]').forEach(d => { d.open = false; });
+
+            stashCurrentLiveView();
+            liveViewCache.delete(key);
+
+            if (liveHit.title) document.title = liveHit.title;
+            syncBackdropElement(liveHit.backdropEl);
+            syncSidebarActiveHrefs(new Set(liveHit.activeHrefs));
+
+            const curMain = document.getElementById('main');
+            if (curMain && liveHit.mainEl) {
+                curMain.replaceWith(liveHit.mainEl);
+                if (push) {
+                    const fullHref = target.pathname + target.search + (target.hash || '');
+                    history.pushState({softNav: true}, '', fullHref);
+                }
+                // Sync library view only if mode changed while away (0.05ms no-op if unchanged)
+                window.MovieListScript?.initPage?.();
+                initCinemaPage();
+                if (!reduceMotion) {
+                    liveHit.mainEl.classList.add('is-soft-entering');
+                    liveHit.mainEl.addEventListener('animationend', () => liveHit.mainEl.classList.remove('is-soft-entering'), {once: true});
+                }
+                if (target.hash && target.hash.length > 1) {
+                    const anchorEl = document.getElementById(decodeURIComponent(target.hash.slice(1)));
+                    if (anchorEl) anchorEl.scrollIntoView({behavior: 'auto'});
+                    else window.scrollTo(0, 0);
+                } else {
+                    window.scrollTo(0, push ? 0 : (liveHit.scrollY || 0));
+                }
+                return;
+            }
+        }
+
+        try {
+            const result = await fetchPageHtml(key, activeNavController.signal);
+            if (seq !== navSeq) return;
+            if (result.fallback || typeof result.text !== 'string') {
+                location.assign(target.href);
+                return;
+            }
+            const finalUrl = new URL(result.finalUrl || target.href, location.origin);
+            if (!canSoftNavUrl(finalUrl.href)) {
+                location.assign(finalUrl.href);
+                return;
+            }
+            const doc = new DOMParser().parseFromString(result.text, 'text/html');
+            if (docNeedsFullReload(doc)) {
+                location.assign(finalUrl.href);
+                return;
+            }
+
+            // Close any open command dialog / account dropdown before swapping
+            const cmdDialog = document.getElementById('command-palette');
+            if (cmdDialog?.open) cmdDialog.close();
+            document.querySelectorAll('details.account-menu[open]').forEach(d => { d.open = false; });
+
+            // Stash current live DOM (/home, /, /settings) so returning to it takes <2ms
+            if ((finalUrl.pathname + finalUrl.search) !== (location.pathname + location.search)) {
+                stashCurrentLiveView();
+            }
+
+            // Sync CSRF token & title
+            const nextCsrf = doc.querySelector('meta[name="csrf-token"]')?.content;
+            const curCsrfMeta = document.querySelector('meta[name="csrf-token"]');
+            if (nextCsrf && curCsrfMeta) curCsrfMeta.content = nextCsrf;
+            if (doc.title) document.title = doc.title;
+
+            // Sync full-bleed ambient page backdrop cleanly
+            syncBackdropElement(doc.querySelector('.page-cinema-backdrop'));
+
+            // Sync optional first-launch title language banner
+            const curBanner = document.querySelector('.title-lang-banner');
+            const nextBanner = doc.querySelector('.title-lang-banner');
+            if (curBanner && !nextBanner) curBanner.remove();
+            else if (!curBanner && nextBanner) document.getElementById('main')?.before(nextBanner);
+
+            // Sync active sidebar nav pill
+            const activeHrefs = new Set(
+                [...doc.querySelectorAll('.app-nav a[aria-current="page"]')].map(a => a.getAttribute('href'))
+            );
+            syncSidebarActiveHrefs(activeHrefs);
+
+            // Swap <main>
+            const curMain = document.getElementById('main');
+            const nextMain = doc.getElementById('main');
+            if (!curMain || !nextMain) {
+                location.assign(finalUrl.href);
+                return;
+            }
+            curMain.replaceWith(nextMain);
+
+            if (push) {
+                const fullHref = finalUrl.pathname + finalUrl.search + (target.hash || finalUrl.hash || '');
+                history.pushState({softNav: true}, '', fullHref);
+            }
+
+            // Synchronously rebuild 3D shelf rows & page handlers BEFORE first paint (zero FOUC)
+            window.MovieListScript?.initPage?.();
+            initCinemaPage();
+
+            if (!reduceMotion) {
+                nextMain.classList.add('is-soft-entering');
+                nextMain.addEventListener('animationend', () => nextMain.classList.remove('is-soft-entering'), {once: true});
+            }
+
+            const hash = target.hash || finalUrl.hash;
+            if (hash && hash.length > 1) {
+                const anchorEl = document.getElementById(decodeURIComponent(hash.slice(1)));
+                if (anchorEl) anchorEl.scrollIntoView({behavior: 'auto'});
+                else window.scrollTo(0, 0);
+            } else {
+                window.scrollTo(0, 0);
+            }
+            scheduleTwinPrefetch();
+        } catch (err) {
+            if (err?.name === 'AbortError') return;
+            location.assign(target.href);
+        }
+    }
+
+    document.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const a = event.target.closest('a[href]');
+        if (!a) return;
+        if (a.target || a.hasAttribute('download') || a.hasAttribute('data-no-softnav') || a.hasAttribute('data-open-spotlight')) return;
+        if (a.closest('.filter-group, .custom-shelf-bar')) return;
+        const href = a.getAttribute('href');
+        if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+        const url = new URL(a.href, location.origin);
+        if (isSamePageHashOnly(url)) return;
+        if (!canSoftNavUrl(url.href)) return;
+        event.preventDefault();
+        softNavigate(url.href, {push: true});
+    });
+
+    window.addEventListener('popstate', () => {
+        if (canSoftNavUrl(location.href)) {
+            softNavigate(location.href, {push: false});
+        } else {
+            location.reload();
+        }
+    });
+
+    // Expose refresh & soft navigation hooks
     window.MovieListCinema = Object.freeze({
-        refreshSlidingPill: updateSlidingPill
+        refreshSlidingPill: updateSlidingPill,
+        softNavigate
     });
 })();

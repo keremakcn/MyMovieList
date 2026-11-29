@@ -9,7 +9,7 @@ const routes = [
   /^(person|company)\/[1-9]\d{0,9}$/,
   /^discover\/movie$/,
   /^trending\/movie\/(day|week)$/,
-  /^movie\/top_rated$/,
+  /^movie\/(top_rated|popular|now_playing|upcoming)$/,
   /^genre\/movie\/list$/,
 ];
 function isISODate(value) {
@@ -31,6 +31,8 @@ const validators = {
   with_companies: v => /^[1-9]\d{0,9}$/.test(v),
   with_original_language: v => /^[a-z]{2}$/.test(v),
   'vote_count.gte': v => /^\d{1,7}$/.test(v),
+  'vote_average.gte': v => /^(?:10(?:\.0)?|[0-9](?:\.\d)?)$/.test(v),
+  year: v => /^(18|19|20)\d{2}$/.test(v),
   'primary_release_date.gte': isISODate,
   'primary_release_date.lte': isISODate,
 };

@@ -9,7 +9,7 @@
     </header>
     <nav class="discovery-nav" aria-label="{{ t("Explore collections") }}">
         <a href="/search">{{ t("Discover") }}</a>
-        {% for key,label in [('trending','Trending films'),('top-rated','Highest rated'),('new-releases','New releases'),('genres','Genres')] %}
+        {% for key,label in [('trending','Trending films'),('popular','Popular right now'),('top-rated','Highest rated'),('classics','Timeless classics'),('new-releases','New releases'),('genres','Genres')] %}
             <a href="/discover/{{ key }}" {% if collection == key %}aria-current="page"{% endif %}>{{ t(label) }}</a>
         {% endfor %}
     </nav>

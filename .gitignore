@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 !.env.*.example
+client_secret*.json
 
 # Personal library, SQLite sidecars and backups
 movies.db

@@ -4,85 +4,247 @@
     {{ t("Settings · MyMovieList") }}
 {% endblock %}
 {% block content %}
-    <div class="form-page">
-        <p class="eyebrow">{{ t("YOUR WORKSPACE") }}</p>
-        <h1>{{ t("Settings") }}</h1>
-        <section class="form-card">
-            <h2>{{ t('Account & sync') }}</h2>
-            <p>{{ t('A library on your device. An optional private copy in the cloud.') }}</p>
-            <a class="button-link" href="{{ url_for('accounts.settings') }}">{{ t('Account & sync') }}</a>
-        </section>
-        <section class="form-card language-settings" aria-labelledby="language-heading">
-            <h2 id="language-heading">{{ t('Language') }}</h2>
-            <form class="movie-form" action="{{ url_for('change_language') }}" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <label for="ui-language">{{ t('Interface language') }}</label>
-                <select id="ui-language" name="language" aria-describedby="language-help language-data-help">
-                    <option value="tr" lang="tr" {{ 'selected' if ui_language == 'tr' }}>Türkçe</option>
-                    <option value="en" lang="en" {{ 'selected' if ui_language == 'en' }}>English</option>
-                </select>
-                <p id="language-help" class="settings-note">{{ t('The computer language is used only on first launch. Your selection is remembered on this device.') }}</p>
-                <p id="language-data-help" class="settings-note">{{ t('Turkish film titles and available synopses follow your language. Your notes, ratings and library order stay the same.') }}</p>
-                <button type="submit">{{ t('Save language') }}</button>
-            </form>
-        </section>
-        <section class="form-card">
-            <h2>{{ t("Ready to explore") }}</h2>
-            <p>{{ t("Search films, actors, directors and production studios without setting up an API key or account.") }}</p>
-            <p class="settings-note">{{ t("Discovery needs an internet connection. If the service is unavailable, your saved library and downloaded posters remain accessible.") }}</p>
-        </section>
-        <section class="form-card external-import-card"
-                 id="external-import"
-                 aria-labelledby="external-import-heading">
-            <div class="import-booth-header">
-                <div>
-                    <h2 id="external-import-heading">{{ t("Import from Letterboxd or IMDb") }}</h2>
-                    <p>{{ t("Bring your watched history, watchlist, ratings and reviews into MyMovieList in seconds.") }}</p>
-                </div>
-                <svg class="import-reel-svg" viewBox="0 0 64 64" width="54" height="54" fill="none" aria-hidden="true">
-                    <circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="2"/>
-                    <circle cx="32" cy="32" r="7" stroke="currentColor" stroke-width="2"/>
-                    <circle cx="32" cy="14" r="4.5" fill="currentColor" opacity="0.55"/>
-                    <circle cx="32" cy="50" r="4.5" fill="currentColor" opacity="0.55"/>
-                    <circle cx="14" cy="32" r="4.5" fill="currentColor" opacity="0.55"/>
-                    <circle cx="50" cy="32" r="4.5" fill="currentColor" opacity="0.55"/>
-                </svg>
+    <div class="form-page settings-page">
+        <header class="settings-hero">
+            <div>
+                <p class="eyebrow">{{ t("YOUR WORKSPACE") }}</p>
+                <h1>{{ t("Settings") }}<span class="heading-dot">.</span></h1>
+                <p class="settings-hero-sub">{{ 'Dil, afiş tercihi, çevrimdışı depolama, bulut eşitlemesi ve içe aktarma ayarlarını buradan yönet.' if ui_language == 'tr' else 'Control language, title artwork, offline media caching, cloud sync, and imports from one place.' }}</p>
             </div>
-            {% if external_import_error %}
-                <p class="form-error" role="alert">{{ t(external_import_error) }}</p>
-            {% endif %}
-            <form class="movie-form"
-                  action="{{ url_for('import_external') }}"
-                  method="post"
-                  enctype="multipart/form-data">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <label for="external-import-source">{{ t("Source format") }}</label>
-                <select id="external-import-source" name="source">
-                    <option value="auto">{{ t("Auto-detect (Letterboxd or IMDb)") }}</option>
-                    <option value="letterboxd">{{ t("Letterboxd (ZIP archive or CSV)") }}</option>
-                    <option value="imdb">{{ t("IMDb (CSV export)") }}</option>
-                </select>
-                <div class="import-drop-booth" data-import-booth>
-                    <label for="external-import-file">{{ icon('upload', 20) }} <span>{{ t("Export file (.zip or .csv)") }}</span></label>
-                    <p class="import-drop-sub" data-import-filename>{{ t("Drag & drop your Letterboxd .zip/.csv or IMDb .csv reel here, or click to choose.") }}</p>
-                    <input id="external-import-file"
-                           type="file"
-                           name="import_file"
-                           accept=".zip,.csv,text/csv,application/zip"
-                           aria-describedby="external-import-help external-import-privacy"
-                           required>
+            <nav class="settings-jump-pills" aria-label="{{ t('Settings') }}">
+                <a href="#settings-account">{{ icon('profile', 14) }} {{ t('Account & sync') }}</a>
+                <a href="#settings-titles">{{ icon('film', 14) }} {{ 'Film Dili' if ui_language == 'tr' else 'Titles' }}</a>
+                <a href="#settings-offline">{{ icon('spark', 14) }} {{ 'Çevrimdışı' if ui_language == 'tr' else 'Offline' }}</a>
+                <a href="#external-import">{{ icon('upload', 14) }} {{ 'İçe Aktar' if ui_language == 'tr' else 'Import' }}</a>
+            </nav>
+        </header>
+
+        <div class="settings-bento-grid">
+            <section class="form-card settings-card" id="settings-account">
+                <div class="settings-card-head">
+                    <span class="settings-card-ico">{{ icon('profile', 18) }}</span>
+                    <div>
+                        <h2>{{ t('Account & sync') }}</h2>
+                        <p class="settings-card-sub">{{ t('A library on your device. An optional private copy in the cloud.') }}</p>
+                    </div>
                 </div>
-                <p id="external-import-help" class="settings-note">{{ t("Supports full Letterboxd .zip exports (watched, watchlist, ratings, diary, reviews), individual Letterboxd .csv files and IMDb .csv exports up to 25 MB.") }}</p>
-                <p id="external-import-privacy" class="settings-note">{{ t("Half-star Letterboxd ratings convert to 1–10. Existing films in your library keep their notes and ratings, and TV series or episodes from IMDb are skipped.") }}</p>
-                <button type="submit">{{ icon('reel', 16) }} <span>{{ t("Import films") }}</span></button>
-            </form>
-        </section>
+                <div class="settings-account-row">
+                    <span class="sync-badge" data-cloud-label data-state="{{ account_status.state }}">{{ t(account_status.label) }}</span>
+                    <a class="button-link" href="{{ url_for('accounts.settings') }}">{{ t('Account & sync') }} {{ icon('arrow', 14) }}</a>
+                </div>
+            </section>
+
+            <section class="form-card settings-card language-settings" id="settings-language" aria-labelledby="language-heading">
+                <div class="settings-card-head">
+                    <span class="settings-card-ico">{{ icon('settings', 18) }}</span>
+                    <div>
+                        <h2 id="language-heading">{{ t('Language') }}</h2>
+                        <p class="settings-card-sub">{{ t('Interface language') }}</p>
+                    </div>
+                </div>
+                <form class="movie-form" action="{{ url_for('change_language') }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label for="ui-language">{{ t('Interface language') }}</label>
+                    <select id="ui-language" name="language" aria-describedby="language-help language-data-help">
+                        <option value="tr" lang="tr" {{ 'selected' if ui_language == 'tr' }}>Türkçe</option>
+                        <option value="en" lang="en" {{ 'selected' if ui_language == 'en' }}>English</option>
+                    </select>
+                    <p id="language-help" class="settings-note">{{ t('The computer language is used only on first launch. Your selection is remembered on this device.') }}</p>
+                    <p id="language-data-help" class="settings-note">{{ t('Turkish film titles and available synopses follow your language. Your notes, ratings and library order stay the same.') }}</p>
+                    <button type="submit">{{ t('Save language') }}</button>
+                </form>
+            </section>
+
+            {% set active_title_lang = title_language|default('original') %}
+            <section class="form-card settings-card settings-span-2 title-language-settings" id="settings-titles" aria-labelledby="title-language-heading">
+                <div class="settings-card-head">
+                    <span class="settings-card-ico">{{ icon('film', 18) }}</span>
+                    <div>
+                        <h2 id="title-language-heading">{{ 'Film Adı ve Afiş Dili' if ui_language == 'tr' else 'Film Title & Poster Language' }}</h2>
+                        <p class="settings-card-sub">{{ 'Yabancı filmlerin adlarını ve afişlerini orijinal dilinde mi yoksa Türkçe mi görmek istediğini seç.' if ui_language == 'tr' else 'Choose whether foreign films display their original title & poster or localized Turkish equivalents.' }}</p>
+                    </div>
+                </div>
+                <form class="title-lang-form" action="/settings/title-language" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="/settings">
+                    <div class="title-lang-grid" role="group" aria-labelledby="title-language-heading">
+                        <button type="submit"
+                                name="mode"
+                                value="original"
+                                class="title-lang-card{{ ' is-selected' if active_title_lang == 'original' }}"
+                                aria-pressed="{{ 'true' if active_title_lang == 'original' else 'false' }}">
+                            <div class="title-lang-card-top">
+                                <span class="title-lang-badge">{{ 'ORİJİNAL' if ui_language == 'tr' else 'ORIGINAL' }}</span>
+                                {% if active_title_lang == 'original' %}
+                                    <span class="title-lang-check">{{ icon('check', 13) }} {{ 'Seçili' if ui_language == 'tr' else 'Active' }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="title-lang-preview" aria-hidden="true">
+                                <div class="title-lang-mini-poster is-original has-real-poster">
+                                    <img class="mini-poster-art" src="https://image.tmdb.org/t/p/w342/xlaY2zyzMfkhk0HSC5VUwzoZPU1.jpg" alt="" width="140" height="210" loading="lazy" decoding="async">
+                                    <span class="mini-poster-caption">
+                                        <span class="mini-poster-kicker">2010 · EN</span>
+                                        <span class="mini-poster-title">Inception</span>
+                                    </span>
+                                </div>
+                                <div class="title-lang-mini-poster is-original has-real-poster">
+                                    <img class="mini-poster-art" src="https://image.tmdb.org/t/p/w342/vQWk5YBFWF4bZaofAbv0tShwBvQ.jpg" alt="" width="140" height="210" loading="lazy" decoding="async">
+                                    <span class="mini-poster-caption">
+                                        <span class="mini-poster-kicker">1994 · EN</span>
+                                        <span class="mini-poster-title">Pulp Fiction</span>
+                                    </span>
+                                </div>
+                            </div>
+                            <strong class="title-lang-title">Inception / Pulp Fiction — {{ 'Orijinal ad ve afiş' if ui_language == 'tr' else 'Original title & poster' }}</strong>
+                            <span class="title-lang-desc">{{ 'Yabancı filmler orijinal adı ve orijinal afişiyle kalır; Dağ II gibi Türk filmleri her zaman Türkçe görünür.' if ui_language == 'tr' else 'Foreign films keep their original title & original poster; Turkish films like Dağ II always stay Turkish.' }}</span>
+                        </button>
+                        <button type="submit"
+                                name="mode"
+                                value="localized"
+                                class="title-lang-card{{ ' is-selected' if active_title_lang == 'localized' }}"
+                                aria-pressed="{{ 'true' if active_title_lang == 'localized' else 'false' }}">
+                            <div class="title-lang-card-top">
+                                <span class="title-lang-badge">{{ 'TÜRKÇE' if ui_language == 'tr' else 'TURKISH' }}</span>
+                                {% if active_title_lang == 'localized' %}
+                                    <span class="title-lang-check">{{ icon('check', 13) }} {{ 'Seçili' if ui_language == 'tr' else 'Active' }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="title-lang-preview" aria-hidden="true">
+                                <div class="title-lang-mini-poster is-localized has-real-poster">
+                                    <img class="mini-poster-art" src="https://image.tmdb.org/t/p/w342/xn0Kcg4e6p0mLxVS3nAWhNmW2Ni.jpg" alt="" width="140" height="210" loading="lazy" decoding="async">
+                                    <span class="mini-poster-caption">
+                                        <span class="mini-poster-kicker">2010 · TR</span>
+                                        <span class="mini-poster-title">Başlangıç</span>
+                                    </span>
+                                </div>
+                                <div class="title-lang-mini-poster is-localized has-real-poster">
+                                    <img class="mini-poster-art" src="https://image.tmdb.org/t/p/w342/AgY33Wtg4737MhYopJSFyKWhKsO.jpg" alt="" width="140" height="210" loading="lazy" decoding="async">
+                                    <span class="mini-poster-caption">
+                                        <span class="mini-poster-kicker">1994 · TR</span>
+                                        <span class="mini-poster-title">Ucuz Roman</span>
+                                    </span>
+                                </div>
+                            </div>
+                            <strong class="title-lang-title">Başlangıç / Ucuz Roman — {{ 'Türkçe ad ve afiş' if ui_language == 'tr' else 'Turkish title & poster' }}</strong>
+                            <span class="title-lang-desc">{{ 'Tüm filmler Türkçe adı ve Türkçe afişiyle gösterilir.' if ui_language == 'tr' else 'All films show their Turkish title & Turkish poster.' }}</span>
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="form-card settings-card settings-span-2 offline-media-card" id="settings-offline" aria-labelledby="offline-media-heading">
+                <div class="settings-card-head">
+                    <span class="settings-card-ico">{{ icon('spark', 18) }}</span>
+                    <div>
+                        <div class="offline-head-row">
+                            <h2 id="offline-media-heading">{{ 'Çevrimdışı Afiş ve Görsel Önbelleği' if ui_language == 'tr' else 'Offline Posters & Artwork Cache' }}</h2>
+                            <span class="sync-badge" data-state="synced">{{ 'Otomatik aktif' if ui_language == 'tr' else 'Auto-caching on' }}</span>
+                        </div>
+                        <p class="settings-card-sub">{{ 'Kütüphanene eklediğin her filmin afişi ve 3D Raf / Günlük arka plan görseli arka planda otomatik olarak bu cihaza indirilir; internet yokken bile kütüphanene tam hızda erişebilirsin.' if ui_language == 'tr' else 'Posters and 3D Shelf / Editorial backdrops for every film in your library download automatically in the background so your collection opens instantly even offline.' }}</p>
+                    </div>
+                </div>
+                {% if offline_media %}
+                    {% set total_slots = (offline_media.total_tmdb * 2) if offline_media.total_tmdb else 1 %}
+                    {% set cached_slots = offline_media.posters_cached + offline_media.backdrops_cached %}
+                    <div class="offline-media-metrics">
+                        <div class="offline-media-pill">
+                            <span>{{ 'Önbellekli afiş' if ui_language == 'tr' else 'Cached posters' }}</span>
+                            <strong>{{ offline_media.posters_cached }} / {{ offline_media.total_tmdb }}</strong>
+                        </div>
+                        <div class="offline-media-pill">
+                            <span>{{ 'Önbellekli arka plan' if ui_language == 'tr' else 'Cached backdrops' }}</span>
+                            <strong>{{ offline_media.backdrops_cached }} / {{ offline_media.total_tmdb }}</strong>
+                        </div>
+                        <div class="offline-media-pill">
+                            <span>{{ 'Disk kullanımı' if ui_language == 'tr' else 'Disk space' }}</span>
+                            <strong>{{ offline_media.size_mb }} MB</strong>
+                        </div>
+                    </div>
+                    <progress class="offline-cache-progress" value="{{ cached_slots }}" max="{{ total_slots }}" aria-hidden="true"></progress>
+                {% endif %}
+                <form action="/settings/cache-media" method="post" class="offline-media-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="secondary-button">{{ 'Eksikleri şimdi kontrol et' if ui_language == 'tr' else 'Check for missing artwork now' }}</button>
+                </form>
+            </section>
+
+            <section class="form-card settings-card settings-span-2 external-import-card"
+                     id="external-import"
+                     aria-labelledby="external-import-heading">
+                <div class="import-booth-header">
+                    <div class="settings-card-head">
+                        <span class="settings-card-ico">{{ icon('upload', 18) }}</span>
+                        <div>
+                            <h2 id="external-import-heading">{{ t("Import from Letterboxd or IMDb") }}</h2>
+                            <p class="settings-card-sub">{{ t("Bring your watched history, watchlist, ratings and reviews into MyMovieList in seconds.") }}</p>
+                        </div>
+                    </div>
+                    <svg class="import-reel-svg" viewBox="0 0 64 64" width="54" height="54" fill="none" aria-hidden="true">
+                        <circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="32" cy="32" r="7" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="32" cy="14" r="4.5" fill="currentColor" opacity="0.55"/>
+                        <circle cx="32" cy="50" r="4.5" fill="currentColor" opacity="0.55"/>
+                        <circle cx="14" cy="32" r="4.5" fill="currentColor" opacity="0.55"/>
+                        <circle cx="50" cy="32" r="4.5" fill="currentColor" opacity="0.55"/>
+                    </svg>
+                </div>
+                {% if external_import_error %}
+                    <p class="form-error" role="alert">{{ t(external_import_error) }}</p>
+                {% endif %}
+                <form class="movie-form"
+                      action="{{ url_for('import_external') }}"
+                      method="post"
+                      enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label for="external-import-source">{{ t("Source format") }}</label>
+                    <select id="external-import-source" name="source">
+                        <option value="auto">{{ t("Auto-detect (Letterboxd or IMDb)") }}</option>
+                        <option value="letterboxd">{{ t("Letterboxd (ZIP archive or CSV)") }}</option>
+                        <option value="imdb">{{ t("IMDb (CSV export)") }}</option>
+                    </select>
+                    <div class="import-drop-booth" data-import-booth>
+                        <label for="external-import-file">{{ icon('upload', 20) }} <span>{{ t("Export file (.zip or .csv)") }}</span></label>
+                        <p class="import-drop-sub" data-import-filename>{{ t("Drag & drop your Letterboxd .zip/.csv or IMDb .csv reel here, or click to choose.") }}</p>
+                        <input id="external-import-file"
+                               type="file"
+                               name="import_file"
+                               accept=".zip,.csv,text/csv,application/zip"
+                               aria-describedby="external-import-help external-import-privacy"
+                               required>
+                    </div>
+                    <p id="external-import-help" class="settings-note">{{ t("Supports full Letterboxd .zip exports (watched, watchlist, ratings, diary, reviews), individual Letterboxd .csv files and IMDb .csv exports up to 25 MB.") }}</p>
+                    <p id="external-import-privacy" class="settings-note">{{ t("Half-star Letterboxd ratings convert to 1–10. Existing films in your library keep their notes and ratings, and TV series or episodes from IMDb are skipped.") }}</p>
+                    <button type="submit">{{ icon('reel', 16) }} <span>{{ t("Import films") }}</span></button>
+                </form>
+            </section>
+
+            <section class="form-card settings-card">
+                <div class="settings-card-head">
+                    <span class="settings-card-ico">{{ icon('explore', 18) }}</span>
+                    <div>
+                        <h2>{{ t("Ready to explore") }}</h2>
+                        <p class="settings-card-sub">{{ t("Search films, actors, directors and production studios without setting up an API key or account.") }}</p>
+                    </div>
+                </div>
+                <p class="settings-note">{{ t("Discovery needs an internet connection. If the service is unavailable, your saved library and downloaded posters remain accessible.") }}</p>
+            </section>
+
+            <section class="form-card settings-card">
+                <div class="settings-card-head">
+                    <span class="settings-card-ico">{{ icon('lock', 18) }}</span>
+                    <div>
+                        <h2>{{ t("Your library stays yours") }}</h2>
+                        <p class="settings-card-sub">{{ 'Gizlilik, yerel veri ve yasal belgeler.' if ui_language == 'tr' else 'Privacy, local ownership, and legal notices.' }}</p>
+                    </div>
+                </div>
+                <p class="settings-note">{{ t("Your notes, ratings, favorites and viewing history are stored on this device. They are not uploaded to the discovery service.") }}</p>
+                <p class="settings-note">{{ t("Removed films are kept in") }} <a href="/?status=trash">{{ t("Recently removed") }}</a>{{ t(", with their notes, ratings and original order. Database upgrades create a backup before changing the schema.") }}</p>
+                <div class="settings-legal-links">
+                    <a class="secondary-button" href="/terms">{{ 'Kullanım Şartları' if ui_language == 'tr' else 'Terms of Use' }}</a>
+                    <a class="secondary-button" href="/privacy">{{ 'Gizlilik & Çerezler' if ui_language == 'tr' else 'Privacy & Cookies' }}</a>
+                </div>
+            </section>
+        </div>
         {% include '_account_backup.html' %}
-        <section class="settings-help">
-            <h2>{{ t("Your library stays yours") }}</h2>
-            <p>{{ t("Your notes, ratings, favorites and viewing history are stored on this device. They are not uploaded to the discovery service.") }}</p>
-            <p>{{ t("Online searches and requests for film information pass through our discovery service to TMDB.") }}</p>
-            <p>{{ t("Removed films are kept in") }} <a href="/?status=trash">{{ t("Recently removed") }}</a>{{ t(", with their notes, ratings and original order. Database upgrades create a backup before changing the schema.") }}</p>
-        </section>
     </div>
 {% endblock %}

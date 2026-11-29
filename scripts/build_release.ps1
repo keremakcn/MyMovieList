@@ -13,8 +13,8 @@ try {
     if ($caFile) { $extraArgs += @('--add-data', "$caFile;.") }
     & $Python -m PyInstaller --noconfirm --onefile --windowed --name $name --icon=app_icon.ico --add-data 'templates;templates' --add-data 'static;static' --add-data 'supabase/project.json;supabase' @extraArgs run_desktop.py
     if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed.' }
-    & (Join-Path $root "dist\$name.exe") --verify-exe
-    if ($LASTEXITCODE -ne 0) { throw 'Compiled desktop executable self-verification failed.' }
+    $verifyProc = Start-Process -FilePath (Join-Path $root "dist\$name.exe") -ArgumentList '--verify-exe' -Wait -PassThru
+    if ($verifyProc.ExitCode -ne 0) { throw "Compiled desktop executable self-verification failed (exit $($verifyProc.ExitCode))." }
     $release = Join-Path $root "dist\releases\v$version"
     New-Item -ItemType Directory -Path $release -Force | Out-Null
     $zip = Join-Path $release "$name-windows.zip"

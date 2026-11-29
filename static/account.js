@@ -1,6 +1,78 @@
 /* Account forms never put passwords or cloud tokens into browser storage. */
 (() => {
     'use strict';
+    const googleButtons = () => Array.from(document.querySelectorAll('[data-google-signin]'));
+    if (googleButtons().length) {
+        let timer;
+        let busy = false;
+        const setMessage = text => {
+            const message = document.querySelector('[data-google-message]');
+            if (message) message.textContent = text;
+            else if (text && typeof window.showToast === 'function') window.showToast(text);
+        };
+        const setPending = value => {
+            googleButtons().forEach(btn => { btn.dataset.pending = value ? '1' : '0'; });
+        };
+        const isPending = () => googleButtons().some(btn => btn.dataset.pending === '1');
+        const primaryButton = () => document.querySelector('main [data-google-signin]') || googleButtons()[0];
+        async function requestGoogle(action, method) {
+            const response = await window.MovieListHTTP.fetch('/account/google/' + action, {
+                method, cache: 'no-store', headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content,
+                },
+            });
+            if (!response.ok) throw new Error();
+            return response.json();
+        }
+        function schedule() {
+            clearTimeout(timer);
+            if (!document.hidden && isPending()) timer = setTimeout(check, 1500);
+        }
+        async function check() {
+            if (busy) return;
+            busy = true;
+            const ref = primaryButton();
+            try {
+                const status = await requestGoogle('finish', 'GET');
+                if (!status.pending) {
+                    await requestGoogle('finish', 'POST');
+                    setPending(false);
+                    location.replace('/account');
+                }
+            } catch {
+                setPending(false);
+                if (ref) setMessage(ref.dataset.failure);
+            } finally {
+                busy = false;
+                schedule();
+            }
+        }
+        document.addEventListener('click', async event => {
+            const button = event.target.closest('[data-google-signin]');
+            if (!button || button.disabled || busy) return;
+            busy = true;
+            googleButtons().forEach(btn => { btn.disabled = true; });
+            try {
+                const result = await requestGoogle('start', 'POST');
+                setPending(true);
+                setMessage(button.dataset.wait);
+                if (result.url) location.assign(result.url);
+            } catch {
+                setPending(false);
+                setMessage(button.dataset.failure);
+            } finally {
+                busy = false;
+                googleButtons().forEach(btn => { btn.disabled = false; });
+                schedule();
+            }
+        });
+        const initialRef = primaryButton();
+        if (initialRef && isPending()) setMessage(initialRef.dataset.wait);
+        document.addEventListener('visibilitychange', schedule);
+        window.addEventListener('pageshow', schedule);
+        schedule();
+    }
     document.querySelectorAll('[data-password-toggle]').forEach(button => {
         button.addEventListener('click', () => {
             const input = document.getElementById(button.dataset.passwordToggle);

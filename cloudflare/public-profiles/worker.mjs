@@ -2,6 +2,9 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const USERNAME = /^[a-z][a-z0-9_]{2,23}$/;
 const AVATARS = new Set(['luna','cocoa','sunshine','sage','coral','cloud','midnight','peach','sky','mocha','lilac','mint','cherry','gold','ocean','silver'].map(x=>'cat-'+x));
+const SAFE_IMAGE = /^\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$/i;
+const LATIN_TITLE = /^[\u0000-\u024F\u1E00-\u1EFF\u2000-\u206F\s\d!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~°®™©]+$/;
+const OPTIONAL_ID_LISTS = ['favorite_actors','favorite_directors','top_studios'];
 const security = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options':'nosniff',
   'Referrer-Policy':'no-referrer', 'X-Frame-Options':'DENY', 'X-Robots-Tag':'noindex, nofollow',
@@ -10,11 +13,30 @@ const security = {
 const json = (value,status=200) => new Response(JSON.stringify(value),{status,headers:{...security,'Content-Type':'application/json; charset=utf-8'}});
 const exact = (value,keys) => value && typeof value==='object' && !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
 const integer = (n,min=0,max=Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n>=min && n<=max;
+function validateIdList(list,label) {
+  if (!Array.isArray(list) || list.length>6) throw Error('Invalid '+label);
+  const seen=new Set();
+  for (const id of list) {
+    if (!integer(id,1,9999999999) || seen.has(id)) throw Error('Invalid '+label);
+    seen.add(id);
+  }
+}
 export function validateProfile(v) {
   if (exact(v,['found']) && v.found===false) return v;
+  if (!v || typeof v!=='object' || Array.isArray(v)) throw Error('Invalid projection');
   const fields=['found','share_id','display_name','avatar_id','films'];
-  if ('username' in v) { if(typeof v.username!=='string' || !USERNAME.test(v.username))throw Error('Invalid username'); fields.push('username'); }
-  if ((!exact(v,fields) && !exact(v,[...fields,'counts'])) || v.found!==true || !UUID.test(v.share_id) ||
+  if (Object.hasOwn(v,'username')) {
+    if (typeof v.username!=='string' || !USERNAME.test(v.username)) throw Error('Invalid username');
+    fields.push('username');
+  }
+  if (Object.hasOwn(v,'counts')) fields.push('counts');
+  for (const key of OPTIONAL_ID_LISTS) {
+    if (Object.hasOwn(v,key)) {
+      validateIdList(v[key],key);
+      fields.push(key);
+    }
+  }
+  if (!exact(v,fields) || v.found!==true || !UUID.test(v.share_id) ||
       typeof v.display_name!=='string' || [...v.display_name].length>40 || /[\u0000-\u001f\u007f]/.test(v.display_name) ||
       !AVATARS.has(v.avatar_id) || !Array.isArray(v.films) || v.films.length>6) throw Error('Invalid projection');
   const seen=new Set();
@@ -24,10 +46,19 @@ export function validateProfile(v) {
         ('rating' in film && !integer(film.rating,1,10))) throw Error('Invalid film');
     seen.add(film.tmdb_id);
   }
-  if ('counts' in v && (!exact(v.counts,['total','watched','favorites','watchlist']) ||
+  if (Object.hasOwn(v,'counts') && (!exact(v.counts,['total','watched','favorites','watchlist']) ||
     !Object.values(v.counts).every(n=>integer(n)) || v.counts.watched+v.counts.watchlist!==v.counts.total ||
     v.counts.favorites>v.counts.total)) throw Error('Invalid counts');
   return v;
+}
+function displayMovieTitle(raw,fallback) {
+  const origLang=typeof raw.original_language==='string' ? raw.original_language.trim().toLowerCase() : '';
+  const orig=typeof raw.original_title==='string' ? raw.original_title.trim() : '';
+  const localized=typeof raw.title==='string' ? raw.title.trim() : '';
+  if (!origLang) return (localized || orig || fallback).slice(0,300);
+  if (origLang==='tr') return (orig || localized || fallback).slice(0,300);
+  if (orig && LATIN_TITLE.test(orig)) return orig.slice(0,300);
+  return (localized || orig || fallback).slice(0,300);
 }
 async function bounded(response,limit) {
   if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw Error('Upstream unavailable');
@@ -40,7 +71,14 @@ async function bounded(response,limit) {
   for (const part of chunks) { bytes.set(part,offset); offset+=part.length; }
   return JSON.parse(new TextDecoder().decode(bytes));
 }
-async function metadata(id,locale,env) {
+async function batchMap(items,size,fn) {
+  const out=[];
+  for (let i=0;i<items.length;i+=size) {
+    out.push(...await Promise.all(items.slice(i,i+size).map(fn)));
+  }
+  return out;
+}
+async function metadata(id,locale) {
   const url=`https://api.myshelf.cloud/3/movie/${id}?language=${locale==='tr'?'tr-TR':'en-US'}`;
   const key=new Request(url), cache=globalThis.caches?.default;
   try {
@@ -49,15 +87,50 @@ async function metadata(id,locale,env) {
       response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(8000)});
       const raw=await bounded(response,256*1024);
       if(raw.id!==id)throw Error('Wrong film');
-      const title=locale==='tr' && ['tr','en'].includes(raw.original_language) ? raw.original_title || raw.title : raw.title;
-      const value={title:typeof title==='string'?title.slice(0,300):'#'+id,
+      const value={title:displayMovieTitle(raw,'#'+id),
         year:/^\d{4}-/.test(raw.release_date||'')?Number(raw.release_date.slice(0,4)):null,
-        poster_path:/^\/[\w.-]+\.(jpg|png|webp)$/.test(raw.poster_path||'')?raw.poster_path:null};
+        poster_path:SAFE_IMAGE.test(raw.poster_path||'')?raw.poster_path:null};
       if(cache)await cache.put(key,new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=3600'}}));
       return value;
     }
     return await response.json();
   } catch (_) { return {title:'#'+id,year:null,poster_path:null}; }
+}
+async function personMetadata(id,locale) {
+  const url=`https://api.myshelf.cloud/3/person/${id}?language=${locale==='tr'?'tr-TR':'en-US'}`;
+  const key=new Request(url), cache=globalThis.caches?.default;
+  try {
+    let response=await cache?.match(key);
+    if(!response) {
+      response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(8000)});
+      const raw=await bounded(response,256*1024);
+      if(raw.id!==id)throw Error('Wrong person');
+      const name=typeof raw.name==='string' && raw.name.trim() ? raw.name.trim().slice(0,200) : null;
+      const profile_path=SAFE_IMAGE.test(raw.profile_path||'') ? raw.profile_path : null;
+      const value={id,name,profile_path};
+      if(cache)await cache.put(key,new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=3600'}}));
+      return value;
+    }
+    return await response.json();
+  } catch (_) { return {id,name:null,profile_path:null}; }
+}
+async function companyMetadata(id) {
+  const url=`https://api.myshelf.cloud/3/company/${id}`;
+  const key=new Request(url), cache=globalThis.caches?.default;
+  try {
+    let response=await cache?.match(key);
+    if(!response) {
+      response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(8000)});
+      const raw=await bounded(response,256*1024);
+      if(raw.id!==id)throw Error('Wrong company');
+      const name=typeof raw.name==='string' && raw.name.trim() ? raw.name.trim().slice(0,200) : null;
+      const logo_path=SAFE_IMAGE.test(raw.logo_path||'') ? raw.logo_path : null;
+      const value={id,name,logo_path};
+      if(cache)await cache.put(key,new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=3600'}}));
+      return value;
+    }
+    return await response.json();
+  } catch (_) { return {id,name:null,logo_path:null}; }
 }
 export default {
   async fetch(request,env) {
@@ -86,12 +159,19 @@ export default {
         const value=validateProfile(await bounded(upstream,16384));
         if(!value.found)return json({found:false},404);
         if(legacy?value.share_id.toLowerCase()!==key:value.username!==key)throw Error('Wrong profile');
-        // Read visibility on every visit, then fetch catalog metadata in groups of 3.
-        const films=[];
-        for(let i=0;i<value.films.length;i+=3) {
-          films.push(...await Promise.all(value.films.slice(i,i+3).map(async film=>({...film,...await metadata(film.tmdb_id,locale,env)}))));
+        // Read visibility on every visit, then hydrate anonymous catalog metadata in small batches.
+        const films=await batchMap(value.films,3,async film=>({...film,...await metadata(film.tmdb_id,locale)}));
+        const hydrated={...value,films};
+        const uniquePeople=[...new Set([...(value.favorite_actors||[]),...(value.favorite_directors||[])])];
+        if(uniquePeople.length) {
+          const people=new Map((await batchMap(uniquePeople,3,id=>personMetadata(id,locale))).map(p=>[p.id,p]));
+          if(Object.hasOwn(value,'favorite_actors')) hydrated.favorite_actors=value.favorite_actors.map(id=>people.get(id));
+          if(Object.hasOwn(value,'favorite_directors')) hydrated.favorite_directors=value.favorite_directors.map(id=>people.get(id));
         }
-        response=json({...value,films});
+        if(Object.hasOwn(value,'top_studios') && value.top_studios.length) {
+          hydrated.top_studios=await batchMap(value.top_studios,3,id=>companyMetadata(id));
+        }
+        response=json(hydrated);
       } catch (_) { response=json({error:'service_unavailable'},503); }
     } else {
       const path=url.pathname.replace(/^\/u\/_assets\//,'/');

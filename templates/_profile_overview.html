@@ -1,4 +1,9 @@
-<header class="profile-hero">
+<header class="profile-hero{{ ' has-hero-backdrop' if profile_backdrop }}">
+    {% if profile_backdrop %}
+        <div class="profile-hero-backdrop" aria-hidden="true">
+            <img src="{{ profile_backdrop }}" alt="" loading="eager" decoding="async">
+        </div>
+    {% endif %}
     <div class="profile-identity">
         <img class="profile-avatar" data-profile-avatar src="{{ url_for('static',filename='avatars/' + cloud_status.profile.avatar_id + '.svg') }}" width="96" height="96" alt="{{ t('Your avatar') }}">
         <div class="profile-identity-text">
@@ -6,7 +11,12 @@
             <h1 data-profile-name data-profile-empty="{{ t('Your space') }}">{{ cloud_status.profile.display_name or t('Your space') }}</h1>
             <p class="profile-handle" data-profile-username aria-label="{{ t('Username') }}" {% if not cloud_status.username.username %}hidden{% endif %}>@{{ cloud_status.username.username or '' }}</p>
             <p class="profile-tagline">{{ t('The films you keep close.') }}</p>
-            <span class="profile-private" data-sharing-badge>{{ icon('profile',12) }} <span data-sharing-badge-text>{{ t(sharing_badge) }}</span></span>
+            <div class="profile-hero-badges">
+                <span class="profile-private" data-sharing-badge>{{ icon('profile',12) }} <span data-sharing-badge-text>{{ t(sharing_badge) }}</span></span>
+                {% if profile_people and profile_people.total %}
+                    <a class="profile-private profile-private-link" href="{{ url_for('accounts.account', view='people') }}">{{ icon('heart',12) }} {{ profile_people.total }} {{ t('Favorite people')|lower }}</a>
+                {% endif %}
+            </div>
         </div>
     </div>
     <a class="secondary-button profile-edit-link" href="{{ url_for('accounts.account',flow='edit-profile') }}">{{ icon('edit',16) }} {{ t('Edit profile') }}</a>
@@ -14,7 +24,7 @@
 <nav class="profile-tabs" aria-label="{{ t('Profile sections') }}">
     <a href="{{ url_for('accounts.account') }}" {{ 'aria-current=page' if profile_view == 'showcase' }}>{{ icon('film',16) }} {{ t('My showcase') }}</a>
     <a href="{{ url_for('accounts.account',view='personal') }}" {{ 'aria-current=page' if profile_view == 'personal' }}>{{ icon('lock',14) }} {{ t('Personal overview') }}</a>
-    <a href="{{ url_for('people.index') }}">{{ icon('heart',16) }} {{ t('Favorite people') }}</a>
+    <a href="{{ url_for('accounts.account',view='people') }}" {{ 'aria-current=page' if profile_view == 'people' }}>{{ icon('heart',16) }} {{ t('Favorite people') }}{% if profile_people and profile_people.total %}<span class="tab-count">{{ profile_people.total }}</span>{% endif %}</a>
 </nav>
 <div class="profile-utility">
     <p>{{ icon('lock',14) }} {{ t('Only you can see this overview.' if profile_view == 'personal' else 'Your notes stay private.') }}</p>
@@ -25,6 +35,8 @@
 </aside>
 {% if profile_view == 'personal' %}
     {% include '_profile_personal.html' %}
+{% elif profile_view == 'people' %}
+    {% include '_profile_people.html' %}
 {% else %}
     {% if showcase.show_stats %}{% include '_profile_stats.html' %}{% endif %}
     <section class="profile-shelf showcase-shelf" aria-labelledby="profile-showcase-heading" data-profile-shelf="showcase">
@@ -46,5 +58,35 @@
         {% endif %}
         <p class="showcase-privacy-note">{{ icon('lock',13) }} {{ t('Only your chosen showcase can be shared. Your notes and the rest of your library stay private.') }}</p>
     </section>
+    {% if profile_people and (profile_people.directors or profile_people.actors) %}
+        <section class="profile-shelf profile-people-preview" aria-labelledby="profile-people-preview-heading">
+            <div class="profile-section-heading">
+                <div>
+                    <h2 id="profile-people-preview-heading">{{ t('Favorite people') }}</h2>
+                    <p>{{ t('The actors and directors you keep close.') }}</p>
+                </div>
+                <a href="{{ url_for('accounts.account', view='people') }}">{{ 'Tümünü yönet' if ui_language == 'tr' else 'Manage all' }} {{ icon('arrow',14) }}</a>
+            </div>
+            <div class="stats-people-grid profile-people-preview-grid">
+                {% for person in (profile_people.directors[:3] + profile_people.actors[:3])[:6] %}
+                    {% set monogram = (person.name.split()[0][0] ~ (person.name.split()[-1][0] if person.name.split()|length > 1 else ''))|upper if person.name else '◈' %}
+                    <a class="stats-person-card" href="{{ url_for('entity', kind='person', entity_id=person.id, back=url_for('accounts.account')) }}">
+                        <div class="stats-person-avatar{{ ' has-photo' if person.portrait_url else '' }}">
+                            {% if person.portrait_url %}
+                                <img src="{{ person.portrait_url }}" alt="{{ person.name }}" loading="lazy" decoding="async" data-person-portrait>
+                            {% else %}
+                                <span>{{ monogram }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="stats-person-info">
+                            <strong>{{ person.name }}</strong>
+                            <span>{{ person.role }}</span>
+                        </div>
+                        <span class="stats-person-arrow" aria-hidden="true">{{ icon('arrow', 15) }}</span>
+                    </a>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
     {% include '_profile_sharing.html' %}
 {% endif %}

@@ -42,7 +42,7 @@
                        max="10"
                        value="{{ values.get('rating', '') }}">
                 <label for="note">{{ t("Your note") }}</label>
-                <textarea id="note" name="note" rows="5" maxlength="20000">{{ values.get('note','') }}</textarea>
+                <textarea id="note" class="ticket-textarea" name="note" rows="5" maxlength="20000">{{ values.get('note','') }}</textarea>
                 <button>{{ t("Add to library") }}</button>
             </form>
         </section>

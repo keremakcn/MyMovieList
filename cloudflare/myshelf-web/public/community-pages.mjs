@@ -1,6 +1,7 @@
 import {createRecommender} from './recommendation-catalog.mjs';
 import {GENRES} from './recommendation-model.mjs';
 import {socialQuery,socialCursor,socialPage} from './social-model.mjs';
+import {displayMovieTitle} from './library-model.mjs';
 const trGenres={28:'Aksiyon',12:'Macera',16:'Animasyon',35:'Komedi',80:'Suç',99:'Belgesel',18:'Dram',10751:'Aile',14:'Fantastik',36:'Tarih',27:'Korku',10402:'Müzik',9648:'Gizem',10749:'Romantik',878:'Bilim-Kurgu',10770:'TV Filmi',53:'Gerilim',10752:'Savaş',37:'Western'};
 const freqByMode={familiar:'88.4 MHz',balanced:'96.2 MHz',explore:'104.8 MHz'};
 
@@ -11,10 +12,39 @@ export function createCommunityPages({state,store,api,t,e,image,card,render,navi
   const skeleton=(label='recommendLoading')=>`<div class="recommendation-loading" role="status"><span class="spinner"></span><p>${t(label)}</p></div>`;
 
   function recommendationCard(m,work,idx){
+    const key='tmdb:'+m.id,entry=work.entries[key],saved=entry && !entry.data.deleted_at;
+    const title=displayMovieTitle(m,'TMDB #'+m.id,{mode:state.titleMode || 'original'});
+    const year=m.release_date?.slice(0,4) || '';
+    const scorePct=m.vote_average ? Math.round(Number(m.vote_average)*10) : null;
+    const poster=image(m.poster_path,'w342');
+    const backdrop=image(m.backdrop_path,'w780') || poster;
     const genres=(m.genre_ids || []).filter(id=>GENRES[id]).slice(0,3).map(id=>`<span class="genre-tag">${e(state.lang==='tr'?trGenres[id]:GENRES[id])}</span>`).join('');
     const reason=m.liked_title?t('recommendShared').replace('{title}',m.liked_title):t('recommendDiscovery');
+    const rankNum=String(idx+1).padStart(2,'0');
     const dealCls=`deal-card deal-${Math.min(8,idx+1)}`;
-    return `<div class="recommendation-item ${dealCls}">${card(m,work,m.recommendation_highlight?t('classicBadge'):'')}<div class="recommendation-tags">${genres}</div><p class="recommendation-reason">✦ ${e(reason)}</p><button class="quiet recommendation-hide" data-recommendation-owner="${e(state.owner)}" data-hide-recommendation="${m.id}">${t('hideSuggestion')}</button></div>`;
+    return `<article class="recommendation-item festival-card ${dealCls} ${backdrop?'has-rec-backdrop':''}">`+
+      (backdrop ? `<div class="rec-card-backdrop" aria-hidden="true"><img src="${backdrop}" alt="" loading="lazy"></div>` : '')+
+      `<span class="rec-rank-stamp" aria-hidden="true">#${rankNum}</span>`+
+      `<div class="rec-card-body">`+
+        `<button type="button" class="rec-card-poster" data-movie="${m.id}" aria-label="${e(title)}">${poster ? `<img src="${poster}" alt="${e(title)}" loading="lazy">` : `<span class="poster-fallback">${e(title)}</span>`}</button>`+
+        `<div class="rec-card-info">`+
+          `<div class="rec-card-kicker"><span class="dot"></span>${e([year,scorePct?`TMDB ${scorePct}%`:''].filter(Boolean).join(' · ') || 'TMDB')}</div>`+
+          `<h3><button type="button" class="plain-title" data-movie="${m.id}">${e(title)}</button></h3>`+
+          (genres ? `<div class="recommendation-tags">${genres}</div>` : '')+
+          `<div class="rec-match-pill">✦ ${e(m.recommendation_highlight ? t('classicBadge') : reason)}</div>`+
+          (m.overview ? `<p class="rec-card-overview">${e(m.overview)}</p>` : `<p class="rec-card-overview">${e(reason)}</p>`)+
+          `<div class="rec-primary-action">`+
+            (saved
+              ? `<button type="button" class="rec-cta-btn is-saved" data-movie="${m.id}">✓ ${e(t('saved'))}</button>`
+              : `<button type="button" class="rec-cta-btn" data-add="${m.id}">+ ${e(t('add'))}</button>`)+
+          `</div>`+
+        `</div>`+
+      `</div>`+
+      `<div class="rec-decision-bar">`+
+        (!saved ? `<button type="button" class="rec-decision-btn" data-add-watched="${m.id}">${e(t('markWatchedShort'))}</button>` : `<span></span>`)+
+        `<button type="button" class="rec-decision-btn is-dismiss" data-recommendation-owner="${e(state.owner)}" data-hide-recommendation="${m.id}">${e(t('notInterested'))}</button>`+
+      `</div>`+
+    `</article>`;
   }
 
   function tunerMarkup(){
@@ -67,7 +97,7 @@ export function createCommunityPages({state,store,api,t,e,image,card,render,navi
           node.animate([{opacity:0,transform:'translateY(16px) scale(0.96)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:400,delay:Math.min(i*45,320),easing:'cubic-bezier(0.22,1,0.36,1)',fill:'both'});
         });
       }
-      for(const m of result.movies)await store.cacheMetadata(state.lang+':'+m.id,{id:m.id,title:m.title,poster_path:m.poster_path,genre_ids:m.genre_ids,release_date:m.release_date,vote_average:m.vote_average});
+      for(const m of result.movies)await store.cacheMetadata(state.lang+':'+m.id,{id:m.id,title:m.title,poster_path:m.poster_path,backdrop_path:m.backdrop_path,overview:m.overview,genre_ids:m.genre_ids,release_date:m.release_date,vote_average:m.vote_average});
     }catch(error){
       if(isCurrent()){
         document.querySelector('#recommendation-results').innerHTML=`<div class="empty"><h2>${t('recommendEmpty')}</h2><p>${e(errorText(error))}</p><a class="button secondary" href="/library" data-route>${t('openLibrary')}</a></div>`;
@@ -77,7 +107,7 @@ export function createCommunityPages({state,store,api,t,e,image,card,render,navi
   }
 
   const memberCard=row=>`<a class="member-card" href="/u/${e(row.username)}"><img class="medallion-avatar" src="/assets/avatars/${e(row.avatar_id)}.svg" alt="" width="68" height="68"><div><strong>${e(row.display_name || row.username)}</strong><span>@${e(row.username)}</span></div><span class="member-arrow" aria-hidden="true">↗</span></a>`;
-  const activityCard=(row,m)=>`<article class="activity-card"><a class="activity-person" href="/u/${e(row.username)}"><img class="medallion-avatar" src="/assets/avatars/${e(row.avatar_id)}.svg" alt="" width="36" height="36"><div><strong>${e(row.display_name || row.username)}</strong><span>@${e(row.username)}</span></div></a><a class="activity-film" href="/movie/${row.tmdb_id}" data-route>${image(m.poster_path)?`<img src="${image(m.poster_path)}" alt="" width="72" height="108" loading="lazy">`:`<span class="activity-placeholder">${row.tmdb_id}</span>`}<div><span class="activity-watched">${t('watched')}</span><h3>${e(m.title || 'TMDB #'+row.tmdb_id)}</h3><p>${e(date(row.watched_date))}${row.rating?` <span class="card-rating">· ★ ${row.rating}/10</span>`:''}</p></div></a></article>`;
+  const activityCard=(row,m)=>`<article class="activity-card"><a class="activity-person" href="/u/${e(row.username)}"><img class="medallion-avatar" src="/assets/avatars/${e(row.avatar_id)}.svg" alt="" width="36" height="36"><div><strong>${e(row.display_name || row.username)}</strong><span>@${e(row.username)}</span></div></a><a class="activity-film" href="/movie/${row.tmdb_id}" data-route>${image(m.poster_path)?`<img src="${image(m.poster_path)}" alt="" width="72" height="108" loading="lazy">`:`<span class="activity-placeholder">${row.tmdb_id}</span>`}<div><span class="activity-watched">${t('watched')}</span><h3>${e(displayMovieTitle(m,'TMDB #'+row.tmdb_id,{mode:state.titleMode || 'original'}))}</h3><p>${e(date(row.watched_date))}${row.rating?` <span class="card-rating">· ★ ${row.rating}/10</span>`:''}</p></div></a></article>`;
 
   async function social(view){
     const params=new URLSearchParams(location.search),kind=params.get('view')==='week'?'week':'people',query=socialQuery(params.get('q') || '');
@@ -95,8 +125,9 @@ export function createCommunityPages({state,store,api,t,e,image,card,render,navi
       if(kind==='week')for(let n=0;n<page.rows.length;n+=4){
         if(view!==state.view)return;
         const batch=await Promise.allSettled(page.rows.slice(n,n+4).map(async row=>{
-          let movie=await store.metadata(state.lang+':'+row.tmdb_id);
-          if(!movie){movie=await api(`catalog/movie/${row.tmdb_id}?language=${state.lang==='tr'?'tr-TR':'en-US'}`);if(movie.id!==row.tmdb_id)throw Error('invalid_response');await store.cacheMetadata(state.lang+':'+row.tmdb_id,movie);}
+          const catLang=(state.lang==='tr' && state.titleMode==='localized') ? 'tr' : 'en';
+          let movie=await store.metadata(catLang+':'+row.tmdb_id);
+          if(!movie){movie=await api(`catalog/movie/${row.tmdb_id}?language=${catLang==='tr'?'tr-TR':'en-US'}`);if(movie.id!==row.tmdb_id)throw Error('invalid_response');await store.cacheMetadata(catLang+':'+row.tmdb_id,movie);}
           return {row,movie};
         }));
         if(view!==state.view)return;

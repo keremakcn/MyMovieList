@@ -1,21 +1,45 @@
 {% extends 'base.html' %}
 {% block title %}{{ t('Social') }} · MyMovieList{% endblock %}
+{% block page_backdrop %}
+    {% if social_backdrop %}
+        <div class="page-cinema-backdrop is-library-ambient" aria-hidden="true">
+            <img class="page-cinema-backdrop-img" src="{{ social_backdrop }}" alt="" loading="eager" decoding="async">
+        </div>
+    {% endif %}
+{% endblock %}
 {% block content %}
 <section class="social-page">
-    <header class="social-heading">
-        <div><p class="eyebrow">{{ t('A SHARED LOVE OF FILM') }}</p><h1>{{ t('Social') }}<span class="brand-dot">.</span></h1><p class="social-intro">{{ t('Find film lovers. Discover a little of their taste.') }}</p></div>
-        <a class="secondary-button" href="{{ url_for('accounts.account') }}">{{ t('Your profile') }} {{ icon('arrow',16) }}</a>
+    <header class="social-heading social-hero-banner{{ ' has-hero-backdrop' if social_backdrop }}">
+        {% if social_backdrop %}
+            <div class="social-hero-backdrop" aria-hidden="true">
+                <img src="{{ social_backdrop }}" alt="" loading="eager" decoding="async">
+            </div>
+        {% endif %}
+        <div class="social-hero-copy">
+            <p class="eyebrow">{{ t('A SHARED LOVE OF FILM') }}</p>
+            <h1>{{ t('Social') }}<span class="brand-dot">.</span></h1>
+            <p class="social-intro">{{ t('Find film lovers. Discover a little of their taste.') }}</p>
+            <div class="social-hero-pills">
+                <span class="profile-private">{{ icon('spark', 12) }} {{ t('Public showcases' if view=='people' else 'Watched this week') }}</span>
+                <span class="profile-private">{{ icon('lock', 12) }} {{ t('Your notes stay private.') }}</span>
+            </div>
+        </div>
+        <div class="social-hero-actions">
+            <a class="add-movie-link" href="{{ url_for('accounts.account') }}">{{ icon('profile',16) }} {{ t('Your profile') }} {{ icon('arrow',15) }}</a>
+        </div>
     </header>
-    <nav class="profile-tabs social-tabs" aria-label="{{ t('Social sections') }}">
-        <a href="{{ url_for('social.page',q=query) }}" {% if view=='people' %}aria-current="page"{% endif %}>{{ icon('social',17) }} {{ t('People') }}</a>
-        <a href="{{ url_for('social.page',view='week',q=query) }}" {% if view=='week' %}aria-current="page"{% endif %}>{{ icon('clock',17) }} {{ t('This week') }}</a>
-    </nav>
-    <div class="social-toolbar">
-        <form class="social-search" action="{{ url_for('social.page') }}" method="get" role="search" data-loading="{{ t('Searching…') }}">
-            <input type="hidden" name="view" value="{{ view }}"><label class="sr-only" for="social-query">{{ t('Search public profiles') }}</label>
-            <div class="social-search-field">{{ icon('search',18) }}<input id="social-query" name="q" type="search" value="{{ query }}" maxlength="60" placeholder="{{ t('Name or @username') }}" autocomplete="off" aria-describedby="social-search-status"></div><button class="secondary-button" type="submit">{{ t('Search') }}</button><span id="social-search-status" class="sr-only" role="status"></span>
-        </form>
-        <a class="social-refresh" href="{{ url_for('social.page',view=view,q=query) }}">{{ icon('refresh',16) }} {{ t('Refresh') }}</a>
+    <div class="social-controls-dock">
+        <nav class="profile-tabs social-tabs" aria-label="{{ t('Social sections') }}">
+            <a href="{{ url_for('social.page',q=query) }}" {% if view=='people' %}aria-current="page"{% endif %}>{{ icon('social',17) }} {{ t('People') }}</a>
+            <a href="{{ url_for('social.page',view='week',q=query) }}" {% if view=='week' %}aria-current="page"{% endif %}>{{ icon('clock',17) }} {{ t('This week') }}</a>
+        </nav>
+        <div class="social-toolbar">
+            <form class="social-search" action="{{ url_for('social.page') }}" method="get" role="search" data-loading="{{ t('Searching…') }}">
+                <input type="hidden" name="view" value="{{ view }}"><label class="sr-only" for="social-query">{{ t('Search public profiles') }}</label>
+                <div class="social-search-field">{{ icon('search',18) }}<input id="social-query" name="q" type="search" value="{{ query }}" maxlength="60" placeholder="{{ t('Name or @username') }}" autocomplete="off" aria-describedby="social-search-status"></div><button class="secondary-button" type="submit">{{ t('Search') }}</button><span id="social-search-status" class="sr-only" role="status"></span>
+            </form>
+            <a class="social-refresh" href="{{ url_for('social.page',view=view,q=query) }}">{{ icon('refresh',16) }} {{ t('Refresh') }}</a>
+        </div>
     </div>
     <div class="social-section-heading"><h2>{{ t('Public showcases' if view=='people' else 'Watched this week') }}</h2>{% if result and view=='week' %}<span>{{ result.week_start }} — {{ result.week_end }}</span>{% endif %}</div>
     <p class="social-context">{{ t('Visit a profile to see the films they chose to showcase.' if view=='people' else 'Dated watches from public showcases. Only chosen films appear here.') }}</p>
@@ -25,15 +49,26 @@
         {% if view=='people' %}
         <div class="social-people-grid">
             {% for person in rows %}<a class="social-person-card" href="{{ url_for('public_profiles.visit',username=person.username) }}">
-                <img src="{{ url_for('static',filename='avatars/' + person.avatar_id + '.svg') }}" width="64" height="64" alt="" loading="lazy">
-                <div><h3>{{ person.display_name or t('A film lover') }}</h3><p>@{{ person.username }}</p><span>{{ t('View showcase') }} {{ icon('arrow',13) }}</span></div>
+                <span class="social-person-avatar-ring">
+                    <img src="{{ url_for('static',filename='avatars/' + person.avatar_id + '.svg') }}" width="66" height="66" alt="" loading="lazy">
+                </span>
+                <div class="social-person-meta">
+                    <h3>{{ person.display_name or t('A film lover') }}</h3>
+                    <p class="social-person-handle">@{{ person.username }}</p>
+                    <span class="social-person-cta">{{ t('View showcase') }} {{ icon('arrow',13) }}</span>
+                </div>
             </a>{% endfor %}
         </div>
         {% else %}
         <div class="social-activity-list">
-            {% for entry in rows %}{% set movie=entry.movie %}<article class="social-activity-card">
+            {% for entry in rows %}{% set movie=entry.movie %}{% set act_bg = movie.backdrop_url or movie.poster_url %}<article class="social-activity-card{{ ' has-activity-bg' if act_bg }}">
+                {% if act_bg %}
+                    <div class="social-activity-backdrop" aria-hidden="true">
+                        <img src="{{ act_bg }}" alt="" loading="lazy" decoding="async">
+                    </div>
+                {% endif %}
                 <a class="social-activity-poster" href="{{ url_for('movie',movie_id=movie.library.id) if movie.library else url_for('catalog_movie',tmdb_id=movie.tmdb_id) }}" aria-label="{{ movie.title }}">
-                    {% if movie.poster_url %}<img src="{{ movie.poster_url }}" width="80" height="120" alt="" loading="lazy" decoding="async">{% else %}{{ icon('film',28) }}{% endif %}
+                    {% if movie.poster_url %}<img src="{{ movie.poster_url }}" width="88" height="132" alt="" loading="lazy" decoding="async">{% else %}{{ icon('film',28) }}{% endif %}
                 </a>
                 <div class="social-activity-body"><a class="social-activity-person" href="{{ url_for('public_profiles.visit',username=entry.username) }}"><img src="{{ url_for('static',filename='avatars/' + entry.avatar_id + '.svg') }}" width="30" height="30" alt=""><strong>{{ entry.display_name or t('A film lover') }}</strong><span>@{{ entry.username }}</span></a>
                     <p class="social-watch-label">{{ t('watched') }}</p><h3><a href="{{ url_for('movie',movie_id=movie.library.id) if movie.library else url_for('catalog_movie',tmdb_id=movie.tmdb_id) }}">{{ movie.title }}</a></h3>

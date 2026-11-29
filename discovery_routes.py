@@ -14,8 +14,10 @@ def register_discovery(app, db, tmdb):
 
     def localized_feed(collection, **options):
         locale = language()
-        data = service.feed(collection, language="tr-TR" if locale == "tr" else "en-US", **options)
-        data["movies"] = catalog.present(data["movies"], locale)
+        p_lang = app.extensions["provider_language"]()
+        t_lang = app.extensions["title_language"]()
+        data = service.feed(collection, language=p_lang, **options)
+        data["movies"] = catalog.present(data["movies"], locale, title_language=t_lang)
         return data
     app.extensions["discovery"] = service
 

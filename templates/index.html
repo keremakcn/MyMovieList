@@ -58,6 +58,7 @@
         </nav>
         <form class="library-toolbar" action="/" role="search" data-library-filter>
             <input type="hidden" name="status" value="{{ status_filter }}">
+            {% if active_shelf_id %}<input type="hidden" name="shelf" value="{{ active_shelf_id }}">{% endif %}
             <div class="library-search">
                 {{ icon('search', 18) }}
                 <label class="sr-only" for="library-search-input">{{ t("Filter your library by title") }}</label>
@@ -89,7 +90,7 @@
                     <button type="button"
                             class="view-toggle"
                             data-library-view="cards"
-                            aria-pressed="true"
+                            aria-pressed="{{ 'true' if library_view|default('cards') == 'cards' else 'false' }}"
                             title="{{ t('Card view') }}"
                             aria-label="{{ t('Card view') }}">
                         {{ icon('cards', 15) }}<span class="view-toggle-label">{{ t("Editorial") }}</span>
@@ -97,7 +98,7 @@
                     <button type="button"
                             class="view-toggle"
                             data-library-view="shelf"
-                            aria-pressed="false"
+                            aria-pressed="{{ 'true' if library_view|default('cards') == 'shelf' else 'false' }}"
                             title="{{ t('3D Spatial Shelf view') }}"
                             aria-label="{{ t('3D Spatial Shelf view') }}">
                         {{ icon('shelf', 15) }}<span class="view-toggle-label">{{ t("3D Shelf") }}</span>
@@ -105,31 +106,65 @@
                     <button type="button"
                             class="view-toggle"
                             data-library-view="posters"
-                            aria-pressed="false"
+                            aria-pressed="{{ 'true' if library_view|default('cards') == 'posters' else 'false' }}"
                             title="{{ t('Poster grid') }}"
                             aria-label="{{ t('Poster grid') }}">
                         {{ icon('grid', 15) }}<span class="view-toggle-label">{{ t("Posters") }}</span>
                     </button>
                 </div>
+                {% if status_filter != 'trash' %}
+                    <button type="button"
+                            class="secondary-button shelf-organizer-trigger"
+                            data-open-shelf-organizer
+                            title="{{ t('Edit shelves') }}">
+                        {{ icon('edit', 14) }}<span>{{ t('Edit shelves') }}</span>
+                    </button>
+                {% endif %}
             </div>
         </div>
 
+        {% if status_filter != 'trash' and custom_shelves %}
+            <nav class="custom-shelf-bar" aria-label="{{ t('Custom shelves') }}">
+                <a class="custom-shelf-pill{{ ' is-active' if active_shelf_id is none }}"
+                   href="{{ url_for('index', status=status_filter, sort=sort, q=query) }}"
+                   {% if active_shelf_id is none %}aria-current="page"{% endif %}>
+                    {{ t('All films') }}
+                </a>
+                {% for sh in custom_shelves %}
+                    <a class="custom-shelf-pill{{ ' is-active' if active_shelf_id == sh.id }}"
+                       href="{{ url_for('index', status=status_filter, sort=sort, q=query, shelf=sh.id) }}"
+                       {% if active_shelf_id == sh.id %}aria-current="page"{% endif %}>
+                        <span>{{ sh.name }}</span>
+                        <small>{{ sh.count }}</small>
+                    </a>
+                {% endfor %}
+            </nav>
+        {% endif %}
+        <script id="custom-shelves-data" type="application/json">{{ (custom_shelves or [])|tojson }}</script>
+
         <p id="library-search-empty" class="library-search-empty" hidden>{{ t("No movies match your search.") }}</p>
 
-        <div class="movie-list" id="movie-list">
+        <div class="movie-list{{ ' view-shelf' if library_view|default('cards') == 'shelf' else (' view-posters' if library_view|default('cards') == 'posters' else '') }}" id="movie-list" data-active-shelf="{{ active_shelf_id or '' }}">
             {% for movie in movies %}
                 {% set note_excerpt = (movie.note or '').split()|join(' ') %}
                 {% set shelf_backdrop = movie.backdrop_url or movie.poster_path %}
+                {% set shelf_aura = movie.poster_path or movie.backdrop_url %}
+                {% set img_loading = 'eager' if loop.index <= 18 else 'lazy' %}
                 <article class="movie-card{{ ' has-shelf-backdrop' if shelf_backdrop }}"
                          data-movie-id="{{ movie.id }}"
                          data-metadata-pending="{{ 1 if movie.metadata_pending else 0 }}"
                          data-title="{{ movie.search_title }}">
+                    {% if shelf_aura %}
+                        <div class="shelf-color-aura" aria-hidden="true">
+                            <img src="{{ shelf_aura }}" alt="" loading="{{ img_loading }}" decoding="async">
+                        </div>
+                    {% endif %}
                     {% if shelf_backdrop %}
                         <div class="shelf-card-backdrop" aria-hidden="true">
                             <img class="shelf-card-backdrop-img{{ ' is-poster-fallback' if not movie.backdrop_url }}"
                                  src="{{ shelf_backdrop }}"
                                  alt=""
-                                 loading="lazy"
+                                 loading="{{ img_loading }}"
                                  decoding="async">
                         </div>
                     {% endif %}
@@ -138,7 +173,7 @@
                             <img class="shelf-spine-art"
                                  src="{{ movie.poster_path }}"
                                  alt=""
-                                 loading="lazy"
+                                 loading="{{ img_loading }}"
                                  decoding="async">
                         {% endif %}
                         <span class="shelf-spine-num">#{{ "%03d"|format(loop.index + (page - 1) * 36) }}</span>
@@ -240,4 +275,62 @@
         </div>
         {% include "_pagination.html" %}
     </section>
+
+    {% if status_filter != 'trash' %}
+        <dialog id="shelf-organizer-dialog" class="shelf-organizer-dialog" aria-labelledby="shelf-organizer-title">
+            <div class="shelf-organizer-modal">
+                <header class="shelf-organizer-header">
+                    <div>
+                        <p class="eyebrow">{{ '3D RAF DÜZENLEYİCİ' if ui_language == 'tr' else '3D SHELF ORGANIZER' }}</p>
+                        <h2 id="shelf-organizer-title">{{ t('Edit shelves') }}</h2>
+                    </div>
+                    <button type="button" class="stats-card-close" data-close-shelf-organizer aria-label="{{ t('Close') }}">×</button>
+                </header>
+                <div class="shelf-organizer-body">
+                    <aside class="shelf-organizer-sidebar">
+                        <form class="shelf-create-form" data-shelf-create-form>
+                            <label class="sr-only" for="new-shelf-name">{{ t('Shelf name…') }}</label>
+                            <input id="new-shelf-name" name="name" type="text" maxlength="40" placeholder="{{ t('Shelf name…') }}" autocomplete="off" required>
+                            <button type="submit">{{ t('Create shelf') }}</button>
+                        </form>
+                        <p class="shelf-organizer-hint" data-shelf-list-empty hidden>{{ t('No custom shelves yet. Create one to group films in 3D Shelf mode.') }}</p>
+                        <ul class="shelf-organizer-list" data-shelf-list></ul>
+                    </aside>
+                    <div class="shelf-organizer-detail" data-shelf-detail>
+                        <p class="shelf-organizer-hint" data-shelf-detail-empty>{{ t('Select a shelf on the left to choose its films.') }}</p>
+                        <div class="shelf-editor-pane" data-shelf-editor hidden>
+                            <form class="shelf-rename-form" data-shelf-rename-form>
+                                <label class="sr-only" for="edit-shelf-name">{{ t('Shelf name…') }}</label>
+                                <input id="edit-shelf-name" name="name" type="text" maxlength="40" autocomplete="off" required>
+                                <button type="submit" class="secondary-button">{{ t('Rename') }}</button>
+                                <button type="button" class="delete-button shelf-delete-btn" data-shelf-delete>{{ t('Delete shelf') }}</button>
+                            </form>
+                            <div class="bookshelf-stage">
+                                <div class="shelf-subhead">
+                                    <strong>{{ 'Raf önizlemesi — sürükle ve diz' if ui_language == 'tr' else 'Shelf rack — drag & place like books' }}</strong>
+                                    <span data-shelf-selected-count>0</span>
+                                </div>
+                                <div class="bookshelf-rack" data-bookshelf-rack>
+                                    <div class="bookshelf-books" data-shelf-selected-list></div>
+                                    <div class="bookshelf-ledge" aria-hidden="true">
+                                        <span class="bookshelf-plaque" data-bookshelf-plaque></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="shelf-picker-wrap">
+                                <div class="shelf-subhead">
+                                    <strong>{{ 'Film kutusu — rafa sürükle veya tıkla' if ui_language == 'tr' else 'Film tray — drag onto shelf or click' }}</strong>
+                                    <input type="search" class="shelf-picker-search" data-shelf-movie-search placeholder="{{ t('Search your films…') }}" autocomplete="off">
+                                </div>
+                                <div class="shelf-movie-picker" data-shelf-movie-picker></div>
+                            </div>
+                            <div class="shelf-editor-footer">
+                                <button type="button" class="add-movie-link" data-shelf-save-movies>{{ t('Save shelf') }}</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </dialog>
+    {% endif %}
 {% endblock %}

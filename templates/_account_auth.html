@@ -51,8 +51,32 @@
                 <p class="auth-field-hint">{{ t('Use at least 8 characters.') }}</p>
                 {{ password_field('confirm-password','confirm_password','Confirm password','new-password') }}
             {% endif %}
+            {% if flow == 'signup' %}
+                <input type="hidden" name="terms_prompt" value="1">
+                <label class="auth-terms-check" for="accept-terms">
+                    <input id="accept-terms" type="checkbox" name="accept_terms" value="1" required>
+                    <span>
+                        {% if ui_language == 'tr' %}
+                            <a href="/terms" target="_blank" rel="noopener">Kullanım Şartları</a>’nı ve <a href="/privacy" target="_blank" rel="noopener">Gizlilik Politikası</a>’nı okudum, kabul ediyorum.
+                        {% else %}
+                            I have read and accept the <a href="/terms" target="_blank" rel="noopener">Terms of Use</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.
+                        {% endif %}
+                    </span>
+                </label>
+            {% endif %}
             <button class="auth-submit" type="submit" {{ 'disabled' if not cloud_status.ready }}><span data-submit-label>{{ t('Sign in') if flow == 'signin' else t('Send confirmation code') if flow == 'signup' else t('Verify code') if flow in ['verify','reset-code'] else t('Continue') if flow == 'username' else t('Create account') if flow == 'password' else t('Update password') if flow == 'reset' else t('Send reset code') }}</span>{{ icon('arrow',18) }}</button>
         </form>
+        {% if flow in ['signin','signup'] %}
+            <div class="auth-divider" aria-hidden="true"><span>{{ t('or') }}</span></div>
+            <button type="button" class="google-signin" data-google-signin
+                    data-pending="{{ '1' if session.get('google_flow') else '0' }}"
+                    data-wait="{{ t('Choose your Google account in the browser, then return here. Click again to restart.') }}"
+                    data-failure="{{ t('Google sign-in did not finish. Please try again.') }}"
+                    {{ 'disabled' if not cloud_status.ready }}>
+                <img src="{{ url_for('static',filename='branding/google-g.svg') }}" width="20" height="20" alt="">{{ t('Continue with Google') if flow == 'signup' else t('Sign in with Google') }}
+            </button>
+            <p class="auth-field-hint" role="status" data-google-message></p>
+        {% endif %}
         {% if flow in ['verify','reset-code'] %}
             <div class="auth-code-actions"><form action="{{ url_for('accounts.resend') }}" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="auth-resend" type="submit" data-resend data-seconds="{{ resend_after }}" data-countdown="{{ t('Resend in {seconds}s') }}" data-ready="{{ t('Resend code') }}" {{ 'disabled' if resend_after }}>{{ t('Resend in {seconds}s',seconds=resend_after) if resend_after else t('Resend code') }}</button></form><a href="{{ url_for('accounts.account',flow='signup' if signup_flow else 'recover') }}">{{ t('Change email') }}</a></div>
         {% endif %}

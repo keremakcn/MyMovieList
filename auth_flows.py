@@ -1,5 +1,7 @@
 """Bounded, short-lived auth steps. Browser cookies contain only opaque IDs."""
 
+import base64
+import hashlib
 import secrets
 import threading
 import time
@@ -33,6 +35,15 @@ class AuthFlows:
         for key, step in list(self.steps.items()):
             if step["expires"] <= self.clock():
                 self.steps.pop(key, None)
+
+    def start_google(self, scope):
+        verifier = secrets.token_urlsafe(32)
+        digest = hashlib.sha256(verifier.encode("ascii")).digest()
+        challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+        with self.lock:
+            key = self.start("google", "", scope)
+            self.steps[key].update(verifier=verifier, expires=self.clock() + 600)
+        return key, challenge
 
     def view(self, key, scope):
         with self.lock:

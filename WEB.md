@@ -40,6 +40,21 @@ emails and the rest of a user's library cannot enter these responses. Public
 feed responses are not cached, so privacy changes are checked on each visit.
 No additional SQL migration is needed for this web port.
 
+## Google sign-in
+
+Enable Google in Supabase Auth and save the Google web client ID and secret there.
+Google's authorized redirect URI is the callback shown on the Supabase Google
+provider page. In Supabase **Authentication → URL Configuration → Redirect URLs**,
+allow these application return addresses:
+
+- `https://myshelf.cloud/api/auth/google/callback` for the web app.
+- `http://127.0.0.1:*/account/google/callback/*` for Windows, macOS and Android.
+  The local server uses an available port and each attempt has its own callback.
+
+On installed apps, choose the Google account in the system browser and switch
+back to MyMovieList. The initiating app completes the sign-in and opens the
+account library. The guest library stays available when signed out.
+
 ## Using the web app
 
 - Search and save films without creating an account. Browser records persist in
@@ -47,7 +62,7 @@ No additional SQL migration is needed for this web port.
 - New registration follows email → code → permanent username → password,
   display name and one of the 16 bundled avatars. The signup screen explains
   that the browser library is copied into the new private account.
-- Normal sign-in uses email and password. Recovery verifies the email code before
+- Sign-in supports Google and email/password. Recovery verifies the email code before
   opening the new-password step. Existing-account sign-in keeps guest records
   separate; copying them is an explicit action in Profile.
 - Account changes sync automatically while connected. Offline changes remain in
@@ -79,11 +94,14 @@ addition/order keys and numeric film identities are preserved.
 
 Legacy native releases still use protocol 1. Migration 006 retains their RPCs
 and existing receipt hashes; their changed fields have unknown edit times.
-The 3.8.0 native source is shared across platforms, including the Android
-packaging allowlist. It includes time-aware conflict handling, private person
-favorites, Letterboxd/IMDb import, personal Cinema Statistics (`/stats`) and cinematic movie backdrops.
-Windows EXE 3.8.0 packages are built from this source; Android and Mac packages build from the shared 3.8.0 source. GitHub downloads
-change after the new release is published.
+The 4.0.0 native source is shared across platforms, including the Android
+packaging allowlist. It includes Obsidian Screening Room UI, three library views
+(Editorial, 3D Spatial Shelf, Poster Wall), living backdrops, interactive Cinema
+Statistics (`/stats`), Festival For You cards, >40-char automatic note saving,
+time-aware conflict handling, private person favorites and Letterboxd/IMDb import.
+Windows EXE and Android APK/AAB 4.0.0 packages build from this source; macOS
+packages build from the shared 4.0.0 source. GitHub downloads change after the
+new release is published.
 
 ## Cloudflare deployment
 

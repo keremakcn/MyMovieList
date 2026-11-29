@@ -87,12 +87,22 @@ function json(value,status=200,cookies=[]) {
   return new Response(JSON.stringify(value),{status,headers});
 }
 function cookieName(env,type) {return (env.DEVELOPMENT==='true' ? '' : '__Host-')+'myshelf_'+type;}
-function cookie(env,type,value,age) {return `${cookieName(env,type)}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${env.DEVELOPMENT==='true' ? '' : '; Secure'}`;}
+function cookie(env,type,value,age) {
+  const sameSite=type==='google' ? 'Lax' : 'Strict';
+  return `${cookieName(env,type)}=${value}; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=${age}${env.DEVELOPMENT==='true' ? '' : '; Secure'}`;
+}
 function readCookie(request,env,type) {
   return request.headers.get('Cookie')?.split(';').map(s=>s.trim()).find(s=>s.startsWith(cookieName(env,type)+'='))?.split('=').slice(1).join('=');
 }
 function b64(bytes) {return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');}
+function hex(bytes) {return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');}
 function unb64(value) {return Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));}
+function hasGoogleDirect(env) {
+  return Boolean((env.GOOGLE_CLIENT_ID || '').trim() && (env.GOOGLE_CLIENT_SECRET || '').trim());
+}
+async function sha256Bytes(text) {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(text)));
+}
 async function key(env) {
   if (!/^[0-9a-f]{64}$/.test(env.SESSION_SECRET || '')) throw new Failure('setup_required',503);
   return crypto.subtle.importKey('raw',Uint8Array.from(env.SESSION_SECRET.match(/../g),h=>parseInt(h,16)),{name:'AES-GCM'},false,['encrypt','decrypt']);
@@ -102,15 +112,33 @@ export async function seal(env,payload,type) {
   const data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode('myshelf-v1:'+type)},await key(env),encoder.encode(JSON.stringify(payload)));
   return b64(iv)+'.'+b64(new Uint8Array(data));
 }
-async function open(request,env,type) {
-  const value=readCookie(request,env,type);
-  if (!value || value.length>7000) return null;
+async function openSealed(value,env,type,maxLen=7000) {
+  if (!value || value.length>maxLen) return null;
   try {
-    const [iv,data,...extra]=value.split('.'); if(extra.length) return null;
+    const [iv,data,...extra]=value.split('.'); if(extra.length || !iv || !data) return null;
     const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv),additionalData:encoder.encode('myshelf-v1:'+type)},await key(env),unb64(data));
     const result=JSON.parse(decoder.decode(plain));
-    return result.deadline>Date.now() && uuid.test(result.user_id) ? result : null;
+    if(!(result.deadline>Date.now()))return null;
+    return result;
   } catch {return null;}
+}
+async function open(request,env,type) {
+  const result=await openSealed(readCookie(request,env,type),env,type);
+  if (!result) return null;
+  if(type==='google'){
+    if(!/^[A-Za-z0-9_-]{43}$/.test(result.verifier || ''))return null;
+    if(result.mode==='oidc' || result.mode==='native'){
+      if(!/^[A-Za-z0-9_-]{43}$/.test(result.state || '') || !/^[A-Za-z0-9_-]{43}$/.test(result.nonce || ''))return null;
+      if(result.mode==='native' && (!validNativeCallback(result.redirect_to) || !/^[A-Za-z0-9_-]{43}$/.test(result.code_challenge || '')))return null;
+    }
+    return result;
+  }
+  return uuid.test(result.user_id) ? result : null;
+}
+function validNativeCallback(raw) {
+  if(typeof raw!=='string' || raw.length>256)return false;
+  const m=/^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})\/account\/google\/callback\/([A-Za-z0-9_-]{16,128})$/.exec(raw);
+  return Boolean(m && Number(m[1])<=65535);
 }
 function configured(env) {
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(env.SUPABASE_URL || '') || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.SUPABASE_PUBLISHABLE_KEY || '')) throw new Failure('setup_required',503);
@@ -139,6 +167,162 @@ function session(value,deadline=Date.now()+30*86400000) {
   const user=value.user;
   if (!user || !uuid.test(user.id) || typeof user.email!=='string' || !value.access_token || !value.refresh_token || !Number.isInteger(value.expires_in) || value.expires_in<1 || value.expires_in>86400) throw new Failure('invalid_response',502);
   return {user_id:user.id,email:user.email,access:value.access_token,refresh:value.refresh_token,expires:Date.now()+value.expires_in*1000,deadline};
+}
+async function buildGoogleAuthorizeUrl(env,redirectUri,challenge,state,nonceHash) {
+  const url=new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  url.search=new URLSearchParams({
+    client_id:env.GOOGLE_CLIENT_ID.trim(),
+    redirect_uri:redirectUri,
+    response_type:'code',
+    scope:'openid email profile',
+    code_challenge:challenge,
+    code_challenge_method:'S256',
+    state,
+    nonce:nonceHash,
+    prompt:'select_account',
+  });
+  return url;
+}
+async function exchangeGoogleCodeForIdToken(env,code,verifier,redirectUri) {
+  const params=new URLSearchParams({
+    code,
+    client_id:env.GOOGLE_CLIENT_ID.trim(),
+    client_secret:env.GOOGLE_CLIENT_SECRET.trim(),
+    redirect_uri:redirectUri,
+    grant_type:'authorization_code',
+    code_verifier:verifier,
+  });
+  let response;
+  try {
+    response=await fetch('https://oauth2.googleapis.com/token',{
+      method:'POST',
+      redirect:'manual',
+      signal:AbortSignal.timeout(12000),
+      headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
+      body:params.toString(),
+    });
+  } catch {throw new Failure('cloud_unavailable',503);}
+  if(!response.ok)throw new Failure('check_credentials',422);
+  let data;
+  try {data=await response.json();} catch {throw new Failure('invalid_response',502);}
+  if(!data || typeof data.id_token!=='string' || data.id_token.length<40 || data.id_token.length>16384) {
+    throw new Failure('invalid_response',502);
+  }
+  return data.id_token;
+}
+async function beginGoogle(env,origin) {
+  configured(env);
+  const verifier=b64(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge=b64(await sha256Bytes(verifier));
+  if(hasGoogleDirect(env)) {
+    const state=b64(crypto.getRandomValues(new Uint8Array(32)));
+    const nonce=b64(crypto.getRandomValues(new Uint8Array(32)));
+    const nonceHash=hex(await sha256Bytes(nonce));
+    const url=await buildGoogleAuthorizeUrl(env,origin+'/api/auth/google/callback',challenge,state,nonceHash);
+    const pending=await seal(env,{mode:'oidc',verifier,state,nonce,deadline:Date.now()+600000},'google');
+    return json({url:url.href},200,[cookie(env,'google',pending,600)]);
+  }
+  const url=new URL('/auth/v1/authorize',env.SUPABASE_URL);
+  url.search=new URLSearchParams({provider:'google',redirect_to:origin+'/api/auth/google/callback',
+    code_challenge:challenge,code_challenge_method:'s256'});
+  const pending=await seal(env,{verifier,deadline:Date.now()+600000},'google');
+  return json({url:url.href},200,[cookie(env,'google',pending,600)]);
+}
+async function beginNativeGoogle(request,env,url) {
+  configured(env);
+  await limit(request,env,true);
+  const redirectTo=url.searchParams.get('redirect_to') || '';
+  const codeChallenge=url.searchParams.get('code_challenge') || '';
+  if(!validNativeCallback(redirectTo) || !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge)) {
+    throw new Failure('invalid_request',400);
+  }
+  if(!hasGoogleDirect(env)) {
+    const fallback=new URL('/auth/v1/authorize',env.SUPABASE_URL);
+    fallback.search=new URLSearchParams({provider:'google',redirect_to:redirectTo,code_challenge:codeChallenge,code_challenge_method:'s256'});
+    return new Response(null,{status:302,headers:{...security,'Cache-Control':'no-store','Referrer-Policy':'no-referrer',Location:fallback.href}});
+  }
+  const verifier=b64(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge=b64(await sha256Bytes(verifier));
+  const state=b64(crypto.getRandomValues(new Uint8Array(32)));
+  const nonce=b64(crypto.getRandomValues(new Uint8Array(32)));
+  const nonceHash=hex(await sha256Bytes(nonce));
+  const authUrl=await buildGoogleAuthorizeUrl(env,url.origin+'/api/auth/google/callback',challenge,state,nonceHash);
+  const pending=await seal(env,{mode:'native',verifier,state,nonce,redirect_to:redirectTo,code_challenge:codeChallenge,deadline:Date.now()+600000},'google');
+  const headers=new Headers({...security,'Cache-Control':'no-store','Referrer-Policy':'no-referrer',Location:authUrl.href});
+  headers.append('Set-Cookie',cookie(env,'google',pending,600));
+  return new Response(null,{status:302,headers});
+}
+async function finishNativeGoogle(request,env) {
+  configured(env);
+  if(request.headers.get('X-MyShelf-Client')!=='native-v1') throw new Failure('invalid_origin',403);
+  await limit(request,env,true);
+  const input=await body(request);
+  const ticket=typeof input.ticket==='string' ? input.ticket : '';
+  const codeVerifier=typeof input.code_verifier==='string' ? input.code_verifier : '';
+  if(!ticket || !/^[A-Za-z0-9_-]{43}$/.test(codeVerifier)) throw new Failure('check_credentials',422);
+  const payload=await openSealed(ticket,env,'native-ticket',24000);
+  if(!payload || typeof payload.id_token!=='string' || typeof payload.nonce!=='string' || typeof payload.code_challenge!=='string') {
+    throw new Failure('check_credentials',422);
+  }
+  const actualChallenge=b64(await sha256Bytes(codeVerifier));
+  if(actualChallenge!==payload.code_challenge) throw new Failure('check_credentials',422);
+  const value=await upstream(env,'/auth/v1/token?grant_type=id_token',{provider:'google',id_token:payload.id_token,nonce:payload.nonce});
+  session(value);
+  return json(value,200);
+}
+async function finishGoogle(request,env,url) {
+  const headers=new Headers({...security,'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
+    Location:'/?google=failed'});
+  const pending=await open(request,env,'google');
+  const code=url.searchParams.get('code') || '';
+  if(pending){
+    headers.append('Set-Cookie',cookie(env,'google','',0));
+    if(pending.mode==='native'){
+      headers.set('Location',pending.redirect_to+'?error=access_denied');
+      const state=url.searchParams.get('state') || '';
+      if(!url.searchParams.has('error') && state===pending.state && /^[A-Za-z0-9_\/.-]{1,512}$/.test(code) && hasGoogleDirect(env)){
+        try{
+          await limit(request,env,true);
+          const idToken=await exchangeGoogleCodeForIdToken(env,code,pending.verifier,url.origin+'/api/auth/google/callback');
+          const ticket=await seal(env,{id_token:idToken,nonce:pending.nonce,code_challenge:pending.code_challenge,deadline:Date.now()+180000},'native-ticket');
+          headers.set('Location',pending.redirect_to+'?code='+encodeURIComponent(ticket));
+        }catch{
+          // Return an opaque failure to the native callback without exposing provider details.
+        }
+      }
+      return new Response(null,{status:303,headers});
+    }
+    if(pending.mode==='oidc'){
+      const state=url.searchParams.get('state') || '';
+      if(!url.searchParams.has('error') && state===pending.state && /^[A-Za-z0-9_\/.-]{1,512}$/.test(code) && hasGoogleDirect(env)){
+        try{
+          await limit(request,env,true);
+          const idToken=await exchangeGoogleCodeForIdToken(env,code,pending.verifier,url.origin+'/api/auth/google/callback');
+          const value=await upstream(env,'/auth/v1/token?grant_type=id_token',{provider:'google',id_token:idToken,nonce:pending.nonce});
+          const signed=await seal(env,session(value),'session');
+          headers.append('Set-Cookie',cookie(env,'session',signed,30*86400));
+          headers.append('Set-Cookie',cookie(env,'flow','',0));
+          headers.set('Location','/library');
+        }catch{
+          // Return to the login dialog without exposing codes or provider errors.
+        }
+      }
+      return new Response(null,{status:303,headers});
+    }
+    if(!url.searchParams.has('error') && /^[a-zA-Z0-9_-]{1,256}$/.test(code)){
+      try{
+        await limit(request,env,true);
+        const value=await upstream(env,'/auth/v1/token?grant_type=pkce',{auth_code:code,code_verifier:pending.verifier});
+        const signed=await seal(env,session(value),'session');
+        headers.append('Set-Cookie',cookie(env,'session',signed,30*86400));
+        headers.append('Set-Cookie',cookie(env,'flow','',0));
+        headers.set('Location','/library');
+      }catch{
+        // Return to the login dialog without exposing codes or provider errors.
+      }
+    }
+  }
+  return new Response(null,{status:303,headers});
 }
 async function active(request,env,cookies,scoped=true) {
   let value=await open(request,env,'session');
@@ -206,7 +390,7 @@ async function api(request,env,url,cookies) {
   if(path.startsWith('catalog/') && request.method==='GET') {
     const candidate=new URL('https://api.myshelf.cloud/3/'+path.slice(8));candidate.search=url.search;
     const validated=upstreamURL(candidate);
-    if(!validated || !/^(search\/movie|trending\/movie\/(day|week)|discover\/movie|(?:movie|person)\/[1-9]\d{0,9})$/.test(candidate.pathname.slice(3))) throw new Failure('invalid_request',400);
+    if(!validated || !/^(search\/movie|trending\/movie\/(day|week)|discover\/movie|(?:movie|person|company)\/[1-9]\d{0,9})$/.test(candidate.pathname.slice(3))) throw new Failure('invalid_request',400);
     let response;try{response=await fetch(candidate,{redirect:'manual',signal:AbortSignal.timeout(12000),headers:{Accept:'application/json'}});}catch{throw new Failure('catalog_unavailable',503);}
     if(!response.ok)throw new Failure('catalog_unavailable',response.status===429 ? 429 : 503);
     const value=await response.json();return json(value);
@@ -221,9 +405,10 @@ async function api(request,env,url,cookies) {
     }catch{return json(fallback);}
   }
   const input=request.method==='POST' ? await body(request) : {};
+  if(path==='auth/google/start')return beginGoogle(env,url.origin);
   if(path==='auth/signin') {
     const response=await upstream(env,'/auth/v1/token?grant_type=password',{email:email(input.email),password:password(input.password)});
-    const s=session(response);return json({user:{id:s.user_id}},200,[cookie(env,'session',await seal(env,s,'session'),30*86400),cookie(env,'flow','',0)]);
+    const s=session(response);return json({user:{id:s.user_id}},200,[cookie(env,'session',await seal(env,s,'session'),30*86400),cookie(env,'flow','',0),cookie(env,'google','',0)]);
   }
   if(path==='auth/begin-signup' || path==='auth/begin-recovery') {
     const address=email(input.email);
@@ -258,7 +443,7 @@ async function api(request,env,url,cookies) {
     const s=await open(request,env,'session');
     if(s && request.headers.get('X-MyShelf-Owner')!==s.user_id)throw new Failure('account_changed',409);
     if(s)try{await upstream(env,'/auth/v1/logout?scope=local',{},s.access);}catch{}
-    return json({signed_out:true},200,[cookie(env,'session','',0),cookie(env,'flow','',0)]);
+    return json({signed_out:true},200,[cookie(env,'session','',0),cookie(env,'flow','',0),cookie(env,'google','',0)]);
   }
   const s=await active(request,env,cookies);
   let value;
@@ -299,11 +484,14 @@ export default {
     const url=new URL(request.url);
     const cookies=[];
     try {
+      if(request.method==='GET' && url.pathname==='/api/auth/google/callback')return await finishGoogle(request,env,url);
+      if(request.method==='GET' && url.pathname==='/api/auth/google/native/start')return await beginNativeGoogle(request,env,url);
+      if(request.method==='POST' && url.pathname==='/api/auth/google/native/exchange')return await finishNativeGoogle(request,env);
       if(url.pathname.startsWith('/api/'))return await api(request,env,url,cookies);
       if(request.method!=='GET' && request.method!=='HEAD')throw new Failure('method_not_allowed',405);
       if(url.pathname.startsWith('/u/'))return fetch(new Request('https://profiles.myshelf.cloud'+url.pathname+url.search,{method:request.method}));
       const appRoute=/^\/(?:discover|library|stats|account|updates|profile|people|recommendations|social|(?:movie|person)\/[1-9]\d{0,9})?\/?$/.test(url.pathname);
-      const target=new URL(request.url);if(appRoute)target.pathname='/index.html';if(url.pathname==='/credits')target.pathname='/credits.html';
+      const target=new URL(request.url);if(appRoute)target.pathname='/index.html';if(url.pathname==='/credits')target.pathname='/credits.html';if(url.pathname==='/terms')target.pathname='/terms.html';if(url.pathname==='/privacy')target.pathname='/privacy.html';
       const result=await env.ASSETS.fetch(new Request(target,{method:request.method}));
       const enriched=appRoute ? await enrichEntityHtml(request,url,result) : result;
       const response=new Response(enriched.body,enriched);

@@ -1,6 +1,6 @@
 import * as store from './storage.mjs';
 import * as peopleStore from './people-storage.mjs';
-import {LIBRARY_PAGE_SIZE,LIBRARY_SORTS,sliceLibrary,libraryMetadataKeys} from './library-model.mjs';
+import {LIBRARY_PAGE_SIZE,LIBRARY_SORTS,sliceLibrary,libraryMetadataKeys,displayMovieTitle} from './library-model.mjs';
 import {peopleState,peoplePending} from './people-model.mjs';
 import {equal,iso} from './sync-model.mjs';
 import {tr,en} from './strings.mjs';
@@ -10,25 +10,151 @@ import {createCommunityPages} from './community-pages.mjs';
 import {createStatsPage} from './stats-page.mjs';
 import {createImportUI} from './import-ui.mjs';
 import {initCinemaUX,withTransition,NOIR_SILHOUETTE_SVG} from './cinema-ux.mjs';
+import {buildSampleWorkspace,mergeSampleMeta} from './sample-library.mjs';
+import {computeCinemaStats} from './stats-model.mjs';
 
 const $=s=>document.querySelector(s), e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const savedLibView=localStorage.getItem('myshelf-library-view');
+const savedTitleMode=localStorage.getItem('myshelf-title-mode');
 const state={
   lang:localStorage.getItem('myshelf-language') || (navigator.language.toLowerCase().startsWith('tr') ? 'tr' : 'en'),
-  libraryView:['shelf','posters','editorial'].includes(savedLibView) ? savedLibView : 'posters',
+  titleMode:savedTitleMode==='localized' ? 'localized' : 'original',
+  titleModeChosen:savedTitleMode==='original' || savedTitleMode==='localized',
+  libraryView:['editorial','shelf','posters'].includes(savedLibView) ? savedLibView : 'editorial',
+  guestMode:localStorage.getItem('myshelf-guest-mode')==='1',
   hideLibraryDiscover:false,
-  user:null,owner:'guest',timed:false,syncing:false,error:null,view:0,query:'',discover:'trending',page:1,
+  user:null,owner:'guest',timed:false,syncing:false,error:null,view:0,query:'',discover:'trending',discoverGenre:0,page:1,
   libraryPage:1,libraryQuery:'',librarySort:'default',results:[],filter:'all',
   auth:{flow:'signin',step:'email',email:'',avatar:'cat-luna'},detail:null,
 };
+function catalogLangKey(){
+  return (state.lang==='tr' && state.titleMode==='localized') ? 'tr' : 'en';
+}
+function catalogLangParam(){
+  return catalogLangKey()==='tr' ? 'tr-TR' : 'en-US';
+}
+function setTitleMode(mode,{silent=false}={}){
+  if(mode!=='original' && mode!=='localized')return;
+  state.titleMode=mode;
+  state.titleModeChosen=true;
+  try{localStorage.setItem('myshelf-title-mode',mode);}catch{}
+  if(!silent)toast(t(mode==='original' ? 'titleModeSavedOrig' : 'titleModeSavedLoc'));
+  render();
+  if($('#movie-dialog')?.open && state.detail)movie(state.detail.id,state.detail.key);
+}
+function switchTitleMode(){
+  setTitleMode(state.titleMode==='original' ? 'localized' : 'original');
+}
+function titleModeBannerMarkup(){
+  if(state.lang!=='tr' || state.titleModeChosen)return '';
+  return `<section class="title-mode-banner" aria-label="${e(t('titleModeEyebrow'))}">`+
+    `<div class="title-mode-head"><span class="eyebrow"><span class="dot"></span>${e(t('titleModeEyebrow'))}</span><h2>${e(t('titleModeBannerTitle'))}</h2><p>${e(t('titleModeBannerP'))}</p></div>`+
+    `<div class="title-mode-grid">`+
+      `<button type="button" class="title-mode-choice ${state.titleMode==='original'?'is-active':''}" data-title-mode="original">`+
+        `<span class="title-mode-badge">${e(t('titleModeOrigBadge'))}</span>`+
+        `<div class="title-mode-preview" aria-hidden="true">`+
+          `<figure class="title-mode-poster"><img src="https://image.tmdb.org/t/p/w342/xlaY2zyzMfkhk0HSC5VUwzoZPU1.jpg" alt="" loading="lazy" decoding="async"><figcaption>Inception</figcaption></figure>`+
+          `<figure class="title-mode-poster"><img src="https://image.tmdb.org/t/p/w342/vQWk5YBFWF4bZaofAbv0tShwBvQ.jpg" alt="" loading="lazy" decoding="async"><figcaption>Pulp Fiction</figcaption></figure>`+
+        `</div>`+
+        `<strong>${e(t('titleModeOrigTitle'))}</strong>`+
+        `<small>${e(t('titleModeOrigDesc'))}</small>`+
+      `</button>`+
+      `<button type="button" class="title-mode-choice ${state.titleMode==='localized'?'is-active':''}" data-title-mode="localized">`+
+        `<span class="title-mode-badge">${e(t('titleModeLocBadge'))}</span>`+
+        `<div class="title-mode-preview" aria-hidden="true">`+
+          `<figure class="title-mode-poster"><img src="https://image.tmdb.org/t/p/w342/xn0Kcg4e6p0mLxVS3nAWhNmW2Ni.jpg" alt="" loading="lazy" decoding="async"><figcaption>Başlangıç</figcaption></figure>`+
+          `<figure class="title-mode-poster"><img src="https://image.tmdb.org/t/p/w342/AgY33Wtg4737MhYopJSFyKWhKsO.jpg" alt="" loading="lazy" decoding="async"><figcaption>Ucuz Roman</figcaption></figure>`+
+        `</div>`+
+        `<strong>${e(t('titleModeLocTitle'))}</strong>`+
+        `<small>${e(t('titleModeLocDesc'))}</small>`+
+      `</button>`+
+    `</div>`+
+  `</section>`;
+}
+function resolveFilmForView(id,metaMap){
+  const trMeta=metaMap?.['tr:'+id] || null;
+  const enMeta=metaMap?.['en:'+id] || null;
+  if(!trMeta && !enMeta)return {id,title:'TMDB #'+id,release_date:''};
+  const primary=state.lang==='tr' ? (trMeta || enMeta) : (enMeta || trMeta);
+  const secondary=state.lang==='tr' ? enMeta : trMeta;
+  const origLang=String(primary?.original_language || secondary?.original_language || '').toLowerCase();
+  const useOriginalArt=state.lang==='tr' && state.titleMode==='original' && origLang!=='tr';
+  return {
+    ...(secondary || {}),
+    ...(primary || {}),
+    international_title:enMeta?.title || primary?.international_title || secondary?.international_title,
+    poster_path:(useOriginalArt ? (enMeta?.poster_path || trMeta?.poster_path) : (primary?.poster_path || secondary?.poster_path)) || null,
+    backdrop_path:(useOriginalArt ? (enMeta?.backdrop_path || trMeta?.backdrop_path) : (primary?.backdrop_path || secondary?.backdrop_path)) || null,
+    credits:primary?.credits?.cast || primary?.credits?.crew ? primary.credits : secondary?.credits || null,
+    overview:primary?.overview || secondary?.overview || '',
+    genres:primary?.genres?.length ? primary.genres : secondary?.genres || [],
+  };
+}
+function setGuestMode(on){
+  state.guestMode=Boolean(on);
+  try{if(on)localStorage.setItem('myshelf-guest-mode','1');else localStorage.removeItem('myshelf-guest-mode');}catch{}
+}
+function resolveLibraryWorkspace(realWork){
+  const activeCount=Object.values(realWork?.entries || {}).filter(x=>x?.data && !x.data.deleted_at).length;
+  if(state.owner==='guest' && activeCount===0 && !state.guestMode){
+    return {work:buildSampleWorkspace(state.lang),isSample:true,realCount:0};
+  }
+  return {work:realWork,isSample:false,realCount:activeCount};
+}
+const DISCOVER_GENRES=[
+  [28,'Aksiyon','Action'],[18,'Dram','Drama'],[878,'Bilim-Kurgu','Sci-Fi'],[80,'Suç','Crime'],
+  [53,'Gerilim','Thriller'],[16,'Animasyon','Animation'],[14,'Fantastik','Fantasy'],[35,'Komedi','Comedy'],
+  [10749,'Romantik','Romance'],[36,'Tarih','History'],[27,'Korku','Horror'],[99,'Belgesel','Documentary'],
+];
 const avatarIds=['luna','cocoa','sunshine','sage','coral','cloud','midnight','peach','sky','mocha','lilac','mint','cherry','gold','ocean','silver'].map(s=>'cat-'+s);
 const t=key=>(state.lang==='tr' ? tr : en)[key] || key;
 const image=(path,size='w342')=>/^\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$/.test(path || '') ? 'https://image.tmdb.org/t/p/'+size+path : '';
 let peopleRetryAt=0,peopleRole='actor',peoplePageNumber=1,libraryScope='',dragPodiumId=null;
 let retryAt=0,failures=0,syncTimer,toastTimer,searchTimer,noteAutosaveTimer;
 
+function setPageBackdrop(url,{ambient=false}={}){
+  const el=$('#page-backdrop');
+  if(!el)return;
+  if(!url){
+    el.replaceChildren();
+    el.classList.remove('is-active','is-library-ambient');
+    document.body.classList.remove('has-cinema-backdrop');
+    return;
+  }
+  const img=document.createElement('img');
+  img.className='page-cinema-backdrop-img';
+  img.src=url;img.alt='';img.loading='eager';img.decoding='async';
+  img.addEventListener('error',()=>setPageBackdrop(null));
+  el.replaceChildren(img);
+  el.classList.add('is-active');
+  el.classList.toggle('is-library-ambient',Boolean(ambient));
+  document.body.classList.add('has-cinema-backdrop');
+}
+
+function pickLivingBackdrop(activeEntries,meta,lang){
+  const fallback=lang==='tr' ? 'en' : 'tr';
+  const candidates=[];
+  for(const entry of activeEntries){
+    const d=entry?.data;
+    if(!d || d.deleted_at || !entry.key.startsWith('tmdb:'))continue;
+    if(!d.favorite && !(Number.isInteger(d.rating) && d.rating>=8))continue;
+    const id=Number(entry.key.split(':')[1]);
+    const m=resolveFilmForView(id,meta);
+    const url=image(m?.backdrop_path,'w1280');
+    if(url)candidates.push({id,url,title:displayMovieTitle(m,'',{mode:state.titleMode}),year:m.release_date?.slice(0,4) || ''});
+  }
+  if(!candidates.length)return null;
+  let lastId='';
+  try{lastId=sessionStorage.getItem('myshelf-last-backdrop-id') || '';}catch{}
+  const fresh=candidates.filter(c=>String(c.id)!==lastId);
+  const pool=fresh.length ? fresh : candidates;
+  const chosen=pool[Math.floor(Math.random()*pool.length)];
+  try{sessionStorage.setItem('myshelf-last-backdrop-id',String(chosen.id));}catch{}
+  return chosen;
+}
+
 const community=createCommunityPages({state,store,api,t,e,image,card,render:()=>render(),navigate,errorText,toast});
-const statsPage=createStatsPage({state,store,t,e,image,toast});
+const statsPage=createStatsPage({state,store,t,e,image,toast,openMovie:(id,key)=>movie(id,key),setPageBackdrop,pickLivingBackdrop,resolveLibraryWorkspace,mergeSampleMeta,catalog});
 const importUi=createImportUI({state,store,api,t,e,queueSync,render:()=>render(),toast,navigate});
 
 function toast(text,{countdown=false}={}){
@@ -58,7 +184,7 @@ function translateShell(){
   header();
 }
 function header(){
-  $('#account-actions').innerHTML=state.user ? `<button class="user-button" data-action="profile"><img class="medallion-avatar" src="/assets/avatars/${e(state.user.profile?.avatar_id || 'cat-luna')}.svg" alt=""><span>${e(state.user.profile?.display_name || state.user.username || t('profile'))}</span></button>` : `<div class="account-buttons"><button class="quiet" data-auth="signin">${t('signin')}</button><button class="quiet signup-link" data-auth="signup">${t('signup')}</button></div>`;
+  $('#account-actions').innerHTML=state.user ? `<button class="user-button" data-action="profile"><img class="medallion-avatar" src="/assets/avatars/${e(state.user.profile?.avatar_id || 'cat-luna')}.svg" alt=""><span>${e(state.user.profile?.display_name || state.user.username || t('profile'))}</span></button>` : `<div class="account-buttons"><button type="button" class="google-signin-header" data-google-signin aria-label="${e(t('googleSignin'))}" title="${e(t('googleSignin'))}"><img src="/assets/google-g.svg" width="16" height="16" alt=""><span>Google</span></button><button class="quiet" data-auth="signin">${t('signin')}</button><button class="quiet signup-link" data-auth="signup">${t('signup')}</button></div>`;
   document.querySelectorAll('.header nav a, .mobile-bottom-dock a').forEach(a=>a.classList.toggle('active',a.pathname===location.pathname));
 }
 async function session(){
@@ -70,8 +196,8 @@ async function session(){
 }
 
 function card(movie,work,extra='',index=0){
-  const id=movie.id,key='tmdb:'+id,entry=work.entries[key],saved=entry && !entry.data.deleted_at;
-  const title=movie.title || movie.original_title || 'TMDB #'+id,poster=image(movie.poster_path),backdrop=image(movie.backdrop_path,'w780') || poster;
+  const id=movie.id,key='tmdb:'+id,entry=work.entries[key],saved=entry && !entry.data.deleted_at,isSample=Boolean(work?.isSample);
+  const title=displayMovieTitle(movie,'TMDB #'+id,{mode:state.titleMode}),poster=image(movie.poster_path),backdrop=image(movie.backdrop_path,'w780') || poster;
   const year=movie.release_date?.slice(0,4) || '';
   const hasNote=saved && typeof entry.data.note==='string' && entry.data.note.trim().length>0;
   const noteFirstLine=hasNote ? entry.data.note.trim().replace(/\s+/g,' ') : '';
@@ -79,9 +205,11 @@ function card(movie,work,extra='',index=0){
   const isFav=Boolean(saved && entry.data.favorite);
   const ratingLabel=saved && entry.data.rating ? '★ '+entry.data.rating : movie.vote_average ? '★ '+Number(movie.vote_average).toFixed(1) : '';
   const backdropMarkup=backdrop ? `<div class="shelf-card-backdrop" aria-hidden="true"><img class="shelf-card-backdrop-img ${movie.backdrop_path?'':'is-poster-fallback'}" src="${backdrop}" alt="" loading="lazy"></div>` : '';
+  const auraMarkup=poster ? `<div class="shelf-color-aura" aria-hidden="true"><img src="${poster}" alt="" loading="lazy"></div>` : '';
   const spineMarkup=`<div class="shelf-spine-face ${poster?'has-spine-art':''}" aria-hidden="true">${poster?`<img class="shelf-spine-art" src="${poster}" alt="" loading="lazy">`:''}<span class="shelf-spine-num">#${String(index+1).padStart(3,'0')}</span><span class="shelf-spine-title">${e(title)}</span><span class="shelf-spine-foot">${saved && entry.data.rating ? `<b>★${entry.data.rating}</b>` : ''}<span>${e(year || '—')}</span></span></div>`;
   const editorialDetail=saved ? `<div class="editorial-dossier"><span>${e([year,director,entry.data.watched_date].filter(Boolean).join(' · '))}</span>${noteFirstLine ? `<p class="card-note-whisper">“${e(noteFirstLine)}”</p>` : ''}</div>` : '';
-  return `<article class="movie-card ${saved?'is-in-library':''} ${backdrop?'has-shelf-backdrop':''}">`+
+  return `<article class="movie-card ${saved?'is-in-library':''} ${isSample?'is-sample-card':''} ${backdrop?'has-shelf-backdrop':''}">`+
+    auraMarkup+
     backdropMarkup+
     spineMarkup+
     `<div class="poster-button">`+
@@ -89,7 +217,7 @@ function card(movie,work,extra='',index=0){
       `${extra ? `<span class="poster-label">${e(extra)}</span>` : ''}`+
       `${isFav ? `<span class="favorite-pill" aria-hidden="true">♥</span>` : ''}`+
       `${hasNote ? `<span class="note-pill" title="${e(t('hasNote'))}" aria-label="${e(t('hasNote'))}">✎</span>` : ''}`+
-      `<button class="quick-add ${saved?'saved':''}" data-add="${id}" aria-label="${e((saved?t('saved'):t('add'))+' · '+title)}">${saved?'✓':'+'}</button>`+
+      `${isSample ? '' : `<button class="quick-add ${saved?'saved':''}" data-add="${id}" aria-label="${e((saved?t('saved'):t('add'))+' · '+title)}">${saved?'✓':'+'}</button>`}`+
     `</div>`+
     `<div class="card-copy-wrap">`+
       `<h3 class="card-title"><button class="plain-title" data-movie="${id}">${e(title)}</button></h3>`+
@@ -101,15 +229,41 @@ function card(movie,work,extra='',index=0){
 }
 
 async function catalog(id){
+  const needOriginalArt=state.lang==='tr' && state.titleMode==='original';
   const key=state.lang+':'+id,old=await store.metadata(key);
-  if(old?.credits || old && !navigator.onLine)return old;
-  const value=await api(`catalog/movie/${id}?language=${state.lang==='tr'?'tr-TR':'en-US'}&append_to_response=credits`);
-  if(value.id!==Number(id))throw Error('invalid_response');await store.cacheMetadata(key,value);return value;
+  const enOld=needOriginalArt ? await store.metadata('en:'+id) : null;
+  const hasPrimary=Boolean(old?.credits || (old && !navigator.onLine));
+  const hasOriginal=!needOriginalArt || Boolean(enOld?.poster_path || !navigator.onLine || String(old?.original_language || '').toLowerCase()==='tr');
+  if(hasPrimary && hasOriginal){
+    return needOriginalArt ? resolveFilmForView(id,{['tr:'+id]:old,['en:'+id]:enOld}) : old;
+  }
+  const tasks=[];
+  let primaryVal=old,enVal=enOld;
+  if(!hasPrimary){
+    tasks.push((async()=>{
+      const value=await api(`catalog/movie/${id}?language=${state.lang==='tr'?'tr-TR':'en-US'}&append_to_response=credits`);
+      if(value.id!==Number(id))throw Error('invalid_response');
+      await store.cacheMetadata(key,value);
+      primaryVal=value;
+    })());
+  }
+  if(!hasOriginal){
+    tasks.push((async()=>{
+      try{
+        const value=await api(`catalog/movie/${id}?language=en-US`);
+        if(value.id===Number(id)){await store.cacheMetadata('en:'+id,value);enVal=value;}
+      }catch{}
+    })());
+  }
+  await Promise.all(tasks);
+  if(!primaryVal)throw Error('catalog_unavailable');
+  return needOriginalArt ? resolveFilmForView(id,{['tr:'+id]:primaryVal,['en:'+id]:enVal}) : primaryVal;
 }
 
 async function renderLibraryCards(items,work,prefetched=null,offset=0){
   const lang=state.lang,fallback=lang==='tr'?'en':'tr';
-  const meta=prefetched || await store.metadataBatch(libraryMetadataKeys(items,lang));
+  const rawMeta=prefetched || await store.metadataBatch(libraryMetadataKeys(items,lang));
+  const meta=work?.isSample ? mergeSampleMeta(rawMeta,lang) : rawMeta;
   return items.map((entry,idx)=>{
     const spineIdx=offset+idx;
     if(entry.data.custom){
@@ -125,7 +279,7 @@ async function renderLibraryCards(items,work,prefetched=null,offset=0){
       `</article>`;
     }
     const id=Number(entry.key.split(':')[1]);
-    const movie=meta[lang+':'+id] || meta[fallback+':'+id] || {id,title:'TMDB #'+id,release_date:''};
+    const movie=resolveFilmForView(id,meta);
     return card(movie,work,entry.data.status==='Watched'?t('watched'):t('watchlist'),spineIdx);
   }).join('');
 }
@@ -137,14 +291,15 @@ function libraryNeedsAllMeta(){
   return Boolean(state.libraryQuery.trim()) || ['year_desc','year_asc','title_asc'].includes(state.librarySort);
 }
 async function gridLibrary(work){
-  const scope=[state.owner,state.filter,state.libraryQuery.trim(),state.librarySort].join(':');
+  const scope=[work?.isSample?'sample':state.owner,state.filter,state.libraryQuery.trim(),state.librarySort].join(':');
   if(scope!==libraryScope){libraryScope=scope;state.libraryPage=1;}
   let meta=null;
-  if(libraryNeedsAllMeta()){
+  if(work?.isSample || libraryNeedsAllMeta()){
     const active=Object.values(work.entries || {}).filter(x=>x?.data && !x.data.deleted_at);
-    meta=await store.metadataBatch(libraryMetadataKeys(active,state.lang));
+    const cached=await store.metadataBatch(libraryMetadataKeys(active,state.lang));
+    meta=work?.isSample ? mergeSampleMeta(cached,state.lang) : cached;
   }
-  const slice=sliceLibrary(work.entries,{filter:state.filter,query:state.libraryQuery,sort:state.librarySort,meta:meta || {},lang:state.lang,page:state.libraryPage,pageSize:LIBRARY_PAGE_SIZE});
+  const slice=sliceLibrary(work.entries,{filter:state.filter,query:state.libraryQuery,sort:state.librarySort,meta:meta || {},lang:state.lang,titleMode:state.titleMode,page:state.libraryPage,pageSize:LIBRARY_PAGE_SIZE});
   const cards=await renderLibraryCards(slice.items,work,meta,0);
   return {...slice,cards,meta};
 }
@@ -152,17 +307,70 @@ function syncLabel(work){if(state.owner==='guest')return t('guest');if(!navigato
 
 async function home(view){
   const work=await store.read(state.owner);
-  $('#main').innerHTML=`<section class="hero"><div class="hero-copy"><div class="eyebrow"><span class="dot"></span>${t('eyebrow')}</div><h1>${t('hero1')}<br><span>${t('hero2')}</span></h1><p>${t('intro')}</p><div class="actions"><a class="button" href="/discover" data-route>${t('start')} <span>→</span></a><a class="button secondary" href="/library" data-route>${t('library')}</a></div><div class="hero-note">${t('guestNote')}</div></div><section class="poster-stage" aria-label="${t('dailyPosters')}"><div class="hero-fan" id="hero-posters"></div><div class="hero-caption" aria-live="polite" aria-atomic="true"><span class="hero-kicker">${t('dailyPosters')}</span><strong id="hero-caption-title">${t('posterHint')}</strong><span id="hero-caption-meta">${t('posterRefresh')}</span></div></section></section><section class="value-strip">${[1,2,3].map(n=>`<div><strong><span class="number">0${n}</span>${t('value'+n)}</strong><p>${t('value'+n+'p')}</p></div>`).join('')}</section><section class="section"><div class="section-heading"><div><h2>${t('trending')}</h2><p>${t('trendingp')}</p></div><a class="text-link" href="/discover" data-route>${t('seeAll')}</a></div><div class="movie-grid home-grid" id="home-films"><div class="status-line"><span class="spinner"></span></div></div></section><section class="join-banner"><div><h2>${t('join')}</h2><p>${t('joinp')}</p></div><a class="button secondary" href="https://github.com/keremakcn/MyMovieList/releases/latest" target="_blank" rel="noopener">${t('download')}</a></section>`;
+  $('#main').innerHTML=
+    `<section class="cinema-spotlight-hero">`+
+      `<div class="spotlight-backdrop" id="hero-spotlight-backdrop" aria-hidden="true"></div>`+
+      `<div class="spotlight-grid">`+
+        `<div class="spotlight-copy">`+
+          `<div class="eyebrow"><span class="dot"></span>${t('eyebrow')}</div>`+
+          `<h1>${t('hero1')}<br><span>${t('hero2')}</span></h1>`+
+          `<p class="spotlight-lead">${t('intro')}</p>`+
+          `<form id="hero-search-form" class="spotlight-search-box" role="search">`+
+            `<span class="spotlight-search-ico" aria-hidden="true">⌕</span>`+
+            `<input name="query" type="search" placeholder="${e(t('heroSearchPlaceholder'))}" aria-label="${e(t('heroSearchPlaceholder'))}" maxlength="200">`+
+            `<button type="submit" class="button small">${t('searchButton')}</button>`+
+          `</form>`+
+          `<div class="actions spotlight-actions">`+
+            `<a class="button" href="/discover" data-route>${t('start')} <span>→</span></a>`+
+            `<a class="button secondary" href="/library" data-route>${t('library')}</a>`+
+            `<span class="hero-note">${t('guestNote')}</span>`+
+          `</div>`+
+        `</div>`+
+        `<aside class="spotlight-dock" aria-label="${t('dailyPosters')}">`+
+          `<div class="spotlight-dock-head">`+
+            `<span class="hero-kicker">✦ ${t('dailyPosters')}</span>`+
+            `<a id="hero-spotlight-link" class="spotlight-detail-link" href="/discover" data-route>${t('spotlightViewFilm')}</a>`+
+          `</div>`+
+          `<div class="spotlight-now" aria-live="polite" aria-atomic="true">`+
+            `<strong id="hero-caption-title">${t('posterHint')}</strong>`+
+            `<span id="hero-caption-meta">${t('posterRefresh')}</span>`+
+          `</div>`+
+          `<div class="spotlight-strip" id="hero-posters"></div>`+
+        `</aside>`+
+      `</div>`+
+    `</section>`+
+    titleModeBannerMarkup()+
+    `<section class="web-bento-grid" aria-label="Features">`+
+      `<a class="web-bento-card is-wide is-shelf-bento" href="/library" data-route>`+
+        `<div class="bento-copy"><span class="bento-num">01</span><h3>${e(t('bentoShelfTitle'))}</h3><p>${e(t('bentoShelfP'))}</p></div>`+
+        `<div class="bento-mini-spines" aria-hidden="true"><i class="mini-spine s1"></i><i class="mini-spine s2"></i><i class="mini-spine s3 is-open"></i><i class="mini-spine s4"></i><i class="mini-spine s5"></i></div>`+
+      `</a>`+
+      `<a class="web-bento-card is-stats-bento" href="/stats" data-route>`+
+        `<div class="bento-copy"><span class="bento-num">02</span><h3>${e(t('bentoStatsTitle'))}</h3><p>${e(t('bentoStatsP'))}</p></div>`+
+        `<svg class="bento-mini-radar" viewBox="0 0 120 90" aria-hidden="true"><polygon points="60,10 100,32 100,66 60,86 20,66 20,32" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1"/><polygon points="60,18 92,36 86,62 60,78 32,58 38,34" fill="rgba(229,199,135,0.24)" stroke="#e5c787" stroke-width="1.6"/><circle cx="60" cy="18" r="2.8" fill="#fae4ac"/><circle cx="92" cy="36" r="2.8" fill="#fae4ac"/><circle cx="32" cy="58" r="2.8" fill="#c4b1ff"/></svg>`+
+      `</a>`+
+      `<a class="web-bento-card is-vault-bento" href="/library" data-route>`+
+        `<div class="bento-copy"><span class="bento-num">03</span><h3>${e(t('bentoVaultTitle'))}</h3><p>${e(t('bentoVaultP'))}</p></div>`+
+        `<div class="bento-mini-ticket" aria-hidden="true"><span>🎟 #MML-VAULT</span><b>🔒 ${e(t('personalNote'))}</b></div>`+
+      `</a>`+
+      `<a class="web-bento-card is-wide is-sync-bento" href="https://github.com/keremakcn/MyMovieList/releases/latest" target="_blank" rel="noopener">`+
+        `<div class="bento-copy"><span class="bento-num">04</span><h3>${e(t('bentoSyncTitle'))}</h3><p>${e(t('bentoSyncP'))}</p></div>`+
+        `<div class="bento-platforms" aria-hidden="true"><span>Windows .exe</span><span>Android .apk</span><span>macOS</span><span class="is-gold">Web PWA</span></div>`+
+      `</a>`+
+    `</section>`+
+    `<section class="section"><div class="section-heading"><div><h2>${t('trending')}</h2><p>${t('trendingp')}</p></div><a class="text-link" href="/discover" data-route>${t('seeAll')}</a></div><div class="movie-grid home-grid cinema-poster-wall" id="home-films"><div class="status-line"><span class="spinner"></span></div></div></section>`+
+    `<section class="join-banner"><div><h2>${t('join')}</h2><p>${t('joinp')}</p></div><a class="button" href="https://github.com/keremakcn/MyMovieList/releases/latest" target="_blank" rel="noopener">${t('download')}</a></section>`;
   let weekly=[];
   await Promise.allSettled([
     refreshHero(view),
     (async()=>{
       try{
-        const response=await api(`catalog/trending/movie/week?language=${state.lang==='tr'?'tr-TR':'en-US'}`);
+        const catKey=catalogLangKey();
+        const response=await api(`catalog/trending/movie/week?language=${catalogLangParam()}`);
         if(view!==state.view)return;
-        weekly=(response.results || []).filter(m=>!m.adult).slice(0,6);
+        weekly=(response.results || []).filter(m=>!m.adult).slice(0,12);
         $('#home-films').innerHTML=weekly.map((m,i)=>card(m,work,'',i)).join('');
-        for(const m of weekly)await store.cacheMetadata(state.lang+':'+m.id,m);
+        for(const m of weekly)await store.cacheMetadata(catKey+':'+m.id,m);
       }catch(err){if(view===state.view)$('#home-films').innerHTML=`<p>${e(errorText(err))}</p>`;}
     })()
   ]);
@@ -175,57 +383,81 @@ async function home(view){
 
 async function refreshHero(view=state.view){
   const stage=$('#hero-posters');
-  if(!stage || stage.dataset.day===posterDay())return;
+  const catLang=catalogLangKey();
+  const stamp=posterDay()+':'+catLang;
+  if(!stage || stage.dataset.day===stamp)return;
   const language=state.lang;
-  const selection=await dailyPosters(language,{pref:store.pref,fetchCatalog:api});
-  if(view!==state.view || language!==state.lang || !stage.isConnected)return;
-  if(stage.dataset.day!==selection.day || !stage.children.length)showHero(selection.films,selection.day);
+  const selection=await dailyPosters(catLang,{pref:store.pref,fetchCatalog:api});
+  if(view!==state.view || language!==state.lang || catLang!==catalogLangKey() || !stage.isConnected)return;
+  if(stage.dataset.day!==(selection.day+':'+catLang) || !stage.children.length)showHero(selection.films,selection.day+':'+catLang);
 }
 function showHero(films,day){
   const stage=$('#hero-posters');stage.dataset.day=day;
-  stage.innerHTML=films.map(m=>`<a class="hero-poster" href="/movie/${m.id}" data-route aria-label="${e((m.title || m.original_title)+' · '+t('filmDetails'))}"><img src="${image(m.poster_path,'w500')}" alt="${e(m.title || m.original_title)}" width="500" height="750" decoding="async"><span class="hero-poster-open" aria-hidden="true">↗</span></a>`).join('');
-  const links=[...stage.children],captionTitle=$('#hero-caption-title'),captionMeta=$('#hero-caption-meta');
-  const activate=link=>{
-    const index=links.indexOf(link);
-    links.forEach((item,i)=>{
-      item.classList.toggle('is-active',i===index);
-      item.classList.toggle('is-before',index>=0 && i<index);
-      item.classList.toggle('is-after',index>=0 && i>index);
-    });
+  stage.innerHTML=films.map((m,i)=>{const title=displayMovieTitle(m,'',{mode:state.titleMode});return `<a class="hero-poster ${i===0?'is-active':''}" href="/movie/${m.id}" data-route aria-label="${e(title+' · '+t('filmDetails'))}"><img src="${image(m.poster_path,'w500')}" alt="${e(title)}" width="500" height="750" decoding="async"><span class="hero-poster-open" aria-hidden="true">↗</span></a>`;}).join('');
+  const links=[...stage.children],captionTitle=$('#hero-caption-title'),captionMeta=$('#hero-caption-meta'),bdBox=$('#hero-spotlight-backdrop'),detailLink=$('#hero-spotlight-link');
+  let activeIndex=0;
+  const activate=index=>{
+    if(index<0 || index>=films.length)return;
+    activeIndex=index;
+    links.forEach((item,i)=>item.classList.toggle('is-active',i===index));
     const film=films[index];
-    captionTitle.textContent=film ? film.title || film.original_title : t('posterHint');
-    captionMeta.textContent=film ? [film.release_date?.slice(0,4),film.vote_average>0?'★ '+Number(film.vote_average).toFixed(1):'',t('filmDetails')+' →'].filter(Boolean).join(' · ') : t('posterRefresh');
+    const filmTitle=film ? displayMovieTitle(film,'',{mode:state.titleMode}) : '';
+    if(captionTitle)captionTitle.textContent=film ? filmTitle : t('posterHint');
+    if(captionMeta)captionMeta.textContent=film ? [film.release_date?.slice(0,4),film.vote_average>0?'★ '+Number(film.vote_average).toFixed(1):''].filter(Boolean).join(' · ') : t('posterRefresh');
+    if(detailLink && film)detailLink.setAttribute('href','/movie/'+film.id);
+    if(bdBox && film){
+      const url=image(film.backdrop_path,'w1280') || image(film.poster_path,'w500');
+      if(url && bdBox.dataset.src!==url){
+        bdBox.dataset.src=url;
+        const img=document.createElement('img');
+        img.src=url;img.alt='';img.decoding='async';
+        bdBox.replaceChildren(img);
+      }
+      cinemaUx?.setAmbientSeed(filmTitle);
+    }
   };
-  for(const link of links){
-    link.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch')activate(link);});
-    link.addEventListener('focus',()=>activate(link));
-  }
-  stage.onpointerleave=()=>activate(links.includes(document.activeElement)?document.activeElement:null);
-  stage.onfocusout=event=>activate(links.includes(event.relatedTarget)?event.relatedTarget:stage.querySelector('.hero-poster:hover'));
-  activate(null);
+  links.forEach((link,i)=>{
+    link.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch')activate(i);});
+    link.addEventListener('focus',()=>activate(i));
+  });
+  activate(activeIndex);
 }
 
 async function moviePage(id,view){
   $('#movie-dialog').close();$('#movie-content').replaceChildren();state.detail=null;
   $('#main').innerHTML=`<section class="movie-page"><a class="text-link movie-back" href="/" data-route>← ${t('backHome')}</a><div id="movie-page-content"><div class="status-line"><span class="spinner"></span></div></div></section>`;
   await movie(id,null,{container:$('#movie-page-content'),modal:false,view});
-  if(view===state.view && state.detail?.id===id)document.title=state.detail.movie.title+' · MyMovieList';
+  if(view===state.view && state.detail?.id===id)document.title=displayMovieTitle(state.detail.movie,'TMDB #'+id,{mode:state.titleMode})+' · MyMovieList';
 }
 
 async function discover(view){
-  $('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('discover')}</div><h1>${t('discoverTitle')}</h1><p>${t('discoverp')}</p></div><div class="toolbar"><form id="search-form" class="search-box"><input name="query" placeholder="${t('search')}" aria-label="${t('search')}" value="${e(state.query)}" maxlength="200"><button aria-label="${t('searchButton')}">⌕</button></form><div class="tabs">${['trending','topRated','classics'].map(k=>`<button class="tab ${state.discover===k?'selected':''}" data-discover="${k}">${t(k==='trending'?'trendingTab':k)}</button>`).join('')}</div><label class="check-row discover-hide-toggle"><input type="checkbox" id="discover-hide-saved" ${state.hideLibraryDiscover?'checked':''}><span>${e(t('hideInLibrary'))}</span></label></div><div class="movie-grid ${state.hideLibraryDiscover?'hide-saved-cards':''}" id="discover-grid"></div><div class="load-more"><button class="button secondary" id="load-more">${t('loadMore')}</button></div>`;
+  const genrePills=`<div class="discover-genre-bar" role="group" aria-label="Genres">`+
+    `<button type="button" class="discover-genre-chip ${state.discoverGenre===0?'selected':''}" data-discover-genre="0">${e(t('allGenres'))}</button>`+
+    DISCOVER_GENRES.map(([gid,trName,enName])=>`<button type="button" class="discover-genre-chip ${state.discoverGenre===gid?'selected':''}" data-discover-genre="${gid}">${e(state.lang==='tr'?trName:enName)}</button>`).join('')+
+  `</div>`;
+  $('#main').innerHTML=`<div class="page-head discover-hero-glass"><div class="eyebrow"><span class="dot"></span>${t('discover')}</div><h1>${t('discoverTitle')}</h1><p>${t('discoverp')}</p><div class="toolbar discover-toolbar"><form id="search-form" class="search-box"><input name="query" placeholder="${t('search')}" aria-label="${t('search')}" value="${e(state.query)}" maxlength="200"><button aria-label="${t('searchButton')}">⌕</button></form><div class="tabs">${['trending','topRated','classics'].map(k=>`<button class="tab ${state.discover===k && !state.discoverGenre?'selected':''}" data-discover="${k}">${t(k==='trending'?'trendingTab':k)}</button>`).join('')}</div><label class="check-row discover-hide-toggle"><input type="checkbox" id="discover-hide-saved" ${state.hideLibraryDiscover?'checked':''}><span>${e(t('hideInLibrary'))}</span></label></div>${genrePills}</div>${titleModeBannerMarkup()}<div class="movie-grid cinema-poster-wall ${state.hideLibraryDiscover?'hide-saved-cards':''}" id="discover-grid"></div><div class="load-more"><button class="button secondary" id="load-more">${t('loadMore')}</button></div>`;
   await loadDiscover(view);
 }
 async function loadDiscover(view=state.view){
   const button=$('#load-more');if(button)button.disabled=true;
-  let path=state.query ? 'search/movie?query='+encodeURIComponent(state.query) : state.discover==='trending' ? 'trending/movie/week?' : 'discover/movie?sort_by=vote_average.desc&vote_count.gte=1000&'+(state.discover==='classics' ? 'primary_release_date.lte='+(new Date().getFullYear()-10)+'-12-31&' : '');
-  path+=(path.endsWith('?') || path.endsWith('&') ? '' : '&')+'language='+(state.lang==='tr'?'tr-TR':'en-US')+'&page='+state.page;
+  let path;
+  if(state.query){
+    path='search/movie?query='+encodeURIComponent(state.query);
+  }else if(state.discoverGenre){
+    path='discover/movie?sort_by=popularity.desc&vote_count.gte=200&with_genres='+state.discoverGenre;
+  }else if(state.discover==='trending'){
+    path='trending/movie/week?';
+  }else{
+    path='discover/movie?sort_by=vote_average.desc&vote_count.gte=1000&'+(state.discover==='classics' ? 'primary_release_date.lte='+(new Date().getFullYear()-10)+'-12-31&' : '');
+  }
+  const catKey=catalogLangKey();
+  path+=(path.endsWith('?') || path.endsWith('&') ? '' : '&')+'language='+catalogLangParam()+'&page='+state.page;
   try{
     const response=await api('catalog/'+path);if(view!==state.view)return;
     const films=(response.results || []).filter(m=>!m.adult);state.results=state.page===1 ? films : [...state.results,...films];
     const unique=[...new Map(state.results.map(m=>[m.id,m])).values()],work=await store.read(state.owner);
     $('#discover-grid').innerHTML=unique.length ? unique.map((m,i)=>card(m,work,'',i)).join('') : `<div class="empty"><h2>${t('emptySearch')}</h2><p>${t('emptySearchp')}</p></div>`;
-    for(const m of films)await store.cacheMetadata(state.lang+':'+m.id,m);
+    for(const m of films)await store.cacheMetadata(catKey+':'+m.id,m);
     if(button)button.hidden=state.page>=response.total_pages || !films.length;
   }catch(err){if(view===state.view)toast(errorText(err));}finally{if(button)button.disabled=false;}
 }
@@ -237,24 +469,64 @@ function setLibraryView(next){
 }
 
 async function library(view){
-  const work=await store.read(state.owner),active=Object.values(work.entries).filter(x=>!x.data.deleted_at),count=active.length;
+  const realWork=await store.read(state.owner);
+  const {work,isSample}=resolveLibraryWorkspace(realWork);
+  const active=Object.values(work.entries).filter(x=>!x.data.deleted_at),count=active.length;
   const watchedCount=active.filter(x=>x.data.status==='Watched').length;
   const watchlistCount=active.filter(x=>x.data.status==='Watchlist').length;
+  const favCount=active.filter(x=>x.data.favorite).length;
   const ratedEntries=active.filter(x=>Number.isInteger(x.data.rating));
-  const avgRating=ratedEntries.length ? (ratedEntries.reduce((sum,x)=>sum+x.data.rating,0)/ratedEntries.length).toFixed(1) : '—';
+  const avgNum=ratedEntries.length ? (ratedEntries.reduce((sum,x)=>sum+x.data.rating,0)/ratedEntries.length) : null;
+  const avgRating=avgNum!==null ? avgNum.toFixed(1) : '—';
   const grid=await gridLibrary(work);if(view!==state.view)return;
+  const allMeta=grid.meta || await store.metadataBatch(libraryMetadataKeys(active.slice(0,80),state.lang));
+  if(view!==state.view)return;
+  const living=pickLivingBackdrop(active,allMeta,state.lang);
+  setPageBackdrop(living?.url || null,{ambient:true});
   const emptyBlock=count===0
-    ? `<div class="empty"><h2>${t('emptyLibrary')}</h2><p>${t('emptyLibraryp')}</p><div class="actions center-actions"><a class="button" href="/discover" data-route>${t('browse')} →</a><button class="button secondary" data-action="external-import">${t('importExternal')}</button></div></div>`
+    ? `<div class="empty"><h2>${t('emptyLibrary')}</h2><p>${t('emptyLibraryp')}</p><div class="actions center-actions"><a class="button" href="/discover" data-route>${t('browse')} →</a><button class="button secondary" data-action="external-import">${t('importExternal')}</button>${state.owner==='guest'?`<button type="button" class="quiet accent-link" data-action="preview-sample">✦ ${t('previewSampleLink')}</button>`:''}</div></div>`
     : `<div class="empty"><h2>${t('libraryNoMatch')}</h2><p>${t('libraryNoMatchP')}</p><div class="actions center-actions"><button class="button secondary" data-clear-library-filters>${t('clearFilters')}</button></div></div>`;
   const viewSwitcher=`<div class="web-view-switcher" role="group" aria-label="View mode">`+
-    [['shelf','viewShelf','▮▮'],['posters','viewPosters','⊞'],['editorial','viewEditorial','☰']].map(([id,lbl,sym])=>
+    [['editorial','viewEditorial','☰'],['shelf','viewShelf','▮▮'],['posters','viewPosters','⊞']].map(([id,lbl,sym])=>
       `<button type="button" class="web-view-btn ${state.libraryView===id?'selected':''}" data-lib-view="${id}" aria-pressed="${state.libraryView===id}"><span>${sym}</span> ${e(t(lbl))}</button>`
     ).join('')+
   `</div>`;
+  const backdropTag=`<span class="living-backdrop-tag" id="library-backdrop-tag"${living?'':' hidden'}>${living ? `✦ ${e(living.title)}${living.year?' · '+e(living.year):''}` : ''}</span>`;
+  const watchedPct=count ? Math.round((watchedCount*100)/count) : 0;
+  const watchPct=count ? Math.round((watchlistCount*100)/count) : 0;
+  const favPct=count ? Math.round((favCount*100)/count) : 0;
+  const avgPct=avgNum!==null ? Math.round(avgNum*10) : 0;
+  const sampleBanner=isSample
+    ? `<section class="sample-library-banner" aria-label="${e(t('sampleLibraryBadge'))}">`+
+        `<div class="sample-banner-copy"><strong>✦ ${e(t('sampleBannerTitle'))}</strong><p>${e(t('sampleBannerP'))}</p></div>`+
+        `<div class="actions sample-banner-actions">`+
+          `<button type="button" class="button small" data-auth="signin">${t('signin')}</button>`+
+          `<button type="button" class="button secondary small" data-auth="signup">${t('signup')}</button>`+
+          `<button type="button" class="button sample-guest-btn small" data-action="start-guest">${t('startGuestBtn')}</button>`+
+        `</div>`+
+      `</section>`
+    : (state.owner==='guest' ? `<div class="info-banner">${t('guestBanner')} <button class="quiet red" data-auth="signup">${t('signup')} →</button></div>` : '');
+  const titleModePill=state.lang==='tr'
+    ? `<button type="button" class="title-mode-pill" data-toggle-title-mode title="${e(t('titleModeSettingsP'))}"><span class="title-mode-pill-k">${e(t('titleModePillLabel'))}:</span><strong>${e(state.titleMode==='original'?t('titleModeShortOrig'):t('titleModeShortLoc'))}</strong></button>`
+    : '';
   $('#main').innerHTML=
-    `<div class="page-head"><div class="eyebrow"><span class="dot"></span>${count} ${t('filmCount')}</div><h1>${t('libraryTitle')}</h1><p>${t('libraryp')}</p><div class="library-head-links"><a class="text-link" href="/stats" data-route>◔ ${t('stats')} →</a><a class="text-link" href="/people" data-route>♡ ${t('favoritePeople')} →</a></div><div class="status-line ${state.error || store.pending(work) ? 'attention':''}"><span class="dot"></span><span id="sync-label">${syncLabel(work)}</span></div></div>`+
-    (count>0 ? `<div class="library-kpis"><button class="kpi-chip ${state.filter==='watched'?'active':''}" data-filter="watched"><strong>${watchedCount}</strong><span>${t('statsWatched')}</span></button><button class="kpi-chip ${state.filter==='watchlist'?'active':''}" data-filter="watchlist"><strong>${watchlistCount}</strong><span>${t('statsWatchlist')}</span></button><div class="kpi-chip kpi-static"><strong class="gold-text">${avgRating==='—'?'—':'★ '+avgRating}</strong><span>${t('statsAvgRating')}</span></div><a class="kpi-chip kpi-link" href="/stats" data-route><strong>→</strong><span>${t('stats')}</span></a></div>` : '')+
-    `${state.owner==='guest' ? `<div class="info-banner">${t('guestBanner')} <button class="quiet red" data-auth="signup">${t('signup')} →</button></div>` : ''}`+
+    `<div class="page-head library-hero-glass ${isSample?'is-sample-hero':''}">`+
+      `<div class="eyebrow">${isSample ? `<span class="sample-pill-badge">✦ ${e(t('sampleLibraryBadge'))}</span>` : `<span class="dot"></span>`}${count} ${t('filmCount')}</div>`+
+      `<h1>${isSample ? t('sampleLibraryTitle') : t('libraryTitle')}</h1>`+
+      `<p>${isSample ? t('sampleLibraryP') : t('libraryp')}</p>`+
+      backdropTag+
+      (isSample
+        ? `<div class="library-head-links"><a class="text-link" href="/stats" data-route>◔ ${t('sampleStatsTitle').replace(/\.$/,'')} →</a></div>`
+        : `<div class="library-head-links"><a class="text-link" href="/stats" data-route>◔ ${t('stats')} →</a><a class="text-link" href="/people" data-route>♡ ${t('favoritePeople')} →</a></div><div class="status-line ${state.error || store.pending(work) ? 'attention':''}"><span class="dot"></span><span id="sync-label">${syncLabel(work)}</span></div>`)+
+    `</div>`+
+    sampleBanner+
+    titleModeBannerMarkup()+
+    (count>0 ? `<div class="library-kpis library-bento-v3">`+
+      `<button class="kpi-chip kpi-bento is-watched ${state.filter==='watched'?'active':''}" data-filter="watched"><span class="kpi-bento-head"><span>${e(t('statsWatched'))}</span><i class="kpi-bento-ico">✓</i></span><strong>${watchedCount}</strong><progress class="kpi-meter" value="${watchedPct}" max="100"></progress></button>`+
+      `<button class="kpi-chip kpi-bento is-watchlist ${state.filter==='watchlist'?'active':''}" data-filter="watchlist"><span class="kpi-bento-head"><span>${e(t('statsWatchlist'))}</span><i class="kpi-bento-ico">◷</i></span><strong>${watchlistCount}</strong><progress class="kpi-meter" value="${watchPct}" max="100"></progress></button>`+
+      `<button class="kpi-chip kpi-bento is-fav ${state.filter==='favorites'?'active':''}" data-filter="favorites"><span class="kpi-bento-head"><span>${e(t('statsFavorites'))}</span><i class="kpi-bento-ico">♡</i></span><strong>${favCount}</strong><progress class="kpi-meter" value="${favPct}" max="100"></progress></button>`+
+      `<a class="kpi-chip kpi-bento is-avg" href="/stats" data-route><span class="kpi-bento-head"><span>${e(t('statsAvgRating'))}</span><i class="kpi-bento-ico">★</i></span><strong class="gold-text">${avgRating==='—'?'—':avgRating+'/10'}</strong><progress class="kpi-meter" value="${avgPct}" max="100"></progress></a>`+
+    `</div>` : '')+
     `<div class="toolbar library-toolbar">`+
       `<div class="tabs sliding-tabs">${['all','watchlist','watched','favorites'].map(k=>`<button class="tab ${state.filter===k?'selected':''}" data-filter="${k}">${t(k)}</button>`).join('')}</div>`+
       `<div class="library-controls">`+
@@ -262,9 +534,11 @@ async function library(view){
         `<select id="library-sort" class="library-sort" aria-label="${e(t('librarySort'))}">${LIBRARY_SORTS.map(s=>`<option value="${s}" ${state.librarySort===s?'selected':''}>${e(t('sort_'+s))}</option>`).join('')}</select>`+
       `</div>`+
       viewSwitcher+
-      `<div class="actions library-io-actions"><button class="quiet accent-link" data-action="external-import">${t('importExternal')}</button><button class="quiet" data-action="export">${t('export')} ↗</button><label class="quiet import-label">${t('import')}<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>`+
+      titleModePill+
+      (isSample ? '' : `<div class="actions library-io-actions"><button class="quiet accent-link" data-action="external-import">${t('importExternal')}</button><button class="quiet" data-action="export">${t('export')} ↗</button><label class="quiet import-label">${t('import')}<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>`)+
     `</div>`+
     `<div id="library-results">${grid.cards ? `<div class="movie-grid view-${state.libraryView}" id="library-grid">${grid.cards}</div><div class="load-more" id="library-more">${libraryMoreMarkup(grid)}</div>` : emptyBlock}</div><div class="section"></div>`;
+  cinemaUx?.layoutShelfRows?.($('#library-grid'));
   hydrate(work,view,grid.items);
 }
 
@@ -272,16 +546,17 @@ async function refreshLibraryResults(){
   const container=$('#library-results');
   if(!container || location.pathname!=='/library')return;
   const view=state.view,owner=state.owner;
-  const work=await store.read(owner);
+  const {work}=resolveLibraryWorkspace(await store.read(owner));
   const activeCount=Object.values(work.entries).filter(x=>!x.data.deleted_at).length;
   const grid=await gridLibrary(work);
   if(view!==state.view || owner!==state.owner || location.pathname!=='/library')return;
   if(grid.cards){
     container.innerHTML=`<div class="movie-grid view-${state.libraryView}" id="library-grid">${grid.cards}</div><div class="load-more" id="library-more">${libraryMoreMarkup(grid)}</div>`;
+    cinemaUx?.layoutShelfRows?.($('#library-grid'));
     hydrate(work,view,grid.items);
   }else{
     container.innerHTML=activeCount===0
-      ? `<div class="empty"><h2>${t('emptyLibrary')}</h2><p>${t('emptyLibraryp')}</p><div class="actions center-actions"><a class="button" href="/discover" data-route>${t('browse')} →</a><button class="button secondary" data-action="external-import">${t('importExternal')}</button></div></div>`
+      ? `<div class="empty"><h2>${t('emptyLibrary')}</h2><p>${t('emptyLibraryp')}</p><div class="actions center-actions"><a class="button" href="/discover" data-route>${t('browse')} →</a><button class="button secondary" data-action="external-import">${t('importExternal')}</button>${state.owner==='guest'?`<button type="button" class="quiet accent-link" data-action="preview-sample">✦ ${t('previewSampleLink')}</button>`:''}</div></div>`
       : `<div class="empty"><h2>${t('libraryNoMatch')}</h2><p>${t('libraryNoMatchP')}</p><div class="actions center-actions"><button class="button secondary" data-clear-library-filters>${t('clearFilters')}</button></div></div>`;
   }
 }
@@ -290,19 +565,40 @@ async function hydrate(work,view,items){
   const source=items || Object.values(work.entries).filter(e=>!e.data.deleted_at);
   const targets=source.filter(e=>e.key.startsWith('tmdb:') && !e.data.deleted_at).slice(0,24);
   if(!targets.length || !navigator.onLine)return;
-  const cached=await store.metadataBatch(targets.map(entry=>state.lang+':'+Number(entry.key.split(':')[1])));
-  let updated=false;
-  for(const entry of targets){
-    if(!navigator.onLine || view!==state.view)return;
+  const needOriginalArt=state.lang==='tr' && state.titleMode==='original';
+  const keys=targets.flatMap(entry=>{const id=Number(entry.key.split(':')[1]);return needOriginalArt ? ['tr:'+id,'en:'+id] : [state.lang+':'+id];});
+  const cached=await store.metadataBatch(keys);
+  const missing=targets.filter(entry=>{
     const id=Number(entry.key.split(':')[1]);
-    if(cached[state.lang+':'+id]?.credits)continue;
-    try{await catalog(id);updated=true;}catch{return;}
+    const primary=cached[state.lang+':'+id];
+    if(!primary?.credits)return true;
+    if(needOriginalArt && String(primary.original_language || '').toLowerCase()!=='tr' && !cached['en:'+id]?.poster_path)return true;
+    return false;
+  });
+  if(!missing.length)return;
+  let updated=false;
+  for(let i=0;i<missing.length;i+=4){
+    if(!navigator.onLine || view!==state.view)return;
+    const chunk=missing.slice(i,i+4);
+    const results=await Promise.allSettled(chunk.map(entry=>catalog(Number(entry.key.split(':')[1]))));
+    if(results.some(r=>r.status==='fulfilled'))updated=true;
+    if(results.every(r=>r.status==='rejected'))break;
   }
   if(updated && view===state.view && location.pathname==='/library'){
-    const nextGrid=await gridLibrary(await store.read(state.owner));
+    const resolved=resolveLibraryWorkspace(await store.read(state.owner));
+    const nextGrid=await gridLibrary(resolved.work);
     if(view!==state.view)return;
     const grid=$('#library-grid');if(grid)grid.innerHTML=nextGrid.cards;
     const more=$('#library-more');if(more)more.innerHTML=libraryMoreMarkup(nextGrid);
+    cinemaUx?.layoutShelfRows?.($('#library-grid'));
+    const active=Object.values(resolved.work.entries).filter(x=>!x.data.deleted_at);
+    const allMeta=nextGrid.meta || await store.metadataBatch(libraryMetadataKeys(active.slice(0,80),state.lang));
+    const living=pickLivingBackdrop(active,allMeta,state.lang);
+    if(living?.url){
+      setPageBackdrop(living.url,{ambient:true});
+      const tag=$('#library-backdrop-tag');
+      if(tag){tag.textContent=`✦ ${living.title}${living.year?' · '+living.year:''}`;tag.hidden=false;}
+    }
   }
 }
 
@@ -319,13 +615,13 @@ async function profilePage(view){
     share=await api('profile/sharing-status',{});await store.mutate(state.owner,w=>{w.sharing=share;if(!w.showcase_draft && share.owner_settings)w.showcase_draft=share.owner_settings;});draft=(await store.read(state.owner)).showcase_draft;
   }catch{}
   if(view!==state.view)return;
-  draft ||= {tmdb_ids:[],show_ratings:false,show_stats:false};
+  draft ||= {tmdb_ids:[],show_ratings:false,show_stats:false,show_people:false,show_studios:false};
   const tmdbActive=active.filter(e=>e.key.startsWith('tmdb:'));
-  const pickMeta=await store.metadataBatch(tmdbActive.map(entry=>state.lang+':'+Number(entry.key.split(':')[1])));
+  const pickMeta=await store.metadataBatch(libraryMetadataKeys(tmdbActive,state.lang));
   const podiumRow=draft.tmdb_ids.length
-    ? `<p class="form-hint">${e(t('dragPodiumHint'))}</p><div class="curator-podium-row">${draft.tmdb_ids.map((id,idx)=>{const m=pickMeta[state.lang+':'+id];return `<div class="podium-slot" draggable="true" data-podium-slot="${id}"><span class="podium-rank-num">#${idx+1}</span>${image(m?.poster_path)?`<img src="${image(m.poster_path)}" alt="${e(m?.title || '')}">`:`<span class="poster-fallback">${id}</span>`}<strong>${e(m?.title || 'TMDB #'+id)}</strong></div>`;}).join('')}</div>`
+    ? `<p class="form-hint">${e(t('dragPodiumHint'))}</p><div class="curator-podium-row">${draft.tmdb_ids.map((id,idx)=>{const m=resolveFilmForView(id,pickMeta);const mt=displayMovieTitle(m,'TMDB #'+id,{mode:state.titleMode});return `<div class="podium-slot" draggable="true" data-podium-slot="${id}"><span class="podium-rank-num">#${idx+1}</span>${image(m?.poster_path)?`<img src="${image(m.poster_path)}" alt="${e(mt)}">`:`<span class="poster-fallback">${id}</span>`}<strong>${e(mt)}</strong></div>`;}).join('')}</div>`
     : '';
-  const picks=tmdbActive.map(entry=>{const id=Number(entry.key.split(':')[1]),m=pickMeta[state.lang+':'+id];return `<button class="showcase-pick ${draft.tmdb_ids.includes(id)?'selected':''}" data-pick="${id}" aria-label="${e(m?.title || 'TMDB #'+id)}" aria-pressed="${draft.tmdb_ids.includes(id)}">${image(m?.poster_path) ? `<img src="${image(m.poster_path)}" alt="${e(m.title)}" loading="lazy">` : `<span class="poster-fallback">${id}</span>`}${draft.tmdb_ids.includes(id) ? `<span>${draft.tmdb_ids.indexOf(id)+1}</span>` : ''}</button>`;});
+  const picks=tmdbActive.map(entry=>{const id=Number(entry.key.split(':')[1]),m=resolveFilmForView(id,pickMeta),mt=displayMovieTitle(m,'TMDB #'+id,{mode:state.titleMode});return `<button class="showcase-pick ${draft.tmdb_ids.includes(id)?'selected':''}" data-pick="${id}" aria-label="${e(mt)}" aria-pressed="${draft.tmdb_ids.includes(id)}">${image(m?.poster_path) ? `<img src="${image(m.poster_path)}" alt="${e(mt)}" loading="lazy">` : `<span class="poster-fallback">${id}</span>`}${draft.tmdb_ids.includes(id) ? `<span>${draft.tmdb_ids.indexOf(id)+1}</span>` : ''}</button>`;});
   const visMatrix=
     `<div class="visibility-preview-box" aria-label="${e(t('visPreviewTitle'))}">`+
       `<div class="visibility-col"><strong>👁 ${e(t('visPublicCol'))}</strong><ul>`+
@@ -333,14 +629,17 @@ async function profilePage(view){
         `<li>✓ ${e(t('visSixFilms'))}</li>`+
         `<li id="vis-preview-ratings" data-off="${!draft.show_ratings}">${draft.show_ratings?'✓':'—'} ${e(t('shareRatings'))}</li>`+
         `<li id="vis-preview-stats" data-off="${!draft.show_stats}">${draft.show_stats?'✓':'—'} ${e(t('shareStats'))}</li>`+
+        `<li id="vis-preview-people" data-off="${!draft.show_people}">${draft.show_people?'✓':'—'} ${e(t('sharePeople'))}</li>`+
+        `<li id="vis-preview-studios" data-off="${!draft.show_studios}">${draft.show_studios?'✓':'—'} ${e(t('shareStudios'))}</li>`+
       `</ul></div>`+
       `<div class="visibility-col is-locked"><strong>🔒 ${e(t('visPrivateCol'))}</strong><ul>`+
         `<li>🔒 ${e(t('visNotesSealed'))}</li>`+
         `<li>🔒 ${e(t('visLibrarySealed'))}</li>`+
-        `<li>🔒 ${e(t('visPeopleSealed'))}</li>`+
+        `<li>🔒 ${e(t('visEmailSealed'))}</li>`+
       `</ul></div>`+
     `</div>`;
-  $('#main').innerHTML=`<div class="profile-header"><img class="medallion-avatar" src="/assets/avatars/${e(p.avatar_id)}.svg" alt=""><div><h1>${e(p.display_name || state.user.username || t('yourProfile'))}</h1><div class="handle">${state.user.username?'@'+e(state.user.username):''}</div></div><button class="button secondary small" data-action="edit-profile">${t('editProfile')}</button></div><div class="stat-row">${[[active.length,'all'],[active.filter(e=>e.data.status==='Watched').length,'watched'],[active.filter(e=>e.data.favorite).length,'favorites']].map(([n,k])=>`<div class="stat"><strong>${n}</strong><span>${t(k)}</span></div>`).join('')}</div><div class="status-line"><span class="dot"></span><span id="sync-label">${syncLabel(work)}</span></div><section class="settings-panel"><h2>${t('favoritePeople')}</h2><p>${t('peoplePrivate')}</p><div class="actions"><a class="button secondary small" href="/people" data-route>♡ ${t('viewPeople')} →</a><a class="button secondary small" href="/stats" data-route>◔ ${t('stats')} →</a></div></section><section class="settings-panel"><h2>${t('showcase')}</h2><p>${t('showcaseP')}</p>${share?.owner_settings || draft.tmdb_ids.length || state.timed ? `${podiumRow}<div class="showcase-picks">${picks.join('')}</div><label class="check-row"><input type="checkbox" id="share-public" ${share?.is_public?'checked':''}>${t('publicShowcase')}</label><label class="check-row"><input type="checkbox" id="share-ratings" ${draft.show_ratings?'checked':''}>${t('shareRatings')}</label><label class="check-row"><input type="checkbox" id="share-stats" ${draft.show_stats?'checked':''}>${t('shareStats')}</label>${visMatrix}<div class="actions"><button class="button small" data-action="save-showcase">${t('saveShowcase')}</button>${state.user.username?`<a class="quiet" href="/u/${e(state.user.username)}" target="_blank" rel="noopener">${t('viewShowcase')}</a>`:''}</div>` : `<p>${t('showcaseApp')}</p>${state.user.username?`<a class="text-link" href="/u/${e(state.user.username)}" target="_blank" rel="noopener">${t('viewShowcase')}</a>`:''}`}<p class="form-hint">${t('privateNotice')}</p></section><section class="settings-panel"><h2>${t('backupTitle')}</h2><p>${t('backupP')}</p><div class="actions"><button class="button small" data-action="external-import">${t('importExternal')}</button><button class="button secondary small" data-action="export">${t('export')}</button><label class="button secondary small import-label">${t('import')}<input type="file" id="import-file" accept="application/json,.json" hidden></label></div><div class="actions"><button class="quiet red" data-action="copy-guest">${t('guestCopy')}</button></div><p class="form-hint">${t('copyP')}</p><label class="check-row"><input type="checkbox" id="sync-enabled" ${work.enabled?'checked':''}>${t('enableSync')}</label></section>${conflicts.length?`<section class="settings-panel"><h2>${t('conflicts')}</h2><p>${t('conflictsP')}</p>${conflicts.map(c=>`<div class="conflict"><div class="conflict-cols"><div><strong>${t('localVersion')}</strong><pre>${personalSummary(c.data)}</pre><button class="button secondary small" data-resolve="local" data-key="${e(c.key)}" data-revision="${c.conflict.revision}">${t('keepLocal')}</button></div><div><strong>${t('cloudVersion')}</strong><pre>${personalSummary(c.conflict.remote)}</pre><button class="button secondary small" data-resolve="remote" data-key="${e(c.key)}" data-revision="${c.conflict.revision}">${t('keepRemote')}</button></div></div></div>`).join('')}<p>${t('historyNotice')}</p></section>`:''}<div class="actions"><button class="quiet red" data-action="signout">${t('signout')}</button></div><div class="section"></div>`;
+  const titleModeSettings=`<section class="settings-panel"><h2>${e(t('titleModeSettingsTitle'))}</h2><p>${e(t('titleModeSettingsP'))}</p><div class="title-mode-grid"><button type="button" class="title-mode-choice ${state.titleMode==='original'?'is-active':''}" data-title-mode="original"><span class="title-mode-badge">${e(t('titleModeOrigBadge'))}</span><div class="title-mode-preview" aria-hidden="true"><span>The Godfather</span><span>Dağ II</span></div><strong>${e(t('titleModeOrigTitle'))}</strong><small>${e(t('titleModeOrigDesc'))}</small></button><button type="button" class="title-mode-choice ${state.titleMode==='localized'?'is-active':''}" data-title-mode="localized"><span class="title-mode-badge">${e(t('titleModeLocBadge'))}</span><div class="title-mode-preview" aria-hidden="true"><span>Baba</span><span>Dağ II</span></div><strong>${e(t('titleModeLocTitle'))}</strong><small>${e(t('titleModeLocDesc'))}</small></button></div></section>`;
+  $('#main').innerHTML=`<div class="profile-header"><img class="medallion-avatar" src="/assets/avatars/${e(p.avatar_id)}.svg" alt=""><div><h1>${e(p.display_name || state.user.username || t('yourProfile'))}</h1><div class="handle">${state.user.username?'@'+e(state.user.username):''}</div></div><button class="button secondary small" data-action="edit-profile">${t('editProfile')}</button></div><div class="stat-row">${[[active.length,'all'],[active.filter(e=>e.data.status==='Watched').length,'watched'],[active.filter(e=>e.data.favorite).length,'favorites']].map(([n,k])=>`<div class="stat"><strong>${n}</strong><span>${t(k)}</span></div>`).join('')}</div><div class="status-line"><span class="dot"></span><span id="sync-label">${syncLabel(work)}</span></div><section class="settings-panel"><h2>${t('favoritePeople')}</h2><p>${t('peoplePrivate')}</p><div class="actions"><a class="button secondary small" href="/people" data-route>♡ ${t('viewPeople')} →</a><a class="button secondary small" href="/stats" data-route>◔ ${t('stats')} →</a></div></section><section class="settings-panel"><h2>${t('showcase')}</h2><p>${t('showcaseP')}</p>${share?.owner_settings || draft.tmdb_ids.length || state.timed ? `${podiumRow}<div class="showcase-picks">${picks.join('')}</div><label class="check-row"><input type="checkbox" id="share-public" ${share?.is_public?'checked':''}>${t('publicShowcase')}</label><label class="check-row"><input type="checkbox" id="share-ratings" ${draft.show_ratings?'checked':''}>${t('shareRatings')}</label><label class="check-row"><input type="checkbox" id="share-stats" ${draft.show_stats?'checked':''}>${t('shareStats')}</label><label class="check-row"><input type="checkbox" id="share-people" ${draft.show_people?'checked':''}>${t('sharePeople')}</label><label class="check-row"><input type="checkbox" id="share-studios" ${draft.show_studios?'checked':''}>${t('shareStudios')}</label>${visMatrix}<div class="actions"><button class="button small" data-action="save-showcase">${t('saveShowcase')}</button>${state.user.username?`<a class="quiet" href="/u/${e(state.user.username)}" target="_blank" rel="noopener">${t('viewShowcase')}</a>`:''}</div>` : `<p>${t('showcaseApp')}</p>${state.user.username?`<a class="text-link" href="/u/${e(state.user.username)}" target="_blank" rel="noopener">${t('viewShowcase')}</a>`:''}`}<p class="form-hint">${t('privateNotice')}</p></section>${titleModeSettings}<section class="settings-panel"><h2>${t('backupTitle')}</h2><p>${t('backupP')}</p><div class="actions"><button class="button small" data-action="external-import">${t('importExternal')}</button><button class="button secondary small" data-action="export">${t('export')}</button><label class="button secondary small import-label">${t('import')}<input type="file" id="import-file" accept="application/json,.json" hidden></label></div><div class="actions"><button class="quiet red" data-action="copy-guest">${t('guestCopy')}</button></div><p class="form-hint">${t('copyP')}</p><label class="check-row"><input type="checkbox" id="sync-enabled" ${work.enabled?'checked':''}>${t('enableSync')}</label></section>${conflicts.length?`<section class="settings-panel"><h2>${t('conflicts')}</h2><p>${t('conflictsP')}</p>${conflicts.map(c=>`<div class="conflict"><div class="conflict-cols"><div><strong>${t('localVersion')}</strong><pre>${personalSummary(c.data)}</pre><button class="button secondary small" data-resolve="local" data-key="${e(c.key)}" data-revision="${c.conflict.revision}">${t('keepLocal')}</button></div><div><strong>${t('cloudVersion')}</strong><pre>${personalSummary(c.conflict.remote)}</pre><button class="button secondary small" data-resolve="remote" data-key="${e(c.key)}" data-revision="${c.conflict.revision}">${t('keepRemote')}</button></div></div></div>`).join('')}<p>${t('historyNotice')}</p></section>`:''}<div class="actions"><button class="quiet red" data-action="signout">${t('signout')}</button></div><div class="section"></div>`;
 }
 
 async function updates(view){
@@ -349,7 +648,9 @@ async function updates(view){
 }
 
 async function render(){
-  const view=++state.view;const personRoute=/^\/person\/([1-9]\d{0,9})\/?$/.exec(location.pathname);const filmRoute=/^\/movie\/([1-9]\d{0,9})\/?$/.exec(location.pathname);header();document.title=(location.pathname==='/library'?t('library'):location.pathname==='/stats'?t('stats'):location.pathname==='/profile'?t('profile'):location.pathname==='/discover'?t('discover'):location.pathname==='/people'?t('favoritePeople'):location.pathname==='/recommendations'?t('forYou'):location.pathname==='/social'?t('social'):'MyMovieList')+' · MyShelf';
+  const view=++state.view;const personRoute=/^\/person\/([1-9]\d{0,9})\/?$/.exec(location.pathname);const filmRoute=/^\/movie\/([1-9]\d{0,9})\/?$/.exec(location.pathname);
+  if(location.pathname!=='/library' && location.pathname!=='/stats' && !filmRoute)setPageBackdrop(null);
+  header();document.title=(location.pathname==='/library'?t('library'):location.pathname==='/stats'?t('stats'):location.pathname==='/profile'?t('profile'):location.pathname==='/discover'?t('discover'):location.pathname==='/people'?t('favoritePeople'):location.pathname==='/recommendations'?t('forYou'):location.pathname==='/social'?t('social'):'MyMovieList')+' · MyShelf';
   try{if(location.pathname==='/discover')await discover(view);else if(location.pathname==='/library')await library(view);else if(location.pathname==='/stats')await statsPage(view);else if(location.pathname==='/profile' || location.pathname==='/account')await profilePage(view);else if(location.pathname==='/updates')await updates(view);else if(personRoute)await personPage(Number(personRoute[1]),view);else if(location.pathname==='/people')await favoritePeople(view);else if(location.pathname==='/recommendations')await community.recommendations(view);else if(location.pathname==='/social')await community.social(view);else if(filmRoute)await moviePage(Number(filmRoute[1]),view);else await home(view);}catch(err){if(view===state.view)$('#main').innerHTML=`<div class="empty"><h2>MyMovieList</h2><p>${e(errorText(err))}</p><a class="button" href="/" data-route>${t('browse')}</a></div>`;}
 }
 function navigate(path){
@@ -363,12 +664,19 @@ function auth(flow,step='email'){state.auth={flow,step,email:'',avatar:'cat-luna
 function authRender(){
   const a=state.auth;let title,description,fields,submit;
   const copyDiagram=a.flow==='signup' ? `<div class="vault-copy-diagram" aria-hidden="true"><div class="vault-node"><strong>${e(t('vaultThisDevice'))}</strong><span>IndexedDB v2</span></div><div class="vault-arrow"><span>${e(t('vaultSafeCopy'))}</span><svg viewBox="0 0 64 16" width="48" height="12" fill="none"><path d="M2 8h56M51 3l7 5-7 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div><div class="vault-node is-cloud"><strong>${e(t('vaultPrivateCloud'))}</strong><span>Supabase Sync</span></div></div>` : '';
+  const termsCheck=a.flow==='signup' && a.step==='email'
+    ? `<label class="check-row auth-terms-check"><input type="checkbox" name="accept_terms" value="1" required><span>${state.lang==='tr' ? '<a href="/terms" target="_blank" rel="noopener">Kullanım Şartları</a>’nı ve <a href="/privacy" target="_blank" rel="noopener">Gizlilik Politikası</a>’nı okudum, kabul ediyorum.' : 'I have read and accept the <a href="/terms" target="_blank" rel="noopener">Terms of Use</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.'}</span></label>`
+    : '';
   if(a.flow==='signin'){title='loginTitle';description='loginp';fields=field('email','email','email',a.email,'autocomplete="email" maxlength="254"')+field('password','password','password','','autocomplete="current-password" minlength="8" maxlength="512"');submit='signin';}
-  else if(a.step==='email'){title=a.flow==='signup'?'signupTitle':'recoveryTitle';description=a.flow==='signup'?'signupP':'recoveryP';fields=field('email','email','email',a.email,'autocomplete="email" maxlength="254"')+(a.flow==='signup'?copyDiagram+`<p class="form-hint">${t('signupDisclosure')}</p>`:'');submit='sendCode';}
+  else if(a.step==='email'){title=a.flow==='signup'?'signupTitle':'recoveryTitle';description=a.flow==='signup'?'signupP':'recoveryP';fields=field('email','email','email',a.email,'autocomplete="email" maxlength="254"')+(a.flow==='signup'?termsCheck+copyDiagram+`<p class="form-hint">${t('signupDisclosure')}</p>`:'');submit='sendCode';}
   else if(a.step==='code'){title='verifyTitle';description='verifyP';fields=`<p class="form-hint">${e(a.email)}</p>`+field('code','code','text','','inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10"');submit='verify';}
   else if(a.step==='username'){title='usernameTitle';description='usernameP';fields=field('username','username','text','','autocomplete="username" pattern="[a-z][a-z0-9_]{2,23}" minlength="3" maxlength="24"')+`<p class="form-hint">${t('usernameHint')}</p>`;submit='continue';}
   else{title=a.flow==='signup'?'passwordTitle':'resetTitle';description=a.flow==='signup'?'passwordP':'resetP';fields=field('newPassword','password','password','','autocomplete="new-password" minlength="8" maxlength="512"')+field('confirmPassword','confirm','password','','autocomplete="new-password" minlength="8" maxlength="512"')+(a.flow==='signup'?field('displayName','display_name','text','','maxlength="40" autocomplete="nickname"')+`<p class="subheading">${t('avatar')}</p>`+avatars(a.avatar)+copyDiagram:'');submit=a.flow==='signup'?'createAccount':'updatePassword';}
   $('#auth-content').innerHTML=`<div class="auth-body">${a.flow!=='signin'?`<div class="steps">${['email','code','username','password'].filter(k=>a.flow==='signup' || k!=='username').map(k=>`<span class="${['email','code','username','password'].indexOf(k)<=['email','code','username','password'].indexOf(a.step)?'done':''}"></span>`).join('')}</div>`:''}<h1 id="auth-title">${t(title)}</h1><p>${t(description)}</p><form id="auth-form">${fields}<div class="form-error" id="auth-error" role="alert"></div><button class="button full" type="submit">${t(submit)} →</button></form><div class="auth-links">${a.flow==='signin'?`<button class="quiet" data-auth="recovery">${t('forgot')}</button><button class="quiet red" data-auth="signup">${t('signup')}</button>`:a.step==='code'?`<button class="quiet" data-action="resend">${t('resend')}</button><button class="quiet" data-auth="signin">${t('signin')}</button>`:`<button class="quiet" data-auth="signin">${t('alreadyAccount')} ${t('signin')}</button>`}</div></div>`;
+  if(a.flow==='signin' || (a.flow==='signup' && a.step==='email')){
+    const gLabel=a.flow==='signup' ? t('googleSignup') : t('googleSignin');
+    $('#auth-form').insertAdjacentHTML('afterend',`<div class="auth-divider" aria-hidden="true"><span>${e(t('or'))}</span></div><button type="button" class="google-signin" data-google-signin><img src="/assets/google-g.svg" width="20" height="20" alt="">${e(gLabel)}</button>`);
+  }
   if(a.flow==='signup' && a.step==='password')$('#auth-form [name="display_name"]').required=false;
 }
 async function submitAuth(form){
@@ -377,6 +685,7 @@ async function submitAuth(form){
     if(a.flow==='signin'){
       await api('auth/signin',{email:fd.get('email'),password:fd.get('password')});await session();$('#auth-dialog').close();retryAt=0;queueSync();navigate('/library');
     }else if(a.step==='email'){
+      if(a.flow==='signup' && !fd.get('accept_terms'))throw Error('termsRequired');
       a.email=fd.get('email');await api('auth/begin-'+(a.flow==='signup'?'signup':'recovery'),{email:a.email});a.step='code';authRender();
     }else if(a.step==='code'){
       const r=await api('auth/verify',{email:a.email,code:fd.get('code'),flow:a.flow});
@@ -404,11 +713,17 @@ async function movie(id,key=null,{container=$('#movie-content'),modal=true,view}
   const d=entry && !entry.data.deleted_at ? entry.data : null;
   const people=(m.credits?.cast || []).slice(0,12),directors=(m.credits?.crew || []).filter(p=>p.job==='Director');
   const backdrop=image(m.backdrop_path,'w1280');
+  if(!modal)setPageBackdrop(backdrop || null,{ambient:false});
   const quickRatings=d ? `<div class="rating-strip" role="group" aria-label="${e(t('quickRate'))}">${Array.from({length:10},(_,i)=>`<button type="button" class="rate-pill ${d.rating===i+1?'selected':''}" data-quick-rate="${i+1}" aria-pressed="${d.rating===i+1}">${i+1}</button>`).join('')}${d.rating?`<button type="button" class="rate-pill rate-clear" data-quick-rate="" aria-label="${e(t('clearRating'))}">×</button>`:''}</div>` : '';
   const serialId=m.id ? String(m.id).padStart(5,'0') : 'LOCAL';
   const ticketVault=d ? `<div class="ticket-vault"><div class="ticket-vault-head"><span class="ticket-serial">🎟 ${e(t('ticketSerial'))} · #MML-${serialId}</span><span class="ticket-stamp">${e(d.watched_date || 'VAULT')}</span></div><form id="detail-form" class="detail-form"><div class="field"><span class="field-label">${t('quickRate')}</span>${quickRatings}</div><div class="detail-row"><label class="field">${t('status')}<select name="status"><option value="Watchlist" ${d.status==='Watchlist'?'selected':''}>${t('watchlist')}</option><option value="Watched" ${d.status==='Watched'?'selected':''}>${t('watched')}</option></select></label><label class="field">${t('rating')}<select name="rating"><option value="">${t('unrated')}</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${d.rating===i+1?'selected':''}>${i+1}/10</option>`).join('')}</select></label></div><label class="field">${t('watchedDate')}<input type="date" name="watched_date" value="${e(d.watched_date || '')}"></label><label class="field">${t('note')}<textarea class="ticket-textarea" name="note" maxlength="20000" placeholder="${t('notePlaceholder')}">${e(d.note || '')}</textarea></label><label class="check-row"><input type="checkbox" name="favorite" ${d.favorite?'checked':''}>${t('favorite')}</label><div class="actions"><button class="button small" type="submit">${t('save')}</button><button type="button" class="quiet" data-action="remove">${t('remove')}</button><span class="autosave-indicator" id="web-note-autosave" role="status" aria-live="polite"></span></div><p class="ticket-seal-note">🔒 ${e(t('ticketVaultSeal'))}</p></form></div>` : '';
-  container.innerHTML=`<div class="detail-stage ${backdrop?'has-backdrop':''}">${backdrop?`<div class="detail-backdrop"><img src="${backdrop}" alt="" loading="eager"></div>`:''}<div class="movie-detail"><div class="detail-side">${image(m.poster_path)?`<img class="detail-poster" src="${image(m.poster_path,'w500')}" alt="${e(m.title)}">`:`<div class="detail-poster poster-fallback">${e(m.title)}</div>`}${!d?`<button class="button" data-add="${Number(id)}">${t('add')} +</button>`:''}</div><div><h1 id="movie-title">${e(m.title)}</h1><div class="detail-meta"><span>${e(m.release_date?.slice(0,4) || '')}</span>${m.runtime?`<span>${m.runtime} ${t('minutes')}</span>`:''}${m.vote_average?`<span class="card-rating">★ ${Number(m.vote_average).toFixed(1)}</span>`:''}</div><div class="genre-tags">${(m.genres || []).map(g=>`<span class="genre-tag">${e(g.name)}</span>`).join('')}</div><p class="overview">${e(m.overview || t('noOverview'))}</p>${directors.length?`<h2 class="subheading">${t('director')}</h2><div class="people-row">${directors.map(p=>personCard(p,'director',work)).join('')}</div>`:''}${people.length?`<h2 class="subheading">${t('cast')}</h2><div class="people-row">${people.map(p=>personCard(p,'actor',work)).join('')}</div>`:''}${ticketVault}</div></div></div>`;
-  cinemaUx?.setAmbientSeed(m.title);
+  const modalBackdrop=(modal && backdrop) ? `<div class="detail-backdrop"><img src="${backdrop}" alt="" loading="eager"></div>` : '';
+  const bodyGrid=(!modal && d)
+    ? `<div class="detail-dual-grid"><div class="detail-vault-col">${ticketVault}</div><div class="detail-synopsis-col"><h2 class="subheading">${t('filmDetails')}</h2><p class="overview">${e(m.overview || t('noOverview'))}</p></div></div>`
+    : `<p class="overview">${e(m.overview || t('noOverview'))}</p>${ticketVault}`;
+  const movieTitle=displayMovieTitle(m,'TMDB #'+id,{mode:state.titleMode});
+  container.innerHTML=`<div class="detail-stage ${modalBackdrop?'has-backdrop':''} ${!modal && backdrop?'is-fullpage-glass':''}">${modalBackdrop}<div class="movie-detail"><div class="detail-side">${image(m.poster_path)?`<img class="detail-poster" src="${image(m.poster_path,'w500')}" alt="${e(movieTitle)}">`:`<div class="detail-poster poster-fallback">${e(movieTitle)}</div>`}${!d?`<button class="button" data-add="${Number(id)}">${t('add')} +</button>`:''}</div><div><h1 id="movie-title">${e(movieTitle)}</h1><div class="detail-meta"><span>${e(m.release_date?.slice(0,4) || '')}</span>${m.runtime?`<span>${m.runtime} ${t('minutes')}</span>`:''}${m.vote_average?`<span class="card-rating">★ ${Number(m.vote_average).toFixed(1)}</span>`:''}</div><div class="genre-tags">${(m.genres || []).map(g=>`<span class="genre-tag">${e(g.name)}</span>`).join('')}</div>${bodyGrid}${directors.length?`<h2 class="subheading">${t('director')}</h2><div class="people-row">${directors.map(p=>personCard(p,'director',work)).join('')}</div>`:''}${people.length?`<h2 class="subheading">${t('cast')}</h2><div class="people-row">${people.map(p=>personCard(p,'actor',work)).join('')}</div>`:''}</div></div></div>`;
+  cinemaUx?.setAmbientSeed(movieTitle);
   await Promise.all([...people,...directors].filter(p=>Number.isSafeInteger(p.id)).map(p=>store.cacheMetadata('person:'+p.id,{id:p.id,name:p.name,profile_path:p.profile_path})));
   if(modal && !$('#movie-dialog').open)$('#movie-dialog').showModal();
 }
@@ -527,7 +842,17 @@ async function runSync(){
       }
       current=await store.read(owner);
       if(current.share_outbox && (work.enabled || current.share_outbox.action==='unpublish') && (!store.pending(current) || current.share_outbox.action==='unpublish')){
-        const frozen=current.share_outbox,reply=await api('profile/share',frozen,owner);
+        const frozen=current.share_outbox;
+        let reply;
+        try{
+          reply=await api('profile/share',frozen,owner);
+        }catch(err){
+          const p=frozen.payload;
+          if(err?.code==='invalid_fields' && p && typeof p==='object' && ('show_people' in p || 'show_studios' in p || 'studio_ids' in p)){
+            const {show_people,show_studios,studio_ids,...legacyPayload}=p;
+            reply=await api('profile/share',{...frozen,operation_id:crypto.randomUUID(),payload:legacyPayload},owner);
+          }else{throw err;}
+        }
         if(!['applied','conflict'].includes(reply.status))throw Error('invalid_response');
         await store.mutate(owner,w=>{w.sharing={...reply.settings,owner_settings:w.showcase_draft};if(w.share_outbox?.operation_id===frozen.operation_id)w.share_outbox=null;});
         if(reply.status==='conflict')toast(t('privacyChanged'));
@@ -550,16 +875,44 @@ function switchLanguage(){
 }
 
 async function click(event){
-  const button=event.target.closest('button,a,label');if(!button)return;
+  if(await statsPage.handleClick(event.target))return;
+  const button=event.target.closest('button,a,label');
+  if(!button){
+    const edCard=event.target.closest('.view-editorial .movie-card');
+    if(edCard){
+      const openBtn=edCard.querySelector('.poster-open[data-movie], .poster-open[data-custom]');
+      if(openBtn?.dataset.movie){await movie(Number(openBtn.dataset.movie));return;}
+      if(openBtn?.dataset.custom){await movie(null,openBtn.dataset.custom);return;}
+    }
+    return;
+  }
   if(button.dataset.route!==undefined && button.origin===location.origin){if(event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;event.preventDefault();for(const d of document.querySelectorAll('dialog[open]'))d.close();navigate(button.pathname+button.search+button.hash);return;}
   if(button.dataset.auth){if($('#auth-dialog').open)$('#auth-dialog').close();auth(button.dataset.auth);return;}
+  if(button.hasAttribute('data-google-signin')){
+    button.disabled=true;
+    try{
+      const result=await api('auth/google/start',{});
+      location.assign(result.url);
+    }catch(err){
+      const errEl=$('#auth-error');
+      if(errEl && $('#auth-dialog')?.open)errEl.textContent=errorText(err);
+      else toast(errorText(err));
+    }finally{button.disabled=false;}
+    return;
+  }
   if(button.dataset.close){$('#'+button.dataset.close).close();return;}
+  if(button.dataset.titleMode){setTitleMode(button.dataset.titleMode);return;}
+  if(button.dataset.toggleTitleMode!==undefined){switchTitleMode();return;}
   if(button.dataset.libView){
     const next=button.dataset.libView;
     setLibraryView(next);
     withTransition(()=>{
       const g=$('#library-grid');
-      if(g){g.classList.remove('view-shelf','view-posters','view-editorial');g.classList.add('view-'+next);}
+      if(g){
+        g.classList.remove('view-shelf','view-posters','view-editorial');
+        g.classList.add('view-'+next);
+        cinemaUx?.layoutShelfRows?.(g);
+      }
       document.querySelectorAll('[data-lib-view]').forEach(b=>{const on=b.dataset.libView===next;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});
     });
     return;
@@ -592,16 +945,24 @@ async function click(event){
   if(button.dataset.custom){await movie(null,button.dataset.custom);return;}
   if(button.dataset.add){
     const id=Number(button.dataset.add),owner=state.owner;button.disabled=true;
-    try{await store.add(owner,id);catalog(id).catch(()=>{});toast(t('added'));queueSync();if($('#movie-dialog').open && state.detail?.id===id)await movie(id);else await render();}finally{button.disabled=false;}return;
+    try{if(owner==='guest')setGuestMode(true);await store.add(owner,id);catalog(id).catch(()=>{});toast(t('added'));queueSync();if($('#movie-dialog').open && state.detail?.id===id)await movie(id);else await render();}finally{button.disabled=false;}return;
+  }
+  if(button.dataset.addWatched){
+    const id=Number(button.dataset.addWatched),owner=state.owner;button.disabled=true;
+    try{if(owner==='guest')setGuestMode(true);const today=new Date().toISOString().slice(0,10);await store.add(owner,id);await store.edit(owner,'tmdb:'+id,{status:'Watched',watched_date:today});catalog(id).catch(()=>{});toast(t('added'));queueSync();await render();}finally{button.disabled=false;}return;
   }
   if(button.dataset.filter){state.filter=button.dataset.filter;state.libraryPage=1;withTransition(()=>render());return;}
-  if(button.dataset.discover){state.discover=button.dataset.discover;state.query='';state.page=1;await render();return;}
+  if(button.dataset.discover){state.discover=button.dataset.discover;state.discoverGenre=0;state.query='';state.page=1;await render();return;}
+  if(button.dataset.discoverGenre!==undefined){state.discoverGenre=Number(button.dataset.discoverGenre) || 0;state.query='';state.page=1;await render();return;}
   if(button.dataset.avatar){const id=button.dataset.avatar;if(!avatarIds.includes(id))return;if(button.closest('#profile-dialog'))state.profileAvatar=id;else state.auth.avatar=id;button.parentElement.querySelectorAll('button').forEach(b=>{b.classList.toggle('selected',b.dataset.avatar===id);b.setAttribute('aria-pressed',b.dataset.avatar===id);});return;}
   if(button.dataset.pick){
     const id=Number(button.dataset.pick),work=await store.read(state.owner),picks=[...(work.showcase_draft?.tmdb_ids || [])];
     if(picks.includes(id))picks.splice(picks.indexOf(id),1);else if(picks.length<6)picks.push(id);else{toast(t('chooseSix'));return;}
-    await store.mutate(state.owner,w=>w.showcase_draft={...(w.showcase_draft || {show_ratings:false,show_stats:false}),tmdb_ids:picks});
-    const settings={is_public:$('#share-public')?.checked,ratings:$('#share-ratings')?.checked,stats:$('#share-stats')?.checked};await render();if($('#share-public')){$('#share-public').checked=settings.is_public;$('#share-ratings').checked=settings.ratings;$('#share-stats').checked=settings.stats;}return;
+    await store.mutate(state.owner,w=>w.showcase_draft={...(w.showcase_draft || {show_ratings:false,show_stats:false,show_people:false,show_studios:false}),tmdb_ids:picks});
+    const settings={is_public:$('#share-public')?.checked,ratings:$('#share-ratings')?.checked,stats:$('#share-stats')?.checked,people:$('#share-people')?.checked,studios:$('#share-studios')?.checked};
+    await render();
+    if($('#share-public')){$('#share-public').checked=settings.is_public;$('#share-ratings').checked=settings.ratings;$('#share-stats').checked=settings.stats;if($('#share-people'))$('#share-people').checked=settings.people;if($('#share-studios'))$('#share-studios').checked=settings.studios;}
+    return;
   }
   if(button.dataset.resolve){await store.resolve(state.owner,button.dataset.key,button.dataset.resolve,Number(button.dataset.revision));queueSync();await render();return;}
   if(button.id==='load-more'){state.page++;await loadDiscover();return;}
@@ -617,19 +978,22 @@ async function click(event){
         const active=Object.values(work.entries || {}).filter(x=>x?.data && !x.data.deleted_at);
         meta=await store.metadataBatch(libraryMetadataKeys(active,state.lang));
       }
-      const slice=sliceLibrary(work.entries,{filter,query,sort,meta:meta || {},lang:state.lang,page:state.libraryPage,pageSize:LIBRARY_PAGE_SIZE});
+      const slice=sliceLibrary(work.entries,{filter,query,sort,meta:meta || {},lang:state.lang,titleMode:state.titleMode,page:state.libraryPage,pageSize:LIBRARY_PAGE_SIZE});
       const grid=$('#library-grid');
       if(grid){
+        cinemaUx?.unwrapShelfRows?.(grid);
         if(grid.children.length===prevShown){
           const addedItems=slice.items.slice(prevShown);
           const moreCards=await renderLibraryCards(addedItems,work,meta,prevShown);
           if(view!==state.view || owner!==state.owner || filter!==state.filter || query!==state.libraryQuery || sort!==state.librarySort)return;
           grid.insertAdjacentHTML('beforeend',moreCards);
+          cinemaUx?.layoutShelfRows?.(grid);
           hydrate(work,view,addedItems);
         }else{
           const fullCards=await renderLibraryCards(slice.items,work,meta,0);
           if(view!==state.view || owner!==state.owner || filter!==state.filter || query!==state.libraryQuery || sort!==state.librarySort)return;
           grid.innerHTML=fullCards;
+          cinemaUx?.layoutShelfRows?.(grid);
           hydrate(work,view,slice.items);
         }
       }
@@ -637,10 +1001,21 @@ async function click(event){
     }finally{if(button.isConnected)button.disabled=false;}
     return;
   }
-  if(button.id==='language'){switchLanguage();return;}
+  if(button.id==='language'){switchLanguage();renderCookieNotice();return;}
   const action=button.dataset.action;
+  if(action==='dismiss-cookie-notice'){
+    try{localStorage.setItem('mml-cookie-notice','1');}catch{}
+    const bar=$('#cookie-notice');if(bar)bar.hidden=true;
+    return;
+  }
   if(action==='profile'){navigate('/profile');}
-  else if(action==='edit-profile')editProfile();
+  else if(action==='start-guest'){
+    setGuestMode(true);state.filter='all';state.libraryQuery='';state.librarySort='default';state.libraryPage=1;
+    toast(t('guestStartedToast'));await render();
+  }else if(action==='preview-sample'){
+    setGuestMode(false);state.filter='all';state.libraryQuery='';state.librarySort='default';state.libraryPage=1;
+    await render();
+  }else if(action==='edit-profile')editProfile();
   else if(action==='resend'){button.disabled=true;try{await api('auth/begin-'+(state.auth.flow==='signup'?'signup':'recovery'),{email:state.auth.email});toast(t('sendCode'));}finally{button.disabled=false;}}
   else if(action==='signout'){
     await api('auth/signout',{});state.user=null;state.owner='guest';state.libraryPage=1;state.error=null;await store.pref('last-account',null);navigate('/');header();
@@ -651,12 +1026,24 @@ async function click(event){
     const {owner,key}=state.detail;if(owner!==state.owner)throw Error('account_changed');await store.edit(owner,key,{deleted_at:iso()});$('#movie-dialog').close();toast(t('removed'),{countdown:true});state.undo={owner,key};const undoBtn=Object.assign(document.createElement('button'),{textContent:' '+t('undo'),className:'quiet red'});undoBtn.dataset.action='undo';$('#toast').insertBefore(undoBtn,$('#toast').querySelector('.toast-timer-bar'));queueSync();await render();
   }else if(action==='undo' && state.undo?.owner===state.owner){await store.edit(state.owner,state.undo.key,{deleted_at:null});state.undo=null;queueSync();await render();toast(t('savedChanges'));}
   else if(action==='save-showcase'){
-    const current=await store.read(state.owner),publish=$('#share-public').checked,draft={...state.user.profile,tmdb_ids:current.showcase_draft?.tmdb_ids || [],show_ratings:$('#share-ratings').checked,show_stats:$('#share-stats').checked};
+    const current=await store.read(state.owner),publish=$('#share-public').checked;
+    const showPeople=Boolean($('#share-people')?.checked);
+    const showStudios=Boolean($('#share-studios')?.checked);
+    let studioIds=[];
+    if(showStudios){
+      const active=Object.values(current.entries || {}).filter(x=>x?.data && !x.data.deleted_at);
+      const meta=await store.metadataBatch(libraryMetadataKeys(active,state.lang));
+      const stats=computeCinemaStats(active,meta,{lang:state.lang,titleMode:state.titleMode});
+      studioIds=[...new Set((stats.topStudios || []).map(s=>Number(s.id)).filter(id=>Number.isSafeInteger(id) && id>0))].slice(0,6);
+    }
+    const draft={...state.user.profile,tmdb_ids:current.showcase_draft?.tmdb_ids || [],show_ratings:$('#share-ratings').checked,show_stats:$('#share-stats').checked,show_people:showPeople,show_studios:showStudios,studio_ids:studioIds};
     const nextAction=publish ? (current.sharing?.is_public?'update':'publish') : 'unpublish';
     await store.mutate(state.owner,w=>{w.showcase_draft=draft;w.share_outbox={operation_id:crypto.randomUUID(),expected_revision:w.sharing?.revision || 0,action:nextAction,payload:nextAction==='unpublish'?{}:draft};});toast(t('sharePending'));queueSync();
   }
 }
 document.addEventListener('click',event=>click(event).catch(err=>toast(errorText(err))));
+document.addEventListener('keydown',event=>{statsPage.handleKeydown?.(event);});
+$('#stats-drilldown-dialog')?.addEventListener('click',event=>{if(event.target.id==='stats-drilldown-dialog')event.target.close();});
 
 // Drag-and-drop reordering on 6-Film Curator Podium
 document.addEventListener('dragstart',event=>{
@@ -688,10 +1075,10 @@ document.addEventListener('drop',async event=>{
   const fi=picks.indexOf(fromId),ti=picks.indexOf(targetId);
   if(fi<0 || ti<0)return;
   picks.splice(fi,1);picks.splice(ti,0,fromId);
-  await store.mutate(state.owner,w=>{w.showcase_draft={...(w.showcase_draft || {show_ratings:false,show_stats:false}),tmdb_ids:picks};});
-  const settings={is_public:$('#share-public')?.checked,ratings:$('#share-ratings')?.checked,stats:$('#share-stats')?.checked};
+  await store.mutate(state.owner,w=>{w.showcase_draft={...(w.showcase_draft || {show_ratings:false,show_stats:false,show_people:false,show_studios:false}),tmdb_ids:picks};});
+  const settings={is_public:$('#share-public')?.checked,ratings:$('#share-ratings')?.checked,stats:$('#share-stats')?.checked,people:$('#share-people')?.checked,studios:$('#share-studios')?.checked};
   await render();
-  if($('#share-public')){$('#share-public').checked=settings.is_public;$('#share-ratings').checked=settings.ratings;$('#share-stats').checked=settings.stats;}
+  if($('#share-public')){$('#share-public').checked=settings.is_public;$('#share-ratings').checked=settings.ratings;$('#share-stats').checked=settings.stats;if($('#share-people'))$('#share-people').checked=settings.people;if($('#share-studios'))$('#share-studios').checked=settings.studios;}
 });
 document.addEventListener('dragend',()=>{
   dragPodiumId=null;
@@ -703,7 +1090,13 @@ document.addEventListener('submit',async event=>{
   try{
     if(await community.handleSubmit(form))return;
     if(form.id==='auth-form'){await submitAuth(form);return;}
-    if(form.id==='search-form'){state.query=new FormData(form).get('query').trim();state.page=1;await loadDiscover();return;}
+    if(form.id==='hero-search-form'){
+      const q=String(new FormData(form).get('query') || '').trim();
+      state.query=q;state.discoverGenre=0;state.page=1;
+      navigate('/discover');
+      return;
+    }
+    if(form.id==='search-form'){state.query=new FormData(form).get('query').trim();state.discoverGenre=0;state.page=1;await loadDiscover();return;}
     if(form.id==='detail-form'){
       if(state.detail.owner!==state.owner)throw Error('account_changed');const data=new FormData(form);
       const submitted={status:data.get('status'),rating:data.get('rating')?Number(data.get('rating')):null,note:data.get('note') || null,favorite:data.has('favorite'),watched_date:data.get('watched_date') || null};
@@ -726,11 +1119,13 @@ document.addEventListener('change',async event=>{
       $('#discover-grid')?.classList.toggle('hide-saved-cards',state.hideLibraryDiscover);
       return;
     }
-    if(event.target.id==='share-ratings' || event.target.id==='share-stats'){
-      const rOn=$('#share-ratings')?.checked,sOn=$('#share-stats')?.checked;
-      const rEl=$('#vis-preview-ratings'),sEl=$('#vis-preview-stats');
+    if(['share-ratings','share-stats','share-people','share-studios'].includes(event.target.id)){
+      const rOn=$('#share-ratings')?.checked,sOn=$('#share-stats')?.checked,pOn=$('#share-people')?.checked,stOn=$('#share-studios')?.checked;
+      const rEl=$('#vis-preview-ratings'),sEl=$('#vis-preview-stats'),pEl=$('#vis-preview-people'),stEl=$('#vis-preview-studios');
       if(rEl){rEl.dataset.off=String(!rOn);rEl.textContent=(rOn?'✓ ':'— ')+t('shareRatings');}
       if(sEl){sEl.dataset.off=String(!sOn);sEl.textContent=(sOn?'✓ ':'— ')+t('shareStats');}
+      if(pEl){pEl.dataset.off=String(!pOn);pEl.textContent=(pOn?'✓ ':'— ')+t('sharePeople');}
+      if(stEl){stEl.dataset.off=String(!stOn);stEl.textContent=(stOn?'✓ ':'— ')+t('shareStudios');}
       return;
     }
     if(event.target.id==='library-sort'){state.librarySort=event.target.value;state.libraryPage=1;await refreshLibraryResults();return;}
@@ -793,16 +1188,33 @@ const cinemaUx=initCinemaUX({
   state,store,api,t,e,image,navigate,render:()=>render(),queueSync,toast,
   openMovie:(id,key)=>movie(id,key),
   switchLanguage,
+  switchTitleMode,
   setLibraryView,
   openImport:()=>importUi.open(),
 });
 
+function renderCookieNotice(){
+  const bar=$('#cookie-notice');
+  if(!bar)return;
+  let dismissed=false;
+  try{dismissed=localStorage.getItem('mml-cookie-notice')==='1';}catch{}
+  if(dismissed){bar.hidden=true;return;}
+  bar.innerHTML=`<div class="cookie-notice-copy"><strong>${e(t('cookieNoticeTitle'))}</strong><p>${e(t('cookieNoticeBody'))}</p></div><div class="cookie-notice-actions"><a class="button secondary small" href="/privacy">${e(t('privacyLink'))}</a><button type="button" class="button small" data-action="dismiss-cookie-notice">${e(t('cookieNoticeOk'))}</button></div>`;
+  bar.hidden=false;
+}
+
 translateShell();
+renderCookieNotice();
 try{
   await session();
 }catch(err){
   if(err.status===401){state.user=null;state.owner='guest';state.libraryPage=1;await store.pref('last-account',null);}
   else{const last=await store.pref('last-account');if(last){state.user=last;state.owner=last.id;state.libraryPage=1;}state.error=err.code || 'cloud_unavailable';}
 }
-translateShell();queueSync();await render();
+translateShell();renderCookieNotice();queueSync();await render();
+if(new URLSearchParams(location.search).get('google')==='failed'){
+  history.replaceState({},'',location.pathname);
+  auth('signin');
+  $('#auth-error').textContent=t('googleSigninFailed');
+}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});

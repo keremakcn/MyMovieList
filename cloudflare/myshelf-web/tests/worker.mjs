@@ -35,6 +35,123 @@ const ok=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application
 function value(s={}){return {user_id:A,email:'a@example.test',access:'PRIVATE-ACCESS',refresh:'PRIVATE-REFRESH',expires:Date.now()+3600000,deadline:Date.now()+86400000,...s};}
 async function sessionCookie(s={}){return '__Host-myshelf_session='+await seal(env,value(s),'session');}
 
+test('Google login binds the callback to the initiating browser and establishes a normal session',async()=>{
+  await mock(async calls=>{
+    const start=await worker.fetch(request('auth/google/start'),env);
+    assert.equal(start.status,200);
+    const authorize=new URL((await start.json()).url);
+    assert.equal(authorize.origin,env.SUPABASE_URL);
+    assert.equal(authorize.searchParams.get('provider'),'google');
+    const callback=new URL(authorize.searchParams.get('redirect_to'));
+    assert.equal(callback.href,'https://myshelf.cloud/api/auth/google/callback');
+    callback.searchParams.set('code','example-code');
+    const pending=start.headers.getSetCookie()[0];
+    assert.match(pending,/HttpOnly; SameSite=Lax/);
+    const unbound=await worker.fetch(new Request(callback),env);
+    assert.equal(unbound.headers.get('Location'),'/?google=failed');
+    assert.equal(calls.length,0);
+    const options={headers:{Cookie:pending.split(';')[0]}};
+    const cancelled=await worker.fetch(new Request(callback+'&error=access_denied',options),env);
+    assert.equal(cancelled.headers.get('Location'),'/?google=failed');
+    assert.equal(calls.length,0);
+    const done=await worker.fetch(new Request(callback,options),env);
+    assert.equal(done.status,303);
+    assert.equal(done.headers.get('Location'),'/library');
+    assert.equal(done.headers.get('Cache-Control'),'no-store');
+    assert(done.headers.getSetCookie().some(c=>c.startsWith('__Host-myshelf_session=') && c.includes('SameSite=Strict')));
+    const exchange=calls[0];
+    assert.equal(exchange.url,env.SUPABASE_URL+'/auth/v1/token?grant_type=pkce');
+    const body=JSON.parse(exchange.options.body);
+    assert.equal(body.auth_code,'example-code');
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body.code_verifier));
+    assert.equal(Buffer.from(digest).toString('base64url'),authorize.searchParams.get('code_challenge'));
+  },()=>ok(auth));
+});
+
+test('Direct Google OIDC uses myshelf.cloud redirect_uri, SHA-256 hex nonce and Supabase id_token',async()=>{
+  const directEnv={...env,GOOGLE_CLIENT_ID:'12345.apps.googleusercontent.com',GOOGLE_CLIENT_SECRET:'test-google-secret'};
+  await mock(async calls=>{
+    const start=await worker.fetch(request('auth/google/start'),directEnv);
+    assert.equal(start.status,200);
+    const authorize=new URL((await start.json()).url);
+    assert.equal(authorize.origin,'https://accounts.google.com');
+    assert.equal(authorize.pathname,'/o/oauth2/v2/auth');
+    assert.equal(authorize.searchParams.get('client_id'),'12345.apps.googleusercontent.com');
+    assert.equal(authorize.searchParams.get('redirect_uri'),'https://myshelf.cloud/api/auth/google/callback');
+    assert.equal(authorize.searchParams.get('code_challenge_method'),'S256');
+    const state=authorize.searchParams.get('state');
+    const nonceHash=authorize.searchParams.get('nonce');
+    assert.match(nonceHash,/^[0-9a-f]{64}$/);
+    const pending=start.headers.getSetCookie()[0].split(';')[0];
+
+    // Wrong state is rejected before calling Google or Supabase
+    const badState=await worker.fetch(new Request('https://myshelf.cloud/api/auth/google/callback?code=4/0Atestcode&state=wrong',{headers:{Cookie:pending}}),directEnv);
+    assert.equal(badState.headers.get('Location'),'/?google=failed');
+    assert.equal(calls.length,0);
+
+    // Valid callback with Google slash auth code exchanges id_token + raw nonce with Supabase
+    const cb='https://myshelf.cloud/api/auth/google/callback?code='+encodeURIComponent('4/0Atest_code-1.2')+'&state='+encodeURIComponent(state);
+    const done=await worker.fetch(new Request(cb,{headers:{Cookie:pending}}),directEnv);
+    assert.equal(done.status,303);
+    assert.equal(done.headers.get('Location'),'/library');
+    assert(done.headers.getSetCookie().some(c=>c.startsWith('__Host-myshelf_session=')));
+    assert.equal(calls.length,2);
+    assert.equal(calls[0].url,'https://oauth2.googleapis.com/token');
+    const tokenParams=new URLSearchParams(calls[0].options.body);
+    assert.equal(tokenParams.get('code'),'4/0Atest_code-1.2');
+    assert.equal(tokenParams.get('client_secret'),'test-google-secret');
+    assert.equal(calls[1].url,directEnv.SUPABASE_URL+'/auth/v1/token?grant_type=id_token');
+    const supaBody=JSON.parse(calls[1].options.body);
+    assert.equal(supaBody.provider,'google');
+    assert.equal(supaBody.id_token,'header.'+'a'.repeat(40)+'.sig');
+    const computedHex=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(supaBody.nonce))).toString('hex');
+    assert.equal(computedHex,nonceHash);
+  },url=>url==='https://oauth2.googleapis.com/token' ? ok({id_token:'header.'+'a'.repeat(40)+'.sig'}) : ok(auth));
+});
+
+test('Native Google relay shows myshelf.cloud, rejects open redirects and binds ticket to PKCE verifier',async()=>{
+  const directEnv={...env,GOOGLE_CLIENT_ID:'12345.apps.googleusercontent.com',GOOGLE_CLIENT_SECRET:'test-google-secret'};
+  const nativeVerifier='V'.repeat(43);
+  const nativeChallenge=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(nativeVerifier))).toString('base64url');
+  await mock(async calls=>{
+    // Reject non-loopback redirect_to (no open redirect)
+    const evil=await worker.fetch(new Request(`https://myshelf.cloud/api/auth/google/native/start?redirect_to=${encodeURIComponent('https://evil.test/cb')}&code_challenge=${nativeChallenge}`),directEnv);
+    assert.equal(evil.status,400);
+
+    const localCb='http://127.0.0.1:54321/account/google/callback/abcdef0123456789_key';
+    const start=await worker.fetch(new Request(`https://myshelf.cloud/api/auth/google/native/start?redirect_to=${encodeURIComponent(localCb)}&code_challenge=${nativeChallenge}`),directEnv);
+    assert.equal(start.status,302);
+    const authorize=new URL(start.headers.get('Location'));
+    assert.equal(authorize.origin,'https://accounts.google.com');
+    assert.equal(authorize.searchParams.get('redirect_uri'),'https://myshelf.cloud/api/auth/google/callback');
+    const pending=start.headers.getSetCookie()[0].split(';')[0];
+
+    const cbUrl=`https://myshelf.cloud/api/auth/google/callback?code=${encodeURIComponent('4/0AnativeCode')}&state=${encodeURIComponent(authorize.searchParams.get('state'))}`;
+    const returned=await worker.fetch(new Request(cbUrl,{headers:{Cookie:pending}}),directEnv);
+    assert.equal(returned.status,303);
+    const back=new URL(returned.headers.get('Location'));
+    assert.equal(back.origin+back.pathname,localCb);
+    const ticket=back.searchParams.get('code');
+    assert(ticket && ticket.includes('.') && !ticket.includes('header.'));
+
+    // Wrong verifier cannot redeem ticket
+    const wrong=await worker.fetch(new Request('https://myshelf.cloud/api/auth/google/native/exchange',{
+      method:'POST',headers:{'Content-Type':'application/json','X-MyShelf-Client':'native-v1'},
+      body:JSON.stringify({ticket,code_verifier:'W'.repeat(43)}),
+    }),directEnv);
+    assert.equal(wrong.status,422);
+
+    // Correct verifier redeems ticket for Supabase session
+    const redeemed=await worker.fetch(new Request('https://myshelf.cloud/api/auth/google/native/exchange',{
+      method:'POST',headers:{'Content-Type':'application/json','X-MyShelf-Client':'native-v1'},
+      body:JSON.stringify({ticket,code_verifier:nativeVerifier}),
+    }),directEnv);
+    assert.equal(redeemed.status,200);
+    const sess=await redeemed.json();
+    assert.equal(sess.user.id,A);
+  },url=>url==='https://oauth2.googleapis.com/token' ? ok({id_token:'header.'+'b'.repeat(40)+'.sig'}) : ok(auth));
+});
+
 test('cross-origin mutations and GET writes are denied before contacting Supabase',async()=>{
   await mock(async calls=>{
     const cross=await worker.fetch(request('auth/signin',{email:'a@example.test',password:'secret-password'},{Origin:'https://evil.test'}),env);assert.equal(cross.status,403);

@@ -24,7 +24,7 @@ def create_android_app(data_directory, token):
 
     @app.before_request
     def require_native_session():
-        if request.endpoint == "native_bootstrap":
+        if request.endpoint in ("native_bootstrap", "accounts.google_callback"):
             return None
         if not secrets.compare_digest(request.cookies.get("native_access", "").encode("utf-8"), token.encode("ascii")):
             abort(403)

@@ -27,6 +27,18 @@ def validate_settings(value):
     return dict(value, share_id=share_id)
 
 
+def _validate_id_list(value, label):
+    if not isinstance(value, list) or len(value) > 6:
+        raise ValueError(f"Invalid {label}.")
+    seen, result = set(), []
+    for item in value:
+        if type(item) is not int or not 1 <= item <= 9_999_999_999 or item in seen:
+            raise ValueError(f"Invalid {label}.")
+        seen.add(item)
+        result.append(item)
+    return result
+
+
 def validate_public_profile(value):
     """Accept a strict public DTO, never arbitrary private provider fields."""
     if not isinstance(value, dict) or type(value.get("found")) is not bool:
@@ -35,13 +47,14 @@ def validate_public_profile(value):
         if set(value) != {"found"}:
             raise ValueError("Invalid public profile.")
         return {"found": False}
-    fields = {"found", "share_id", "display_name", "avatar_id", "films"}
+    required = {"found", "share_id", "display_name", "avatar_id", "films"}
+    optional = {"username", "counts", "favorite_actors", "favorite_directors", "top_studios"}
+    keys = set(value)
+    if not required.issubset(keys) or not keys.issubset(required | optional):
+        raise ValueError("Invalid public profile.")
     if "username" in value:
-        fields.add("username")
         if normalize_username(value["username"]) != value["username"]:
             raise ValueError("Invalid public profile.")
-    if set(value) not in (fields, fields | {"counts"}):
-        raise ValueError("Invalid public profile.")
     identity = validate_profile(
         {key: value[key] for key in ("display_name", "avatar_id")}
     )
@@ -84,6 +97,9 @@ def validate_public_profile(value):
         ):
             raise ValueError("Invalid public counts.")
         result["counts"] = dict(counts)
+    for opt_key in ("favorite_actors", "favorite_directors", "top_studios"):
+        if opt_key in value:
+            result[opt_key] = _validate_id_list(value[opt_key], opt_key)
     return result
 
 
@@ -133,6 +149,36 @@ class SharingStore:
             (json.dumps(value),),
         )
 
+    def _top_studio_ids(self, limit=6):
+        rows = self.db.query(
+            "SELECT status, entities_json FROM movies "
+            "WHERE deleted_at IS NULL AND entities_json IS NOT NULL"
+        )
+        watched_counts, total_counts = {}, {}
+        for row in rows:
+            try:
+                entities = json.loads(row["entities_json"] or "{}")
+            except (ValueError, TypeError):
+                continue
+            companies = entities.get("companies") if isinstance(entities, dict) else None
+            if not isinstance(companies, list):
+                continue
+            seen_in_movie = set()
+            is_watched = row["status"] == "Watched"
+            for comp in companies:
+                cid = comp.get("id") if isinstance(comp, dict) else None
+                if type(cid) is not int or not 1 <= cid <= 9_999_999_999 or cid in seen_in_movie:
+                    continue
+                seen_in_movie.add(cid)
+                total_counts[cid] = total_counts.get(cid, 0) + 1
+                if is_watched:
+                    watched_counts[cid] = watched_counts.get(cid, 0) + 1
+        ranked = sorted(
+            total_counts,
+            key=lambda cid: (-watched_counts.get(cid, 0), -total_counts[cid], cid),
+        )
+        return ranked[:limit]
+
     def payload(self, profile):
         profile = validate_profile(profile)
         selection = showcase_settings(profile)
@@ -150,12 +196,17 @@ class SharingStore:
             if keys
             else set()
         )
+        show_people = bool(selection.get("show_people"))
+        show_studios = bool(selection.get("show_studios"))
         return {
             "display_name": profile["display_name"],
             "avatar_id": profile["avatar_id"],
             "tmdb_ids": [int(key[5:]) for key in keys if key in found],
             "show_ratings": selection["show_ratings"],
             "show_stats": selection["show_stats"],
+            "show_people": show_people,
+            "show_studios": show_studios,
+            "studio_ids": self._top_studio_ids(6) if show_studios else [],
         }
 
     def queue(self, action, profile=None):

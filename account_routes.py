@@ -3,8 +3,10 @@
 import json
 import re
 import sqlite3
+import webbrowser
 from datetime import date, datetime, timezone
 from io import BytesIO
+from urllib.parse import urlsplit
 
 from flask import (
     Blueprint,
@@ -26,6 +28,7 @@ from cloud_client import CloudError
 from name_policy import require_allowed_name
 from personal_data import from_movie
 from profile_sharing import sharing_badge, sharing_label
+from tmdb_client import TMDBError, image_url
 
 
 def register_accounts(app, cloud):
@@ -62,6 +65,90 @@ def register_accounts(app, cloud):
         if not 8 <= len(value) <= 512:
             raise ValueError("Use a password of 8–512 characters.")
         return value
+
+    def _load_profile_people(library, locale, *, hydrate=False, limit=24):
+        store = library.people
+        media = app.extensions.get("media")
+        d_count, directors = store.listing("director", locale, 1)
+        a_count, actors = store.listing("actor", locale, 1)
+        directors = directors[:limit]
+        actors = actors[:limit]
+        if hydrate:
+            hydrated = 0
+            for person in directors + actors:
+                if hydrated >= 8:
+                    break
+                if store.metadata(person["id"], locale):
+                    continue
+                try:
+                    details = cloud.tmdb.get(
+                        f"person/{person['id']}",
+                        language="tr-TR" if locale == "tr" else "en-US",
+                    )
+                    if isinstance(details, dict) and details.get("id") == person["id"]:
+                        store.cache(person["id"], details, locale)
+                        person.update(details)
+                        hydrated += 1
+                except TMDBError:
+                    break
+        for role_label, items in (("Director", directors), ("Actor", actors)):
+            translated_role = t(role_label)
+            for person in items:
+                remote_portrait = image_url(person.get("profile_path"), "w185")
+                local_portrait = (
+                    media.local_url("person", person["id"]) if media else None
+                )
+                if local_portrait:
+                    person["portrait_url"] = local_portrait
+                else:
+                    person["portrait_url"] = remote_portrait
+                    if media and remote_portrait:
+                        media.queue("person", person["id"], remote_portrait)
+                person["role"] = translated_role
+        return {
+            "directors": directors,
+            "actors": actors,
+            "director_count": d_count,
+            "actor_count": a_count,
+            "total": d_count + a_count,
+        }
+
+    def _pick_profile_backdrop(library, selection, shelves, locale, title_lang):
+        media = app.extensions.get("media")
+        candidates = []
+        if isinstance(shelves, dict):
+            candidates.extend(shelves.get("showcase") or [])
+            candidates.extend(shelves.get("favorites") or [])
+            candidates.extend(shelves.get("recent") or [])
+        if not candidates:
+            showcase_rows = library.db.showcase_films(selection["record_keys"])[:1]
+            if not showcase_rows:
+                showcase_rows = library.db.query(
+                    "SELECT * FROM movies WHERE deleted_at IS NULL ORDER BY favorite DESC, rating DESC, order_key DESC LIMIT 2"
+                )
+            if showcase_rows:
+                candidates = library.catalog.present(
+                    showcase_rows, locale, title_language=title_lang
+                )
+        for item in candidates:
+            tid = item.get("tmdb_id")
+            if media and tid:
+                local_bg = media.local_url("backdrop", tid)
+                if local_bg:
+                    return local_bg
+            bg = (
+                item.get("backdrop_url")
+                or (
+                    image_url(item.get("backdrop_path"), "w1280")
+                    if item.get("backdrop_path")
+                    else None
+                )
+                or item.get("poster_url")
+                or item.get("poster_path")
+            )
+            if bg:
+                return bg
+        return ""
 
     def page(error=None, flow=None):
         # Auth operations are online-only: a transport error must not imply that
@@ -131,18 +218,34 @@ def register_accounts(app, cloud):
                     )
                 )
         shelves = None
-        view = "personal" if request.args.get("view") == "personal" else "showcase"
+        req_view = request.args.get("view", "showcase")
+        view = req_view if req_view in ("personal", "people") else "showcase"
         selection = showcase_settings(status["profile"])
         library = cloud.current()
         locale = app.extensions["i18n"]["language"]()
+        title_lang = app.extensions["title_language"]()
+        profile_people = None
+        profile_backdrop = ""
         if flow == "profile":
-            shelves = (
-                library.db.profile_films()
-                if view == "personal"
-                else {"showcase": library.db.showcase_films(selection["record_keys"])}
+            if view != "people":
+                shelves = (
+                    library.db.profile_films()
+                    if view == "personal"
+                    else {"showcase": library.db.showcase_films(selection["record_keys"])}
+                )
+                for key in ("favorites", "recent") if view == "personal" else ("showcase",):
+                    shelves[key] = library.catalog.present(
+                        shelves[key], locale, title_language=title_lang
+                    )
+            profile_people = _load_profile_people(
+                library,
+                locale,
+                hydrate=(view in ("people", "showcase")),
+                limit=24 if view == "people" else 6,
             )
-            for key in ("favorites", "recent") if view == "personal" else ("showcase",):
-                shelves[key] = library.catalog.present(shelves[key], locale)
+            profile_backdrop = _pick_profile_backdrop(
+                library, selection, shelves, locale, title_lang
+            )
         choices, selected_movies = None, []
         if flow == "edit-showcase":
             if error:
@@ -151,11 +254,15 @@ def register_accounts(app, cloud):
                 except (ValueError, TypeError):
                     pass
             choices = library.db.showcase_choices("", 1)
-            choices["movies"] = library.catalog.present(choices["movies"], locale)
+            choices["movies"] = library.catalog.present(
+                choices["movies"], locale, title_language=title_lang
+            )
             resolved = {
                 m["record_key"]: m
                 for m in library.catalog.present(
-                    library.db.showcase_films(selection["record_keys"]), locale
+                    library.db.showcase_films(selection["record_keys"]),
+                    locale,
+                    title_language=title_lang,
                 )
             }
             selected_movies = [
@@ -187,6 +294,8 @@ def register_accounts(app, cloud):
             if flow == "profile" and (view == "personal" or selection["show_stats"])
             else None,
             profile_shelves=shelves,
+            profile_people=profile_people,
+            profile_backdrop=profile_backdrop,
             profile_view=view,
             showcase=selection,
             showcase_choices=choices,
@@ -249,20 +358,24 @@ def register_accounts(app, cloud):
         raw = request.form.get("record_keys", "[]")
         if len(raw) > 1000:
             raise ValueError("Choose up to 6 films for your showcase.")
-        flags = [
-            request.form.get(field, "0") for field in ("show_ratings", "show_stats")
-        ]
+        flag_names = ("show_ratings", "show_stats", "show_people", "show_studios")
+        flags = [request.form.get(field, "0") for field in flag_names]
         if any(value not in ("0", "1") for value in flags):
             raise ValueError("Choose valid showcase settings.")
         try:
             keys = json.loads(raw)
         except ValueError:
             raise ValueError("Choose films from your current library.") from None
-        return {
+        result = {
             "record_keys": keys,
             "show_ratings": flags[0] == "1",
             "show_stats": flags[1] == "1",
         }
+        if flags[2] == "1":
+            result["show_people"] = True
+        if flags[3] == "1":
+            result["show_studios"] = True
+        return result
 
     @bp.post("/account/showcase")
     def showcase():
@@ -287,9 +400,76 @@ def register_accounts(app, cloud):
         library = cloud.current()
         data = library.db.showcase_choices(query, page_number)
         data["movies"] = library.catalog.present(
-            data["movies"], app.extensions["i18n"]["language"]()
+            data["movies"],
+            app.extensions["i18n"]["language"](),
+            title_language=app.extensions["title_language"](),
         )
         return jsonify(data)
+
+    google_failure = "Google sign-in did not finish. Please try again."
+
+    @bp.post("/account/google/start")
+    def google_start():
+        key = None
+        try:
+            ready()
+            flows.discard(session.pop("google_flow", None))
+            key, challenge = flows.start_google(cloud.scope())
+            port = urlsplit(request.host_url).port or 80
+            callback = f"http://127.0.0.1:{port}" + url_for("accounts.google_callback", key=key)
+            address = cloud.client.google_authorize_url(callback, challenge)
+            session["google_flow"] = key
+            if app.config.get("ANDROID_APP"):
+                # MainActivity opens top-level HTTPS navigation in the system browser.
+                return jsonify(url=address)
+            if not webbrowser.open(address):
+                raise ValueError("Could not open your browser.")
+            return jsonify(started=True)
+        except (CloudError, ValueError, OSError):
+            flows.discard(key)
+            session.pop("google_flow", None)
+            return jsonify(error=t(google_failure)), 422
+
+    @bp.get("/account/google/callback/<key>")
+    def google_callback(key):
+        # The system browser has no app cookies. Only stage a code here.
+        # The initiating app must present its own session and CSRF token to finish.
+        try:
+            with flows.use(key, cloud.scope(), "google", "code") as step:
+                if "result" in step:
+                    raise ValueError
+                code = request.args.get("code", "")
+                step["result"] = code if not request.args.get("error") and re.fullmatch(r"[A-Za-z0-9_.-]{1,4096}", code) else None
+        except ValueError:
+            return t(google_failure), 400
+        return t("Return to MyMovieList to finish signing in.")
+
+    @bp.route("/account/google/finish", methods=["GET", "POST"])
+    def google_finish():
+        key = session.get("google_flow")
+        try:
+            ready()
+            with flows.use(key, cloud.scope(), "google", "code") as step:
+                if request.method == "GET" or "result" not in step:
+                    return jsonify(pending="result" not in step)
+                if not step["result"]:
+                    raise ValueError
+                value = cloud.client.exchange_google_code(step["result"], step["verifier"])
+                with cloud.lock:
+                    if cloud.epoch != step["scope"]:
+                        raise ValueError
+                    cloud.accept_session(value)
+                flows.discard(key)
+            flows.discard(session.pop("auth_flow", None))
+            session.pop("google_flow", None)
+            session.pop("csrf_token", None)
+            session.pop("csrf_scope", None)
+            session["account_email"] = value["email"]
+            return jsonify(pending=False)
+        except (CloudError, ValueError, OSError):
+            flows.discard(key)
+            session.pop("google_flow", None)
+            return jsonify(error=t(google_failure)), 422
 
     @bp.post("/account/signin")
     def signin():
@@ -337,6 +517,13 @@ def register_accounts(app, cloud):
     def signup():
         try:
             ready()
+            if (
+                request.form.get("terms_prompt") == "1"
+                and request.form.get("accept_terms") != "1"
+            ):
+                raise ValueError(
+                    "Please accept the Terms of Use and Privacy Policy to create an account."
+                )
             new_flow("signup", email())
             return redirect(url_for("accounts.account", flow="verify"), code=303)
         except (CloudError, ValueError) as error:

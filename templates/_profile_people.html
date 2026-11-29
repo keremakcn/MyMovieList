@@ -1,0 +1,69 @@
+{% from '_entities.html' import person_card with context %}
+<section class="profile-people-hub" aria-label="{{ t('Favorite people') }}">
+    <div class="profile-people-banner">
+        <div>
+            <p class="eyebrow">{{ t('YOUR CINEMA') }}</p>
+            <h2>{{ t('Favorite people') }}</h2>
+            <p>{{ t('The actors and directors you keep close.') }}</p>
+        </div>
+        <span class="profile-private">{{ icon('lock', 12) }} {{ 'Profilinden yönetilir' if ui_language == 'tr' else 'Managed in your profile' }}</span>
+    </div>
+
+    <div class="profile-people-group">
+        <div class="profile-section-heading">
+            <div>
+                <h3>{{ t('Favorite directors') }}</h3>
+                <p>{{ 'En sevdiğin yönetmenler ve sinema dili.' if ui_language == 'tr' else 'The filmmakers whose vision stays with you.' }}</p>
+            </div>
+            <span class="stats-panel-badge">{{ icon('award', 14) }} {{ profile_people.director_count }}</span>
+        </div>
+        {% if profile_people.directors %}
+            <div class="people-grid favorite-people-grid profile-people-grid">
+                {% for person in profile_people.directors %}{{ person_card(person, false, 'director') }}{% endfor %}
+            </div>
+            {% if profile_people.director_count > profile_people.directors|length %}
+                <div class="profile-people-more">
+                    <a class="secondary-button" href="{{ url_for('people.index', role='director') }}">{{ 'Tüm favori yönetmenleri gör' if ui_language == 'tr' else 'View all favorite directors' }} ({{ profile_people.director_count }}) {{ icon('arrow', 14) }}</a>
+                </div>
+            {% endif %}
+        {% else %}
+            <div class="profile-shelf-empty">
+                <span class="profile-empty-icon">{{ icon('heart', 24) }}</span>
+                <div>
+                    <h3>{{ t('Your favorites start here.') }}</h3>
+                    <p>{{ t('Open a film and use the heart beside an actor or director.') }}</p>
+                </div>
+                <a class="secondary-button" href="/search">{{ t('Explore') }} {{ icon('arrow', 14) }}</a>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="profile-people-group">
+        <div class="profile-section-heading">
+            <div>
+                <h3>{{ t('Favorite actors') }}</h3>
+                <p>{{ 'Ekranda görmeyi en çok sevdiğin oyuncular.' if ui_language == 'tr' else 'The performers you always look forward to watching.' }}</p>
+            </div>
+            <span class="stats-panel-badge">{{ icon('award', 14) }} {{ profile_people.actor_count }}</span>
+        </div>
+        {% if profile_people.actors %}
+            <div class="people-grid favorite-people-grid profile-people-grid">
+                {% for person in profile_people.actors %}{{ person_card(person, false, 'actor') }}{% endfor %}
+            </div>
+            {% if profile_people.actor_count > profile_people.actors|length %}
+                <div class="profile-people-more">
+                    <a class="secondary-button" href="{{ url_for('people.index', role='actor') }}">{{ 'Tüm favori oyuncuları gör' if ui_language == 'tr' else 'View all favorite actors' }} ({{ profile_people.actor_count }}) {{ icon('arrow', 14) }}</a>
+                </div>
+            {% endif %}
+        {% else %}
+            <div class="profile-shelf-empty">
+                <span class="profile-empty-icon">{{ icon('heart', 24) }}</span>
+                <div>
+                    <h3>{{ t('Your favorites start here.') }}</h3>
+                    <p>{{ t('Open a film and use the heart beside an actor or director.') }}</p>
+                </div>
+                <a class="secondary-button" href="/search">{{ t('Explore') }} {{ icon('arrow', 14) }}</a>
+            </div>
+        {% endif %}
+    </div>
+</section>

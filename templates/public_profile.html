@@ -1,15 +1,274 @@
 {% extends 'base.html' %}
+{% from '_icons.html' import icon %}
 {% block title %}{{ t('Public showcase') }} · MyMovieList{% endblock %}
+{% block page_backdrop %}
+    {% if profile_backdrop %}
+        <div class="page-cinema-backdrop is-library-ambient" aria-hidden="true">
+            <img class="page-cinema-backdrop-img" src="{{ profile_backdrop }}" alt="" loading="eager" decoding="async">
+        </div>
+    {% endif %}
+{% endblock %}
 {% block content %}
 <section class="public-profile-page">
 {% if public %}
-    <header class="profile-hero"><div class="profile-identity"><img class="profile-avatar" src="{{ url_for('static',filename='avatars/' + public.avatar_id + '.svg') }}" width="96" height="96" alt="{{ t('Your avatar') }}"><div class="profile-identity-text"><p class="eyebrow">MYMOVIELIST</p><h1>{{ public.display_name or t('A film lover') }}</h1>{% if public.username %}<p class="profile-handle">@{{ public.username }}</p>{% endif %}<p class="profile-tagline">{{ t('A few films. A little of me.') }}</p><span class="profile-private">{{ t('Public showcase') }}</span></div></div></header>
-    {% if public.counts is defined %}<section class="stats-grid profile-stats">{% for key,label in [('total','All films'),('watched','Watched'),('favorites','Favorites'),('watchlist','Want to watch')] %}<div class="stat-card"><div><strong>{{ public.counts[key] }}</strong><span>{{ t(label) }}</span></div></div>{% endfor %}</section>{% endif %}
-    <div class="profile-section-heading"><div><h2>{{ t('Chosen films') }}</h2><p>{{ t('A personal selection. The rest of this library is private.') }}</p></div></div>
-    {% if movies %}<div class="public-showcase-results">{% for movie in movies %}<div>{% include '_result_card.html' %}{% if movie.showcase_rating %}<p class="showcase-public-rating">{{ t('Personal rating') }}: {{ movie.showcase_rating }}/10</p>{% endif %}</div>{% endfor %}</div>{% else %}<div class="empty-state"><p>{{ t('No showcase films yet.') }}</p></div>{% endif %}
+    {% set own_profile = is_own_profile|default(false) %}
+    {% set directors = public_directors|default([]) %}
+    {% set actors = public_actors|default([]) %}
+    {% set studios = public_studios|default([]) %}
+    <header class="profile-hero public-hero-banner{{ ' has-hero-backdrop' if profile_backdrop }}">
+        {% if profile_backdrop %}
+            <div class="profile-hero-backdrop" aria-hidden="true">
+                <img src="{{ profile_backdrop }}" alt="" loading="eager" decoding="async">
+            </div>
+        {% endif %}
+        <div class="profile-identity">
+            <img class="profile-avatar" src="{{ url_for('static',filename='avatars/' + public.avatar_id + '.svg') }}" width="96" height="96" alt="{{ t('Your avatar') }}">
+            <div class="profile-identity-text">
+                <p class="eyebrow">MYMOVIELIST · {{ t('Public showcase')|upper }}</p>
+                <h1>{{ public.display_name or t('A film lover') }}</h1>
+                {% if public.username %}<p class="profile-handle">@{{ public.username }}</p>{% endif %}
+                <p class="profile-tagline">{{ t('A few films. A little of me.') }}</p>
+                <div class="profile-hero-badges">
+                    <span class="profile-private">{{ icon('spark', 12) }} {{ t('Public showcase') }}</span>
+                    {% if movies %}<span class="profile-private">{{ icon('film', 12) }} {{ movies|length }} {{ t('Chosen films')|lower }}</span>{% endif %}
+                </div>
+            </div>
+        </div>
+    </header>
+
+    {% if public.counts is defined %}
+        <section class="stats-grid profile-stats" aria-label="{{ t('Library statistics') }}">
+            {% for key,label,tone in [('total','All films','watchlist'),('watched','Watched','watched'),('favorites','Favorites','favorites'),('watchlist','Want to watch','rating')] %}
+                <div class="stat-card stat-tone-{{ tone }}">
+                    <div class="stat-card-top">
+                        <span class="stat-label">{{ t(label) }}</span>
+                    </div>
+                    <strong class="stat-value">{{ public.counts[key] }}</strong>
+                </div>
+            {% endfor %}
+        </section>
+    {% endif %}
+
+    <section class="public-showcase-section" aria-labelledby="public-showcase-heading">
+        <div class="profile-section-heading">
+            <div>
+                <h2 id="public-showcase-heading">{{ t('Chosen films') }}</h2>
+                <p>{{ t('A personal selection. The rest of this library is private.') }}</p>
+            </div>
+        </div>
+        {% if movies %}
+            <div class="profile-film-row public-showcase-row">
+                {% for movie in movies %}
+                    {% set poster_src = movie.poster_url or movie.poster_path %}
+                    {% set detail_href = url_for('movie', movie_id=movie.library.id, back=current_url) if movie.library else url_for('catalog_movie', tmdb_id=movie.tmdb_id, back=current_url) %}
+                    <article class="profile-film public-showcase-card">
+                        <div class="profile-film-poster">
+                            <a class="public-showcase-poster-link" href="{{ detail_href }}" tabindex="-1" aria-hidden="true">
+                                {% if poster_src %}
+                                    <img src="{{ poster_src }}" alt="" width="180" height="270" loading="lazy" decoding="async">
+                                {% else %}
+                                    <span class="poster-placeholder">◈</span>
+                                {% endif %}
+                            </a>
+                            {% if movie.showcase_rating %}
+                                <span class="public-showcase-rating-pill" aria-label="{{ t('Personal rating') }}: {{ movie.showcase_rating }}/10">★ {{ movie.showcase_rating }}<small>/10</small></span>
+                            {% endif %}
+                            {% if not own_profile %}
+                                {% if not movie.library %}
+                                    <div class="library-action public-showcase-action"
+                                         data-tmdb-id="{{ movie.tmdb_id }}"
+                                         data-movie-title="{{ movie.title }}"
+                                         data-compact="true"
+                                         data-showcase-pill="true">
+                                        <form action="/add_from_catalog" method="post" data-add-movie>
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="movie_id" value="{{ movie.tmdb_id }}">
+                                            <input type="hidden" name="next" value="{{ current_url }}">
+                                            <button type="submit"
+                                                    class="public-showcase-add-btn"
+                                                    title="{{ t('Add {title} to Want to Watch', title=movie.title) }}"
+                                                    aria-label="{{ t('Add {title} to Want to Watch', title=movie.title) }}">+</button>
+                                        </form>
+                                    </div>
+                                {% else %}
+                                    <a class="public-showcase-saved-pill"
+                                       href="{{ url_for('edit', movie_id=movie.library.id, next=current_url) }}"
+                                       title="{{ t('✓ In your library') }}"
+                                       aria-label="{{ t('Edit {title} — {status}', title=movie.title, status=t('Watched' if movie.library.status == 'Watched' else 'In your library')) }}">✓</a>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                        <h3><a href="{{ detail_href }}">{{ movie.title }}</a></h3>
+                        <p>{{ movie.year or t('Year unknown') }}</p>
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state"><p>{{ t('No showcase films yet.') }}</p></div>
+        {% endif %}
+    </section>
+
+    {% if directors or actors %}
+        <div class="stats-panels-grid public-taste-panels{{ ' is-single' if not (directors and actors) }}">
+            {% if directors %}
+                <section class="stats-panel" aria-labelledby="public-directors-heading">
+                    <div class="stats-panel-header">
+                        <h2 id="public-directors-heading">{{ t('Favorite directors') }}</h2>
+                        <span class="stats-panel-badge">{{ icon('award', 14) }} {{ directors|length }}</span>
+                    </div>
+                    <div class="stats-people-grid">
+                        {% for person in directors %}
+                            {% set rank_cls = ' podium-rank-' ~ loop.index if loop.index <= 3 else '' %}
+                            {% set raw_img = person.profile_path or '' %}
+                            {% set portrait_url = raw_img if raw_img.startswith('http') or raw_img.startswith('/static/') or raw_img.startswith('/posters/') else ('https://image.tmdb.org/t/p/w185' ~ raw_img if raw_img.startswith('/') else '') %}
+                            {% set monogram = (person.name.split()[0][0] ~ (person.name.split()[-1][0] if person.name.split()|length > 1 else ''))|upper if person.name else '◈' %}
+                            {% if person.id %}
+                                <a class="stats-person-card{{ rank_cls }}"
+                                   href="{{ url_for('entity', kind='person', entity_id=person.id, back=current_url) }}">
+                                    <div class="stats-person-avatar{{ ' has-photo' if portrait_url else '' }}">
+                                        {% if portrait_url %}
+                                            <img src="{{ portrait_url }}" alt="{{ person.name }}" loading="lazy" decoding="async" data-person-portrait>
+                                        {% else %}
+                                            <span>{{ monogram }}</span>
+                                        {% endif %}
+                                        {% if loop.index <= 3 %}<i class="podium-rank-pip">#{{ loop.index }}</i>{% endif %}
+                                    </div>
+                                    <div class="stats-person-info">
+                                        <strong>{{ person.name }}</strong>
+                                        <span>{{ t('Director') }}</span>
+                                    </div>
+                                    <span class="stats-person-arrow" aria-hidden="true">{{ icon('arrow', 15) }}</span>
+                                </a>
+                            {% else %}
+                                <div class="stats-person-card{{ rank_cls }}">
+                                    <div class="stats-person-avatar{{ ' has-photo' if portrait_url else '' }}">
+                                        {% if portrait_url %}
+                                            <img src="{{ portrait_url }}" alt="{{ person.name }}" loading="lazy" decoding="async" data-person-portrait>
+                                        {% else %}
+                                            <span>{{ monogram }}</span>
+                                        {% endif %}
+                                        {% if loop.index <= 3 %}<i class="podium-rank-pip">#{{ loop.index }}</i>{% endif %}
+                                    </div>
+                                    <div class="stats-person-info">
+                                        <strong>{{ person.name }}</strong>
+                                        <span>{{ t('Director') }}</span>
+                                    </div>
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endif %}
+
+            {% if actors %}
+                <section class="stats-panel" aria-labelledby="public-actors-heading">
+                    <div class="stats-panel-header">
+                        <h2 id="public-actors-heading">{{ t('Favorite actors') }}</h2>
+                        <span class="stats-panel-badge">{{ icon('award', 14) }} {{ actors|length }}</span>
+                    </div>
+                    <div class="stats-people-grid">
+                        {% for person in actors %}
+                            {% set rank_cls = ' podium-rank-' ~ loop.index if loop.index <= 3 else '' %}
+                            {% set raw_img = person.profile_path or '' %}
+                            {% set portrait_url = raw_img if raw_img.startswith('http') or raw_img.startswith('/static/') or raw_img.startswith('/posters/') else ('https://image.tmdb.org/t/p/w185' ~ raw_img if raw_img.startswith('/') else '') %}
+                            {% set monogram = (person.name.split()[0][0] ~ (person.name.split()[-1][0] if person.name.split()|length > 1 else ''))|upper if person.name else '◈' %}
+                            {% if person.id %}
+                                <a class="stats-person-card{{ rank_cls }}"
+                                   href="{{ url_for('entity', kind='person', entity_id=person.id, back=current_url) }}">
+                                    <div class="stats-person-avatar{{ ' has-photo' if portrait_url else '' }}">
+                                        {% if portrait_url %}
+                                            <img src="{{ portrait_url }}" alt="{{ person.name }}" loading="lazy" decoding="async" data-person-portrait>
+                                        {% else %}
+                                            <span>{{ monogram }}</span>
+                                        {% endif %}
+                                        {% if loop.index <= 3 %}<i class="podium-rank-pip">#{{ loop.index }}</i>{% endif %}
+                                    </div>
+                                    <div class="stats-person-info">
+                                        <strong>{{ person.name }}</strong>
+                                        <span>{{ t('Actor') }}</span>
+                                    </div>
+                                    <span class="stats-person-arrow" aria-hidden="true">{{ icon('arrow', 15) }}</span>
+                                </a>
+                            {% else %}
+                                <div class="stats-person-card{{ rank_cls }}">
+                                    <div class="stats-person-avatar{{ ' has-photo' if portrait_url else '' }}">
+                                        {% if portrait_url %}
+                                            <img src="{{ portrait_url }}" alt="{{ person.name }}" loading="lazy" decoding="async" data-person-portrait>
+                                        {% else %}
+                                            <span>{{ monogram }}</span>
+                                        {% endif %}
+                                        {% if loop.index <= 3 %}<i class="podium-rank-pip">#{{ loop.index }}</i>{% endif %}
+                                    </div>
+                                    <div class="stats-person-info">
+                                        <strong>{{ person.name }}</strong>
+                                        <span>{{ t('Actor') }}</span>
+                                    </div>
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% if studios %}
+        <section class="stats-panel stats-full-panel public-studios-panel" aria-labelledby="public-studios-heading">
+            <div class="stats-panel-header">
+                <h2 id="public-studios-heading">{{ t('Top studios') }}</h2>
+                <span class="stats-panel-badge">{{ t('Production companies') }}</span>
+            </div>
+            <div class="stats-people-grid stats-studios-grid">
+                {% for studio in studios %}
+                    {% set raw_logo = studio.logo_path or '' %}
+                    {% set logo_url = raw_logo if raw_logo.startswith('http') or raw_logo.startswith('/static/') or raw_logo.startswith('/posters/') else ('https://image.tmdb.org/t/p/w185' ~ raw_logo if raw_logo.startswith('/') else '') %}
+                    {% set monogram = (studio.name.split()[0][0] ~ (studio.name.split()[-1][0] if studio.name.split()|length > 1 else ''))|upper if studio.name else '◈' %}
+                    {% if studio.id %}
+                        <a class="stats-person-card stats-studio-card"
+                           href="{{ url_for('entity', kind='company', entity_id=studio.id, back=current_url) }}">
+                            <div class="stats-studio-emblem{{ ' has-logo' if logo_url else '' }}">
+                                {% if logo_url %}
+                                    <img src="{{ logo_url }}" alt="{{ studio.name }}" loading="lazy" decoding="async">
+                                {% else %}
+                                    <span>{{ monogram }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="stats-person-info">
+                                <strong>{{ studio.name }}</strong>
+                                <span>{{ t('Company') }}</span>
+                            </div>
+                            <span class="stats-person-arrow" aria-hidden="true">{{ icon('arrow', 15) }}</span>
+                        </a>
+                    {% else %}
+                        <div class="stats-person-card stats-studio-card">
+                            <div class="stats-studio-emblem{{ ' has-logo' if logo_url else '' }}">
+                                {% if logo_url %}
+                                    <img src="{{ logo_url }}" alt="{{ studio.name }}" loading="lazy" decoding="async">
+                                {% else %}
+                                    <span>{{ monogram }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="stats-person-info">
+                                <strong>{{ studio.name }}</strong>
+                                <span>{{ t('Company') }}</span>
+                            </div>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
 {% else %}
-    <div class="empty-state"><p class="eyebrow">MYMOVIELIST</p><h1>{{ t('Could not load this profile.' if unavailable else 'This profile is not available.') }}</h1><p>{{ t('Please check your connection and try again.' if unavailable else 'It may be private, or the link may be incorrect.') }}</p>{% if unavailable %}<a class="secondary-button" href="{{ request.path }}">{{ t('Try again') }}</a>{% endif %}</div>
+    <div class="empty-state">
+        <p class="eyebrow">MYMOVIELIST</p>
+        <h1>{{ t('Could not load this profile.' if unavailable else 'This profile is not available.') }}</h1>
+        <p>{{ t('Please check your connection and try again.' if unavailable else 'It may be private, or the link may be incorrect.') }}</p>
+        {% if unavailable %}<a class="secondary-button" href="{{ request.path }}">{{ t('Try again') }}</a>{% endif %}
+    </div>
 {% endif %}
-<div class="social-profile-back"><a class="profile-back" href="{{ url_for('social.page') }}">{{ t('Back to Social') }} {{ icon('arrow',14) }}</a><a class="profile-back" href="{{ url_for('index') }}">{{ t('Your library') }} {{ icon('arrow',14) }}</a></div>
+<div class="social-profile-back">
+    <a class="profile-back" href="{{ url_for('social.page') }}">{{ t('Back to Social') }} {{ icon('arrow',14) }}</a>
+    <a class="profile-back" href="{{ url_for('index') }}">{{ t('Your library') }} {{ icon('arrow',14) }}</a>
+</div>
 </section>
 {% endblock %}

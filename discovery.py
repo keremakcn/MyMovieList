@@ -11,10 +11,20 @@ COLLECTIONS = {
         "title": "Trending films",
         "description": "The films getting people talking right now.",
     },
+    "popular": {
+        "key": "popular",
+        "title": "Popular right now",
+        "description": "Audience favorites drawing the biggest crowds worldwide.",
+    },
     "top-rated": {
         "key": "top-rated",
         "title": "Highest rated",
         "description": "Great films that have stood the test of many ratings.",
+    },
+    "classics": {
+        "key": "classics",
+        "title": "Timeless classics",
+        "description": "Acclaimed landmarks from cinema history worth revisiting.",
     },
     "new-releases": {
         "key": "new-releases",
@@ -129,8 +139,20 @@ class DiscoveryService:
         params = {"language": language, "page": page}
         if collection == "trending":
             path = f"trending/movie/{window}"
+        elif collection == "popular":
+            path = "movie/popular"
         elif collection == "top-rated":
             path = "movie/top_rated"
+        elif collection == "classics":
+            path = "discover/movie"
+            params.update(
+                include_adult="false",
+                include_video="false",
+                sort_by="vote_average.desc",
+            )
+            params["vote_count.gte"] = 1500
+            params["vote_average.gte"] = 7.8
+            params["primary_release_date.lte"] = "2009-12-31"
         else:
             path = "discover/movie"
             params.update(include_adult="false", include_video="false",
