@@ -1,0 +1,49 @@
+{% from "_icons.html" import icon %}
+<header class="account-page-heading">
+    <p class="eyebrow">{{ t('FINISH YOUR PROFILE') }}</p>
+    <h1>{{ t('Choose your username & display name') }}</h1>
+    <p class="account-intro">{{ t('You signed in with Google. Pick a unique username and the display name shown on your profile.') }}</p>
+</header>
+<section class="profile-card form-card profile-editor" data-google-setup>
+    <div class="profile-heading">
+        <img class="profile-avatar" data-profile-preview src="{{ url_for('static',filename='avatars/' + profile_form.avatar_id + '.svg') }}" width="88" height="88" alt="{{ t('Your avatar') }}">
+        <div>
+            <h2>{{ t('Make yourself at home') }}</h2>
+            <p>{{ t('Your username is permanent. Your display name and avatar can be changed anytime.') }}</p>
+        </div>
+    </div>
+    {% set handle = cloud_status.username %}
+    <form class="movie-form account-form profile-form" action="{{ url_for('accounts.google_setup') }}" method="post" data-loading="{{ t('Saving…') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if handle.username %}
+            <div class="username-section" aria-labelledby="username-fixed-heading">
+                <p class="username-label" id="username-fixed-heading">{{ t('Username (fixed)') }}</p>
+                <p class="username-fixed" id="chosen-username">{{ icon('lock',14) }} <span data-profile-username>@{{ handle.username }}</span></p>
+                <p class="username-address" data-profile-address>{{ handle.url or ('https://myshelf.cloud/u/' + handle.username) }}</p>
+            </div>
+        {% else %}
+            <label for="google-setup-username">{{ t('Username') }}</label>
+            <input id="google-setup-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="24" pattern="[A-Za-z][A-Za-z0-9_]{2,23}" value="{{ username_draft }}" required autofocus aria-describedby="google-username-note google-username-address" data-username-input>
+            <p class="settings-note" id="google-username-note">{{ t('Use 3–24 letters, numbers or underscores, starting with a letter.') }} {{ t('Choose carefully: your username is unique and stays the same.') }}</p>
+            <p class="username-address" id="google-username-address">https://myshelf.cloud/u/<span data-username-preview data-placeholder="{{ t('your_username') }}">{{ username_draft|lower or t('your_username') }}</span></p>
+        {% endif %}
+        <label for="google-setup-display-name">{{ t('Display name') }}</label>
+        <input id="google-setup-display-name" name="display_name" type="text" autocomplete="nickname" maxlength="40" value="{{ profile_form.display_name }}" required {{ 'autofocus' if handle.username }} aria-describedby="google-display-name-note">
+        <p class="settings-note" id="google-display-name-note">{{ t('Your real name is optional. Display names do not have to be unique.') }}</p>
+        <fieldset class="avatar-picker"><legend>{{ t('Choose your avatar') }}</legend>
+            <div class="avatar-grid">
+                {% for id,name in avatars %}<label class="avatar-option"><input type="radio" name="avatar_id" value="{{ id }}" {{ 'checked' if id == profile_form.avatar_id }} required><img src="{{ url_for('static',filename='avatars/' + id + '.svg') }}" width="64" height="64" alt="{{ name }}"></label>{% endfor %}
+            </div>
+        </fieldset>
+        <p class="settings-note">{{ t('Choosing a username does not make your profile public. Sharing stays off until you enable it.') }}</p>
+        <div class="profile-form-actions">
+            <button type="submit"><span data-submit-label>{{ t('Complete profile') }}</span></button>
+        </div>
+    </form>
+    <div class="auth-local-link" style="margin-top: 1.25rem; text-align: left;">
+        <form action="{{ url_for('accounts.signout') }}" method="post" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="text-link" style="background:none;border:none;padding:0;cursor:pointer;">{{ t('Use a different account') }} ({{ t('Sign out') }})</button>
+        </form>
+    </div>
+</section>

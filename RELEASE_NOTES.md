@@ -1,16 +1,72 @@
-# MyMovieList v4.1.2 — Sign in with Google & Instant Navigation Speed
+# MyMovieList v4.1.2 — Direct Google Sign-In, Shared 3D Shelves & Cinema Polish
 
 ## What's new
 
-- **Sign in with Google (Web, Desktop & Android):** secure PKCE Google OAuth
-  login through your system browser on Windows & Android and sealed HttpOnly
-  sessions on `myshelf.cloud`, sharing the exact same cloud library and account.
-- **Instant SPA-Like Navigation & 60fps 3D Shelf:** live-DOM instant tab
-  switching (`Home ↔ Library ↔ Settings`), persistent SQLite Home feed cache,
-  background offline media warming, immutable static asset caching, and snappy
-  60fps 3D Shelf book-opening physics.
+- **Direct `myshelf.cloud` Sign in with Google (Web, Desktop & Android):**
+  secure PKCE Google OIDC sign-in with dark-glass Google buttons across the top
+  header, Sign in, and Create account flows — redirecting cleanly through
+  `myshelf.cloud` with sealed HttpOnly sessions on Web and system-browser loop
+  back on Windows & Android, sharing the exact same private cloud library.
+- **Shared 3D Shelves on Public Profiles & Own Showcase (`010_showcase_shelves.sql`):**
+  opt in to showcase selected custom shelves on `myshelf.cloud/u/<username>` and
+  in your own **Profile → My Showcase** preview. **Chosen films** open in a
+  balanced **6-column single-row Poster grid** (with a `[Posters | 3D Shelf]`
+  switcher) while **Shared Shelves** render as interactive **3D Shelves** (with
+  their own `[3D Shelf | Posters]` toggle), alongside opt-in Favorite Directors,
+  Favorite Actors, and Top Studios.
+- **Custom Shelves Polish (Up to 5 Shelves & Complete 3D Shelf Display):**
+  create up to 5 named custom shelves right from the Library shelf bar
+  (`All shelves` / `Tüm raflar` + `+ New shelf`). Fixed 3D Shelf missing Page-2
+  shelf items and multi-shelf clone preservation across window resizes so every
+  film on every shelf always displays accurately.
+- **Instant SPA-Like Navigation & Zero-Flicker Library Transitions:** live-DOM
+  instant tab switching (`Home ↔ Library ↔ Settings`), in-place patching of
+  library filter tabs and counters to eliminate sliding-pill flicker, persistent
+  SQLite Home feed cache, background offline media warming, and snappy 60fps
+  3D Shelf physics.
+- **Authentic Turkish Posters for Turkish Films (`original_language == 'tr'`):**
+  Turkish productions (e.g. *Dağ*, *Dağ II*) now consistently fetch and render
+  their authentic Turkish posters across Library, 3D Shelf, Public Profiles, and
+  Web — even in `original` title mode.
+- **Dynamic Private Note Vault Seal:** movie detail & edit note footers now
+  accurately indicate whether personal notes stay device-only or sync privately
+  to your signed-in account, and never publish publicly.
 - **Expanded TMDB Discovery Gateway:** full support for Popular Worldwide, Now
   Playing, Timeless Classics (`vote_average.gte`), and release-year search.
+
+## Updating
+
+Release filenames for `4.1.2`:
+
+- **Windows:** `MyMovieList-v4.1.2-windows.zip`, containing
+  `MyMovieList-v4.1.2.exe`. Close the previous app before replacing it.
+- **Android:** `MyMovieList-4.1.2-android-beta.1.apk`, `versionCode 16`.
+  Install the signed update over the previous app without uninstalling.
+  The matching `.aab` is ready for Google Play submission.
+- **Web:** live at [https://myshelf.cloud](https://myshelf.cloud) and public
+  profiles at `https://myshelf.cloud/u/<username>`.
+- **Database migrations:** `001–010` (including `010_showcase_shelves.sql`).
+
+## Türkçe (v4.1.2)
+
+- **Doğrudan `myshelf.cloud` Google ile Giriş (Web, Masaüstü ve Android):** üst
+  çubuk, Giriş yap ve Hesap oluştur ekranlarında koyu cam Google düğmeleriyle
+  tek tıkla güvenli PKCE girişi.
+- **Herkese Açık Profilde ve Kendi Vitrininde Sergilenen 3D Raflar:**
+  **Seçtiği filmler** dengeli tek satır 6 sütun afiş düzeniyle (`[Afişler | 3D Raf]`
+  seçeneğiyle), **Sergilenen Raflar** ise interaktif **3D Raf** görünümüyle
+  (`myshelf.cloud/u/<kullanıcı_adı>` ve **Profil → Vitrinim**) sunulur. Favori
+  yönetmen/oyuncular ve stüdyolar isteğe bağlı olarak sergilenebilir.
+- **Özel Raflar ve Eksiksiz 3D Raf Görünümü:** kütüphane alt raf çubuğundan
+  (`Tüm raflar` + `+ Yeni raf`) 5 adede kadar özel raf oluşturma; 2. sayfada
+  kalan veya birden fazla rafta yer alan filmlerin 3D Raf'ta eksiksiz görünmesi.
+- **Anlık Sayfa Geçişi ve Titreşimsiz Sekmeler:** canlı DOM sayfa geçişleri ve
+  kütüphane sekmeleri arasında kayan seçici animasyonunu bozmayan yerinde
+  güncelleme.
+- **Türk Filmleri İçin Gerçek Türkçe Afişler:** *Dağ* gibi Türk yapımları
+  orijinal isim modunda bile özgün Türkçe afişleriyle görünür.
+- **Dinamik Özel Not Kasası Bilgisi:** not alanı altı artık hesabın bulutta
+  eşitlenip eşitlenmediğini net ve çelişkisiz şekilde gösterir.
 
 ---
 

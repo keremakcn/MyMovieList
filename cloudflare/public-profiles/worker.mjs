@@ -21,6 +21,22 @@ function validateIdList(list,label) {
     seen.add(id);
   }
 }
+function validateShelves(list) {
+  if (!Array.isArray(list) || list.length>5) throw Error('Invalid shelves');
+  for (const sh of list) {
+    if (!exact(sh,['name','films']) || typeof sh.name!=='string' || /[\u0000-\u001f\u007f]/.test(sh.name)) throw Error('Invalid shelf');
+    const name=sh.name.trim();
+    if (!name || [...name].length>40) throw Error('Invalid shelf name');
+    if (!Array.isArray(sh.films) || sh.films.length>24) throw Error('Invalid shelf films');
+    const seen=new Set();
+    for (const film of sh.films) {
+      if ((!exact(film,['tmdb_id']) && !exact(film,['tmdb_id','rating'])) ||
+          !integer(film.tmdb_id,1,9999999999) || seen.has(film.tmdb_id) ||
+          ('rating' in film && !integer(film.rating,1,10))) throw Error('Invalid shelf film');
+      seen.add(film.tmdb_id);
+    }
+  }
+}
 export function validateProfile(v) {
   if (exact(v,['found']) && v.found===false) return v;
   if (!v || typeof v!=='object' || Array.isArray(v)) throw Error('Invalid projection');
@@ -35,6 +51,10 @@ export function validateProfile(v) {
       validateIdList(v[key],key);
       fields.push(key);
     }
+  }
+  if (Object.hasOwn(v,'shelves')) {
+    validateShelves(v.shelves);
+    fields.push('shelves');
   }
   if (!exact(v,fields) || v.found!==true || !UUID.test(v.share_id) ||
       typeof v.display_name!=='string' || [...v.display_name].length>40 || /[\u0000-\u001f\u007f]/.test(v.display_name) ||
@@ -87,14 +107,24 @@ async function metadata(id,locale) {
       response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(8000)});
       const raw=await bounded(response,256*1024);
       if(raw.id!==id)throw Error('Wrong film');
+      let posterPath=SAFE_IMAGE.test(raw.poster_path||'')?raw.poster_path:null;
+      const origLang=typeof raw.original_language==='string'?raw.original_language.trim().toLowerCase():'';
+      if(origLang==='tr' && locale!=='tr') {
+        try {
+          const trRes=await fetch(`https://api.myshelf.cloud/3/movie/${id}?language=tr-TR`,{redirect:'manual',signal:AbortSignal.timeout(8000)});
+          const trRaw=await bounded(trRes,256*1024);
+          if(trRaw.id===id && SAFE_IMAGE.test(trRaw.poster_path||'')) posterPath=trRaw.poster_path;
+        } catch (_) {}
+      }
       const value={title:displayMovieTitle(raw,'#'+id),
         year:/^\d{4}-/.test(raw.release_date||'')?Number(raw.release_date.slice(0,4)):null,
-        poster_path:SAFE_IMAGE.test(raw.poster_path||'')?raw.poster_path:null};
+        poster_path:posterPath,
+        backdrop_path:SAFE_IMAGE.test(raw.backdrop_path||'')?raw.backdrop_path:null};
       if(cache)await cache.put(key,new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=3600'}}));
       return value;
     }
     return await response.json();
-  } catch (_) { return {title:'#'+id,year:null,poster_path:null}; }
+  } catch (_) { return {title:'#'+id,year:null,poster_path:null,backdrop_path:null}; }
 }
 async function personMetadata(id,locale) {
   const url=`https://api.myshelf.cloud/3/person/${id}?language=${locale==='tr'?'tr-TR':'en-US'}`;
@@ -156,12 +186,25 @@ export default {
           headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},
           body:JSON.stringify(legacy?{p_share_id:key}:{p_username:key})
         });
-        const value=validateProfile(await bounded(upstream,16384));
+        const value=validateProfile(await bounded(upstream,32768));
         if(!value.found)return json({found:false},404);
         if(legacy?value.share_id.toLowerCase()!==key:value.username!==key)throw Error('Wrong profile');
         // Read visibility on every visit, then hydrate anonymous catalog metadata in small batches.
-        const films=await batchMap(value.films,3,async film=>({...film,...await metadata(film.tmdb_id,locale)}));
+        const uniqueMovieIds=[...new Set([
+          ...value.films.map(f=>f.tmdb_id),
+          ...((value.shelves||[]).flatMap(sh=>sh.films.map(f=>f.tmdb_id)))
+        ])];
+        const movieMeta=new Map(
+          await batchMap(uniqueMovieIds,6,async id=>[id,await metadata(id,locale)])
+        );
+        const films=value.films.map(film=>({...film,...movieMeta.get(film.tmdb_id)}));
         const hydrated={...value,films};
+        if(Object.hasOwn(value,'shelves')) {
+          hydrated.shelves=value.shelves.map(sh=>({
+            name:sh.name,
+            films:sh.films.map(film=>({...film,...movieMeta.get(film.tmdb_id)}))
+          }));
+        }
         const uniquePeople=[...new Set([...(value.favorite_actors||[]),...(value.favorite_directors||[])])];
         if(uniquePeople.length) {
           const people=new Map((await batchMap(uniquePeople,3,id=>personMetadata(id,locale))).map(p=>[p.id,p]));

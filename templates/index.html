@@ -123,21 +123,29 @@
             </div>
         </div>
 
-        {% if status_filter != 'trash' and custom_shelves %}
+        {% if status_filter != 'trash' %}
             <nav class="custom-shelf-bar" aria-label="{{ t('Custom shelves') }}">
                 <a class="custom-shelf-pill{{ ' is-active' if active_shelf_id is none }}"
                    href="{{ url_for('index', status=status_filter, sort=sort, q=query) }}"
                    {% if active_shelf_id is none %}aria-current="page"{% endif %}>
-                    {{ t('All films') }}
+                    {{ t('All shelves') }}
                 </a>
                 {% for sh in custom_shelves %}
                     <a class="custom-shelf-pill{{ ' is-active' if active_shelf_id == sh.id }}"
-                       href="{{ url_for('index', status=status_filter, sort=sort, q=query, shelf=sh.id) }}"
+                       href="{{ url_for('index', status='all', sort=sort, q=query, shelf=sh.id) }}"
                        {% if active_shelf_id == sh.id %}aria-current="page"{% endif %}>
                         <span>{{ sh.name }}</span>
                         <small>{{ sh.count }}</small>
                     </a>
                 {% endfor %}
+                {% if (custom_shelves or [])|length < 5 %}
+                    <button type="button"
+                            class="custom-shelf-pill custom-shelf-add"
+                            data-open-shelf-organizer="new"
+                            title="{{ t('Create shelf') }}">
+                        <span>+ {{ t('New shelf') }}</span>
+                    </button>
+                {% endif %}
             </nav>
         {% endif %}
         <script id="custom-shelves-data" type="application/json">{{ (custom_shelves or [])|tojson }}</script>
@@ -150,8 +158,9 @@
                 {% set shelf_backdrop = movie.backdrop_url or movie.poster_path %}
                 {% set shelf_aura = movie.poster_path or movie.backdrop_url %}
                 {% set img_loading = 'eager' if loop.index <= 18 else 'lazy' %}
-                <article class="movie-card{{ ' has-shelf-backdrop' if shelf_backdrop }}"
+                <article class="movie-card{{ ' has-shelf-backdrop' if shelf_backdrop }}{{ ' is-shelf-extra' if movie.shelf_extra }}"
                          data-movie-id="{{ movie.id }}"
+                         data-shelf-extra="{{ 1 if movie.shelf_extra else 0 }}"
                          data-metadata-pending="{{ 1 if movie.metadata_pending else 0 }}"
                          data-title="{{ movie.search_title }}">
                     {% if shelf_aura %}

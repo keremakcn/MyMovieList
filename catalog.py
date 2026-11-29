@@ -228,7 +228,17 @@ class CatalogService:
                         502,
                     )
                 details = movie_details(raw)
-                payload = {"details": details, "tr": translated_content(raw)}
+                tr_content = translated_content(raw)
+                if raw.get("original_language") == "tr":
+                    try:
+                        tr_raw = self.tmdb.get(f"movie/{tmdb_id}", language="tr-TR")
+                        if isinstance(tr_raw, dict) and tr_raw.get("id") == tmdb_id:
+                            tr_p = image_url(tr_raw.get("poster_path")) or ""
+                            if tr_p:
+                                tr_content["poster_url"] = tr_p
+                    except TMDBError:
+                        pass
+                payload = {"details": details, "tr": tr_content}
                 original_title = text(raw.get("original_title"))
                 turkish_title = (
                     original_title
@@ -327,18 +337,18 @@ class CatalogService:
                         payload["tr"].get("title", ""),
                     ]
                 )
-                if locale == "tr":
-                    orig_lang = canonical.get("original_language")
-                    orig_title = text(canonical.get("original_title"))
-                    tr_title = text(payload["tr"].get("title"))
-                    tr_poster = payload["tr"].get("poster_url") or None
-                    if orig_lang == "tr":
-                        result["title"] = orig_title or tr_title or movie["title"]
-                        if tr_poster:
-                            result["poster_url"] = tr_poster
-                            if "poster_path" in result:
-                                result["poster_path"] = tr_poster
-                    elif title_language == "localized":
+                orig_lang = canonical.get("original_language")
+                orig_title = text(canonical.get("original_title"))
+                tr_title = text(payload["tr"].get("title"))
+                tr_poster = payload["tr"].get("poster_url") or None
+                if orig_lang == "tr":
+                    result["title"] = orig_title or tr_title or movie["title"]
+                    if tr_poster:
+                        result["poster_url"] = tr_poster
+                        if "poster_path" in result:
+                            result["poster_path"] = tr_poster
+                elif locale == "tr":
+                    if title_language == "localized":
                         if tr_title:
                             result["title"] = tr_title
                         if tr_poster:
@@ -358,6 +368,7 @@ class CatalogService:
                         if canonical.get("poster_url"):
                             if "poster_url" in result:
                                 result["poster_url"] = canonical["poster_url"]
+                if locale == "tr":
                     result["overview"] = (
                         text(payload["tr"].get("overview"))
                         or canonical["overview"]
@@ -365,17 +376,18 @@ class CatalogService:
                     )
             mid = movie.get("tmdb_id")
             if self.media and type(mid) is int and mid > 0:
-                want_tr = (
-                    locale == "tr"
-                    and (
-                        title_language == "localized"
-                        or (payload and payload["details"].get("original_language") == "tr")
-                    )
-                )
-                local_poster = (
-                    (self.media.local_url("tr_poster", mid) if want_tr else None)
-                    or self.media.local_url("poster", mid)
-                )
+                is_tr_film = bool(payload and payload["details"].get("original_language") == "tr")
+                want_tr = is_tr_film or (locale == "tr" and title_language == "localized")
+                tr_poster_remote = (payload.get("tr") or {}).get("poster_url") if payload else None
+                local_tr = self.media.local_url("tr_poster", mid) if want_tr else None
+                if local_tr:
+                    local_poster = local_tr
+                elif want_tr and tr_poster_remote:
+                    # Keep the authentic Turkish poster URL until tr_poster finishes caching locally;
+                    # never fall back to the cached English poster for Turkish films.
+                    local_poster = None
+                else:
+                    local_poster = self.media.local_url("poster", mid)
                 if local_poster:
                     if "poster_path" in result:
                         result["poster_path"] = local_poster
@@ -564,8 +576,9 @@ class CatalogService:
             for mid in dict.fromkeys(ids):
                 payload = cached.get(mid)
                 has_details = payload is not None and "backdrop_url" in payload["details"]
+                is_tr_film = bool(payload and payload["details"].get("original_language") == "tr")
                 needs_tr_poster = (
-                    want_tr_poster
+                    (want_tr_poster or is_tr_film)
                     and payload is not None
                     and "poster_url" not in (payload.get("tr") or {})
                 )
@@ -581,19 +594,20 @@ class CatalogService:
                     self.executor = ThreadPoolExecutor(
                         max_workers=2, thread_name_prefix="film-metadata"
                     )
-                self.executor.submit(self._backfill, mid, want_tr_poster)
+                self.executor.submit(self._backfill, mid, want_tr_poster or is_tr_film)
             return self.pending.intersection(ids)
 
     def _backfill(self, mid, want_tr_poster=False):
         try:
-            self.fill_missing(mid, self.details(mid))
-            if want_tr_poster:
+            details = self.fill_missing(mid, self.details(mid)) or self.cached([mid]).get(mid, {}).get("details", {})
+            need_tr = want_tr_poster or details.get("original_language") == "tr"
+            if need_tr:
                 self.turkish_poster(mid)
             if self.media:
                 self._queue_movie_media(
                     mid,
                     self.cached([mid]).get(mid),
-                    want_tr_poster=want_tr_poster,
+                    want_tr_poster=need_tr,
                 )
         except TMDBError:
             # Background scans back off quietly; failed foreground additions can

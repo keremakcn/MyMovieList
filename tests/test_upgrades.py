@@ -567,3 +567,153 @@ def test_custom_shelves_crud_filter_and_csrf(tmp_path):
     assert db.library_stats()["total"] == 3
 
 
+def test_custom_shelves_cap_at_five_and_include_page2_movies_in_3d_shelf(tmp_path):
+    app = make_app(tmp_path, lang="tr")
+    client = app.test_client()
+    db = app.extensions["cloud"].current().db
+
+    # Add 40 movies where the oldest non-favorite ("Collateral") lands on page 2 (>36)
+    page2_id = db.add_custom(
+        {"title": "Collateral", "year": 2004, "genre": "Thriller", "status": "Watched", "rating": 9, "favorite": False}
+    )
+    for i in range(39):
+        db.add_custom({"title": f"Film {i:02d}", "year": 2020, "genre": "Drama", "status": "Watched", "rating": 8})
+
+    # Cap at 5 custom shelves
+    shelves = [db.create_shelf(f"Raf {i}") for i in range(1, 6)]
+    assert len(shelves) == 5
+    with pytest.raises(ValueError, match="up to 5 shelves"):
+        db.create_shelf("Raf 6")
+
+    # Place page-2 film ("Collateral") onto Raf 1
+    db.set_shelf_movies(shelves[0]["id"], [page2_id])
+    html_default = client.get("/").get_data(as_text=True)
+    assert "Collateral" in html_default
+    assert 'data-shelf-extra="1"' in html_default
+    # Bottom shelf bar uses "Tüm raflar" instead of duplicate "Tüm filmler"
+    assert "Tüm raflar" in html_default
+
+
+def test_dynamic_note_vault_seal_and_shared_shelves_validation(tmp_path):
+    # 1) Guest device-only vault copy
+    guest_app = make_app(tmp_path / "guest", lang="tr")
+    guest_client = guest_app.test_client()
+    mid = guest_app.extensions["cloud"].current().db.add_custom(
+        {"title": "Heat", "year": 1995, "genre": "Crime", "status": "Watched", "rating": 10, "note": "Masterpiece."}
+    )
+    guest_html = guest_client.get(f"/movie/{mid}").get_data(as_text=True)
+    assert "Yalnızca bu cihazda saklanır" in guest_html
+
+    # 2) Signed-in cloud user vault copy reflects private cloud sync
+    cloud = SharingCloud()
+    cloud_app = make_app(tmp_path / "cloud", lang="tr", cloud=cloud)
+    cloud_client = cloud_app.test_client()
+    login(cloud_client)
+    cloud_app.extensions["cloud"].set_enabled(True)
+    cmid = cloud_app.extensions["cloud"].current().db.add_custom(
+        {"title": "Heat", "year": 1995, "genre": "Crime", "status": "Watched", "rating": 10, "note": "Masterpiece."}
+    )
+    cloud_html = cloud_client.get(f"/movie/{cmid}").get_data(as_text=True)
+    assert "sana özel bulut hesabında saklanır" in cloud_html
+
+    # 3) Showcase & public profile shared shelves validation
+    sc = validate_showcase(
+        {
+            "record_keys": ["tmdb:603"],
+            "show_ratings": True,
+            "show_stats": False,
+            "show_people": True,
+            "show_shelves": True,
+            "shared_shelf_ids": [1, 2],
+        }
+    )
+    assert sc["show_shelves"] is True
+    assert sc["shared_shelf_ids"] == [1, 2]
+    with pytest.raises(ValueError):
+        validate_showcase(
+            {
+                "record_keys": [],
+                "show_ratings": False,
+                "show_stats": False,
+                "shared_shelf_ids": [1, 2, 3, 4, 5, 6],
+            }
+        )
+
+    pub = validate_public_profile(
+        {
+            "found": True,
+            "share_id": "11111111-1111-4111-8111-111111111111",
+            "display_name": "Kerem",
+            "avatar_id": "cat-luna",
+            "films": [{"tmdb_id": 603, "rating": 9}],
+            "shelves": [
+                {"name": "En Sevdiğim", "films": [{"tmdb_id": 1538, "rating": 9}]}
+            ],
+        }
+    )
+    assert pub["shelves"][0]["name"] == "En Sevdiğim"
+    with pytest.raises(ValueError):
+        validate_public_profile(
+            {
+                "found": True,
+                "share_id": "11111111-1111-4111-8111-111111111111",
+                "display_name": "Kerem",
+                "avatar_id": "cat-luna",
+                "films": [],
+            "shelves": [
+                {"name": "Bad", "films": [{"tmdb_id": 1538, "note": "private"}]}
+            ],
+        }
+    )
+
+
+def test_turkish_film_always_uses_turkish_poster_in_original_mode(tmp_path):
+    app = make_app(tmp_path, lang="tr")
+    library = app.extensions["cloud"].current()
+
+    def fake_get(path, **params):
+        if path == "movie/246871" and params.get("language") == "tr-TR":
+            return {
+                "id": 246871,
+                "original_language": "tr",
+                "original_title": "Dağ",
+                "title": "Dağ",
+                "poster_path": "/tr_dag_poster.jpg",
+            }
+        return {
+            "id": 246871,
+            "original_language": "tr",
+            "original_title": "Dağ",
+            "title": "The Mountain",
+            "release_date": "2012-11-16",
+            "poster_path": "/en_the_mountain.jpg",
+            "backdrop_path": "/dag_bg.jpg",
+            "vote_average": 7.4,
+            "genres": [{"id": 18, "name": "Drama"}],
+            "credits": {"cast": [], "crew": []},
+            "translations": {
+                "translations": [
+                    {
+                        "iso_639_1": "tr",
+                        "iso_3166_1": "TR",
+                        "data": {"title": "Dağ", "overview": "İki askerin hikâyesi."},
+                    }
+                ]
+            },
+        }
+
+    library.catalog.tmdb.get = fake_get
+    details = library.catalog.details(246871)
+    assert details["original_language"] == "tr"
+    presented = library.catalog.present(
+        [{"tmdb_id": 246871, "title": "The Mountain", "poster_path": "/en_the_mountain.jpg"}],
+        "tr",
+        title_language="original",
+    )[0]
+    assert presented["title"] == "Dağ"
+    assert "/tr_dag_poster.jpg" in presented["poster_path"]
+    assert "/en_the_mountain.jpg" not in presented["poster_path"]
+
+
+
+

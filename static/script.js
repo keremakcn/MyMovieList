@@ -120,6 +120,52 @@
     }
     region.addEventListener('click', event => event.target.closest('[data-dismiss]')?.closest('.toast')?.remove());
 
+    function syncElementInPlace(current, fresh) {
+        if (!current || !fresh) return false;
+        const curLinks = [...current.querySelectorAll('a')];
+        const freshLinks = [...fresh.querySelectorAll('a')];
+        if (curLinks.length !== freshLinks.length) return false;
+        curLinks.forEach((cur, idx) => {
+            const nxt = freshLinks[idx];
+            if (cur.getAttribute('href') !== nxt.getAttribute('href')) {
+                cur.setAttribute('href', nxt.getAttribute('href') || '');
+            }
+            cur.className = nxt.className;
+            if (nxt.hasAttribute('aria-current')) cur.setAttribute('aria-current', nxt.getAttribute('aria-current'));
+            else cur.removeAttribute('aria-current');
+        });
+        return true;
+    }
+
+    function syncStatsGridInPlace(freshStats) {
+        const curStats = document.querySelector('.stats-grid');
+        if (!curStats || !freshStats) return;
+        const curCards = [...curStats.querySelectorAll('.stat-card')];
+        const freshCards = [...freshStats.querySelectorAll('.stat-card')];
+        if (curCards.length !== freshCards.length) {
+            curStats.replaceWith(freshStats);
+            return;
+        }
+        curCards.forEach((cur, idx) => {
+            const nxt = freshCards[idx];
+            if (cur.getAttribute('href') !== nxt.getAttribute('href')) {
+                cur.setAttribute('href', nxt.getAttribute('href') || '');
+            }
+            cur.className = nxt.className;
+            const curVal = cur.querySelector('.stat-value');
+            const nxtVal = nxt.querySelector('.stat-value');
+            if (curVal && nxtVal && curVal.textContent !== nxtVal.textContent) {
+                curVal.textContent = nxtVal.textContent;
+            }
+            const curProg = cur.querySelector('progress');
+            const nxtProg = nxt.querySelector('progress');
+            if (curProg && nxtProg) {
+                curProg.value = nxtProg.value;
+                curProg.max = nxtProg.max;
+            }
+        });
+    }
+
     async function refreshLibrary(url = location.href, replace = true) {
         if (!document.getElementById('library-results')) return;
         const version = ++libraryVersion;
@@ -134,17 +180,69 @@
         if (replace) {
             const fresh = html.getElementById('library-results');
             if (!fresh) throw new Error(t('Could not refresh your library. Please try again.'));
-            document.getElementById('library-results').replaceWith(fresh);
+            const current = document.getElementById('library-results');
+            const curList = current?.querySelector('#movie-list');
+            const freshList = fresh.querySelector('#movie-list');
+            const curShelfBar = current?.querySelector('.custom-shelf-bar');
+            const freshShelfBar = fresh.querySelector('.custom-shelf-bar');
+            const sameChrome = Boolean(curList && freshList && Boolean(curShelfBar) === Boolean(freshShelfBar));
+            if (sameChrome) {
+                const curH2 = current.querySelector('.section-heading h2');
+                const freshH2 = fresh.querySelector('.section-heading h2');
+                if (curH2 && freshH2) curH2.textContent = freshH2.textContent;
+                const curCount = current.querySelector('.section-heading-meta > span');
+                const freshCount = fresh.querySelector('.section-heading-meta > span');
+                if (curCount && freshCount) curCount.textContent = freshCount.textContent;
+                if (curShelfBar && freshShelfBar) {
+                    const curPills = [...curShelfBar.querySelectorAll('a.custom-shelf-pill')];
+                    const freshPills = [...freshShelfBar.querySelectorAll('a.custom-shelf-pill')];
+                    if (curPills.length === freshPills.length && Boolean(curShelfBar.querySelector('.custom-shelf-add')) === Boolean(freshShelfBar.querySelector('.custom-shelf-add'))) {
+                        curPills.forEach((cur, idx) => {
+                            const nxt = freshPills[idx];
+                            cur.setAttribute('href', nxt.getAttribute('href') || '');
+                            cur.className = nxt.className;
+                            if (nxt.hasAttribute('aria-current')) cur.setAttribute('aria-current', nxt.getAttribute('aria-current'));
+                            else cur.removeAttribute('aria-current');
+                            const cSmall = cur.querySelector('small');
+                            const nSmall = nxt.querySelector('small');
+                            if (cSmall && nSmall) cSmall.textContent = nSmall.textContent;
+                        });
+                    } else {
+                        curShelfBar.replaceWith(freshShelfBar);
+                    }
+                }
+                const curData = current.querySelector('#custom-shelves-data');
+                const freshData = fresh.querySelector('#custom-shelves-data');
+                if (curData && freshData) curData.textContent = freshData.textContent;
+                curList.replaceWith(freshList);
+                const curPag = current.querySelector('.pagination');
+                const freshPag = fresh.querySelector('.pagination');
+                if (curPag && freshPag) curPag.replaceWith(freshPag);
+                else if (curPag && !freshPag) curPag.remove();
+                else if (!curPag && freshPag) current.appendChild(freshPag);
+            } else {
+                current.replaceWith(fresh);
+            }
         }
         const freshStats = html.querySelector('.stats-grid');
-        if (freshStats) document.querySelector('.stats-grid')?.replaceWith(freshStats);
+        if (freshStats) syncStatsGridInPlace(freshStats);
         const freshGroup = html.querySelector('.filter-group');
-        if (freshGroup && document.querySelector('.filter-group')) {
-            document.querySelector('.filter-group').replaceWith(freshGroup);
+        const curGroup = document.querySelector('.filter-group');
+        if (freshGroup && curGroup) {
+            if (!syncElementInPlace(curGroup, freshGroup)) {
+                curGroup.replaceWith(freshGroup);
+            }
         }
         const status = document.getElementById('library-update-status');
         if (status) status.textContent = html.querySelector('.section-heading-meta > span, .section-heading > span')?.textContent || t('Library updated.');
         applyLibraryView();
+        const activeList = document.getElementById('movie-list');
+        if (activeList && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            activeList.classList.remove('is-library-entering');
+            void activeList.offsetWidth;
+            activeList.classList.add('is-library-entering');
+            activeList.addEventListener('animationend', () => activeList.classList.remove('is-library-entering'), {once: true});
+        }
         window.MovieListCinema?.refreshSlidingPill?.();
         hydrateMetadata();
         return true;
@@ -158,6 +256,7 @@
 
     function unwrapDesktopShelfRows(list) {
         if (!list) return;
+        list.querySelectorAll('[data-shelf-clone="1"]').forEach(el => el.remove());
         const containers = [...list.querySelectorAll(':scope > .shelf-row, :scope > .shelf-tier')];
         if (!containers.length) return;
         const cards = [...list.querySelectorAll('.movie-card')];
@@ -206,7 +305,7 @@
             unwrapDesktopShelfRows(list);
             return;
         }
-        const cards = [...list.querySelectorAll('.movie-card')];
+        const cards = [...list.querySelectorAll('.movie-card')].filter(c => c.dataset.shelfClone !== '1');
         if (!cards.length) return;
         cards.forEach((card, idx) => {
             if (!card.dataset.origIndex) card.dataset.origIndex = String(idx);
@@ -233,9 +332,15 @@
                 const tierCards = [];
                 for (const mid of sh.movie_ids || []) {
                     const numId = Number(mid);
-                    if (byId.has(numId) && !assigned.has(numId)) {
+                    const baseCard = byId.get(numId);
+                    if (!baseCard) continue;
+                    if (!assigned.has(numId)) {
                         assigned.add(numId);
-                        tierCards.push(byId.get(numId));
+                        tierCards.push(baseCard);
+                    } else {
+                        const clone = baseCard.cloneNode(true);
+                        clone.dataset.shelfClone = '1';
+                        tierCards.push(clone);
                     }
                 }
                 if (tierCards.length) {
@@ -243,12 +348,15 @@
                 }
             }
             if (tiers.length) {
-                const rest = visible.filter(c => !assigned.has(Number(c.dataset.movieId)));
+                const rest = visible.filter(
+                    c => !assigned.has(Number(c.dataset.movieId)) && c.dataset.shelfExtra !== '1'
+                );
                 if (rest.length) {
                     tiers.push({shelf: null, cards: rest});
                 }
             }
         }
+        const flatVisible = visible.filter(c => c.dataset.shelfExtra !== '1');
 
         const layoutSig = `${perRow}|${visible.length}|${hidden.length}|${tiers.map(x => `${x.shelf ? x.shelf.id : 'other'}:${x.cards.length}`).join(',')}`;
         if (list.dataset.shelfLayoutSig === layoutSig && list.querySelector(':scope > .shelf-row, :scope > .shelf-tier')) {
@@ -288,8 +396,10 @@
                 frag.appendChild(sec);
             }
         } else {
-            frag.appendChild(buildShelfRows(visible, perRow));
+            frag.appendChild(buildShelfRows(flatVisible, perRow));
         }
+        const keptExtras = visible.filter(c => c.dataset.shelfExtra === '1' && !c.isConnected && !frag.contains(c));
+        for (const ex of keptExtras) { ex.hidden = false; frag.appendChild(ex); }
         for (const h of hidden) frag.appendChild(h);
         list.replaceChildren(frag);
 
@@ -355,8 +465,25 @@
             event.preventDefault();
             const targetUrl = new URL(shelfPillLink.href, location.origin);
             const shelfParam = targetUrl.searchParams.get('shelf') || '';
+            const statusParam = targetUrl.searchParams.get('status') || 'all';
+            document.querySelectorAll('.custom-shelf-bar a.custom-shelf-pill').forEach(a => {
+                const isTarget = a === shelfPillLink;
+                a.classList.toggle('is-active', isTarget);
+                if (isTarget) a.setAttribute('aria-current', 'page');
+                else a.removeAttribute('aria-current');
+            });
+            document.querySelectorAll('.filter-group a').forEach(a => {
+                const linkStatus = new URL(a.href, location.origin).searchParams.get('status') || 'all';
+                const isTarget = linkStatus === statusParam;
+                a.classList.toggle('active-filter', isTarget);
+                if (isTarget) a.setAttribute('aria-current', 'page');
+                else a.removeAttribute('aria-current');
+            });
+            window.MovieListCinema?.refreshSlidingPill?.();
             const libForm = document.querySelector('[data-library-filter]');
             if (libForm) {
+                const statusHidden = libForm.querySelector('input[name="status"]');
+                if (statusHidden) statusHidden.value = statusParam;
                 let shelfInput = libForm.querySelector('input[name="shelf"]');
                 if (shelfParam) {
                     if (!shelfInput) {
@@ -378,6 +505,32 @@
             return;
         }
 
+        const statFilterCard = event.target.closest('.stats-grid a.stat-card');
+        if (statFilterCard && document.getElementById('library-results') && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+            const targetUrl = new URL(statFilterCard.href, location.origin);
+            if (targetUrl.pathname === '/' && targetUrl.searchParams.has('status')) {
+                event.preventDefault();
+                const nextStatus = targetUrl.searchParams.get('status') || 'all';
+                document.querySelectorAll('.filter-group a').forEach(a => {
+                    const linkStatus = new URL(a.href, location.origin).searchParams.get('status') || 'all';
+                    const isTarget = linkStatus === nextStatus;
+                    a.classList.toggle('active-filter', isTarget);
+                    if (isTarget) a.setAttribute('aria-current', 'page');
+                    else a.removeAttribute('aria-current');
+                });
+                window.MovieListCinema?.refreshSlidingPill?.();
+                const statusHidden = document.querySelector('[data-library-filter] input[name="status"]');
+                if (statusHidden) statusHidden.value = nextStatus;
+                document.querySelector('[data-library-filter] input[name="shelf"]')?.remove();
+                refreshLibrary(targetUrl).then(applied => {
+                    if (applied) history.pushState(null, '', targetUrl);
+                }).catch(err => {
+                    if (err.name !== 'AbortError') location.assign(targetUrl);
+                });
+                return;
+            }
+        }
+
         const filterLink = event.target.closest('.filter-group a');
         if (filterLink && document.getElementById('library-results') && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
             event.preventDefault();
@@ -391,6 +544,7 @@
             window.MovieListCinema?.refreshSlidingPill?.();
             const statusHidden = document.querySelector('[data-library-filter] input[name="status"]');
             if (statusHidden) statusHidden.value = targetUrl.searchParams.get('status') || 'all';
+            document.querySelector('[data-library-filter] input[name="shelf"]')?.remove();
             refreshLibrary(targetUrl).then(applied => {
                 if (applied) history.pushState(null, '', targetUrl);
             }).catch(err => {
@@ -401,8 +555,15 @@
 
         const openShelfBtn = event.target.closest('[data-open-shelf-organizer]');
         if (openShelfBtn) {
-            const presetId = Number(openShelfBtn.dataset.openShelfOrganizer || 0) || null;
-            openShelfOrganizer(presetId);
+            const rawTarget = openShelfBtn.dataset.openShelfOrganizer || '';
+            const presetId = rawTarget === 'new' ? null : (Number(rawTarget) || null);
+            openShelfOrganizer(presetId).then(() => {
+                if (rawTarget === 'new') {
+                    const inp = document.getElementById('new-shelf-name');
+                    inp?.focus();
+                    inp?.select();
+                }
+            });
             return;
         }
 

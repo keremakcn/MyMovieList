@@ -758,6 +758,29 @@ def create_app(config=None):
             + " LIMIT 36 OFFSET ?",
             *movie_query_params,
         )
+        shelf_extra_ids = set()
+        if status != "trash" and active_shelf_id is None and page == 1 and custom_shelves:
+            loaded_ids = {m["id"] for m in movies}
+            wanted_ids = []
+            seen_wanted = set()
+            for sh in custom_shelves:
+                for mid in sh.get("movie_ids") or ():
+                    if mid not in loaded_ids and mid not in seen_wanted:
+                        seen_wanted.add(mid)
+                        wanted_ids.append(mid)
+            if wanted_ids:
+                placeholders = ",".join("?" for _ in wanted_ids)
+                extra_movies = db.query(
+                    "SELECT * FROM movies WHERE "
+                    + where
+                    + f" AND id IN ({placeholders}) ORDER BY "
+                    + order_clause,
+                    *params,
+                    *wanted_ids,
+                )
+                for em in extra_movies:
+                    shelf_extra_ids.add(em["id"])
+                    movies.append(em)
         locale = content_locale()
         t_lang = title_language()
         want_tr_poster = locale == "tr" and t_lang == "localized"
@@ -805,7 +828,11 @@ def create_app(config=None):
         return render_template(
             "index.html",
             movies=[
-                dict(m, metadata_pending=m.get("tmdb_id") in pending)
+                dict(
+                    m,
+                    metadata_pending=m.get("tmdb_id") in pending,
+                    shelf_extra=m["id"] in shelf_extra_ids,
+                )
                 for m in catalog.present(
                     movies, locale, preloaded=preloaded, title_language=t_lang
                 )
@@ -862,6 +889,22 @@ def create_app(config=None):
             return jsonify(error=t(str(error))), 422
         return jsonify(ok=True, shelf=shelf, shelves=db.list_shelves()), 201
 
+    def _sync_shared_shelves_if_public():
+        try:
+            status = cloud.status()
+            library = cloud.current()
+            if (
+                status.get("signed_in")
+                and library.owner
+                and library.sharing.ready
+                and status.get("sharing", {}).get("is_public")
+                and (status.get("profile") or {}).get("showcase", {}).get("show_shelves")
+            ):
+                library.sharing.queue("update", status["profile"])
+                cloud.wake.set()
+        except Exception:
+            pass
+
     @app.post("/shelves/<int:shelf_id>/rename")
     def rename_shelf(shelf_id):
         payload = request.get_json(silent=True) if request.is_json else None
@@ -875,12 +918,14 @@ def create_app(config=None):
         except ValueError as error:
             code = 404 if "not found" in str(error).lower() else 422
             return jsonify(error=t(str(error))), code
+        _sync_shared_shelves_if_public()
         return jsonify(ok=True, shelf=shelf, shelves=db.list_shelves())
 
     @app.post("/shelves/<int:shelf_id>/delete")
     def delete_shelf(shelf_id):
         if not db.delete_shelf(shelf_id):
             return jsonify(error=t("Shelf not found.")), 404
+        _sync_shared_shelves_if_public()
         return jsonify(ok=True, shelves=db.list_shelves())
 
     @app.post("/shelves/<int:shelf_id>/movies")
@@ -900,6 +945,7 @@ def create_app(config=None):
             shelf = db.set_shelf_movies(shelf_id, raw_ids)
         except ValueError as error:
             return jsonify(error=t(str(error))), 404
+        _sync_shared_shelves_if_public()
         return jsonify(ok=True, shelf=shelf, shelves=db.list_shelves())
 
     @app.post("/shelves/reorder")
@@ -914,7 +960,9 @@ def create_app(config=None):
                 return jsonify(error=t("Invalid shelf order.")), 422
         if not isinstance(raw_ids, list):
             return jsonify(error=t("Invalid shelf order.")), 422
-        return jsonify(ok=True, shelves=db.reorder_shelves(raw_ids))
+        shelves = db.reorder_shelves(raw_ids)
+        _sync_shared_shelves_if_public()
+        return jsonify(ok=True, shelves=shelves)
 
     @app.get("/api/library/metadata")
     def library_metadata():

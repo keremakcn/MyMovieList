@@ -363,15 +363,21 @@
         const group = document.querySelector('.filter-group');
         if (!group) return;
         let pill = group.querySelector('.filter-pill-indicator');
+        const createdNow = !pill;
         if (!pill) {
             pill = document.createElement('span');
             pill.className = 'filter-pill-indicator';
             pill.setAttribute('aria-hidden', 'true');
+            pill.style.transition = 'none';
             group.prepend(pill);
         }
         const active = group.querySelector('.active-filter');
         if (!active) {
             pill.style.setProperty('opacity', '0');
+            if (createdNow) {
+                void pill.offsetWidth;
+                pill.style.transition = '';
+            }
             return;
         }
         group.classList.add('has-sliding-pill');
@@ -383,6 +389,10 @@
         pill.style.setProperty('height', `${aRect.height}px`);
         pill.style.setProperty('transform', `translate(${x}px, ${y}px)`);
         pill.style.setProperty('opacity', '1');
+        if (createdNow) {
+            void pill.offsetWidth;
+            pill.style.transition = '';
+        }
     }
     updateSlidingPill();
     window.addEventListener('resize', updateSlidingPill, {passive: true});
@@ -716,18 +726,98 @@
             const showStats = showcaseForm.querySelector('input[name="show_stats"]')?.checked;
             const showPeople = showcaseForm.querySelector('input[name="show_people"]')?.checked;
             const showStudios = showcaseForm.querySelector('input[name="show_studios"]')?.checked;
+            const showShelves = showcaseForm.querySelector('input[name="show_shelves"]')?.checked;
             const ratingItem = document.querySelector('[data-vis-item="ratings"]');
             const statsItem = document.querySelector('[data-vis-item="stats"]');
             const peopleItem = document.querySelector('[data-vis-item="people"]');
             const studiosItem = document.querySelector('[data-vis-item="studios"]');
+            const shelvesItem = document.querySelector('[data-vis-item="shelves"]');
+            const shelvesPicker = showcaseForm.querySelector('[data-showcase-shelves-picker]');
             if (ratingItem) ratingItem.dataset.visOff = String(!showRatings);
             if (statsItem) statsItem.dataset.visOff = String(!showStats);
             if (peopleItem) peopleItem.dataset.visOff = String(!showPeople);
             if (studiosItem) studiosItem.dataset.visOff = String(!showStudios);
+            if (shelvesItem) shelvesItem.dataset.visOff = String(!showShelves);
+            if (shelvesPicker) shelvesPicker.classList.toggle('is-disabled', !showShelves);
         };
-        showcaseForm.addEventListener('change', syncVisibilityPreview);
+        showcaseForm.addEventListener('change', event => {
+            const target = event.target;
+            if (target instanceof HTMLInputElement && target.name === 'shared_shelf_ids' && target.checked) {
+                const master = showcaseForm.querySelector('input[name="show_shelves"]');
+                if (master && !master.checked) master.checked = true;
+            }
+            syncVisibilityPreview();
+        });
         syncVisibilityPreview();
     }
+
+    let publicShelvesBound = false;
+    function initPublicProfileShelves() {
+        const getLists = () => [...document.querySelectorAll('[data-public-shelf-list]')];
+        const lists = getLists();
+        if (!lists.length) return;
+        const packList = list => {
+            const cards = [...list.querySelectorAll('.movie-card')];
+            if (!cards.length) return;
+            cards.forEach((c, i) => { if (!c.dataset.origIndex) c.dataset.origIndex = String(i); });
+            cards.sort((a, b) => Number(a.dataset.origIndex || 0) - Number(b.dataset.origIndex || 0));
+            if (!list.classList.contains('view-shelf')) {
+                const frag = document.createDocumentFragment();
+                cards.forEach(c => frag.appendChild(c));
+                list.replaceChildren(frag);
+                delete list.dataset.packedPerRow;
+                return;
+            }
+            const styles = getComputedStyle(list);
+            const padX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+            const available = Math.max(260, (list.clientWidth || window.innerWidth) - padX - 4);
+            const narrow = window.innerWidth <= 680;
+            const collapsed = narrow ? 52 : 64;
+            const gap = narrow ? 6 : 8;
+            const perRow = Math.max(1, Math.floor((available + gap) / (collapsed + gap)));
+            if (list.dataset.packedPerRow === String(perRow) && list.querySelector(':scope > .shelf-row')) return;
+            list.dataset.packedPerRow = String(perRow);
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < cards.length; i += perRow) {
+                const row = document.createElement('div');
+                row.className = 'shelf-row';
+                const end = Math.min(i + perRow, cards.length);
+                if (end - i === perRow && perRow >= 4) row.classList.add('is-full-row');
+                for (let j = i; j < end; j++) row.appendChild(cards[j]);
+                frag.appendChild(row);
+            }
+            list.replaceChildren(frag);
+        };
+        const applyMode = (section, mode) => {
+            const active = mode === 'posters' ? 'posters' : 'shelf';
+            getLists().forEach(list => {
+                if ((list.dataset.publicSection || 'shelves') !== section) return;
+                list.classList.toggle('view-shelf', active === 'shelf');
+                list.classList.toggle('view-posters', active === 'posters');
+                packList(list);
+            });
+            document.querySelectorAll(`[data-public-view][data-public-target="${section}"]`).forEach(btn => {
+                btn.setAttribute('aria-pressed', String(btn.dataset.publicView === active));
+            });
+        };
+        applyMode('featured', 'posters');
+        applyMode('shelves', 'shelf');
+        if (!publicShelvesBound) {
+            publicShelvesBound = true;
+            document.addEventListener('click', event => {
+                const btn = event.target.closest('[data-public-view]');
+                if (!btn) return;
+                const target = btn.dataset.publicTarget || 'shelves';
+                applyMode(target, btn.dataset.publicView);
+            });
+            window.addEventListener('resize', () => {
+                getLists().forEach(list => {
+                    if (list.classList.contains('view-shelf')) packList(list);
+                });
+            }, {passive: true});
+        }
+    }
+    initPublicProfileShelves();
     initImportBooth();
 
     /* ----------------------------------------------------------------------
@@ -1294,6 +1384,7 @@
         animateCounters();
         initHomeSpotlight();
         initImportBooth();
+        initPublicProfileShelves();
         playFlipPoster();
     }
 
@@ -1443,6 +1534,7 @@
         if (!a) return;
         if (a.target || a.hasAttribute('download') || a.hasAttribute('data-no-softnav') || a.hasAttribute('data-open-spotlight')) return;
         if (a.closest('.filter-group, .custom-shelf-bar')) return;
+        if (a.closest('.stats-grid') && document.getElementById('library-results') && new URL(a.href, location.origin).pathname === '/') return;
         const href = a.getAttribute('href');
         if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
         const url = new URL(a.href, location.origin);

@@ -1,10 +1,12 @@
 """Explicit publication consent, separate from private profile/library sync."""
 
 import json
+import unicodedata
 from uuid import UUID, uuid4
 
 from account_profile import AVATAR_IDS, showcase_settings, validate_profile
 from account_username import normalize_username
+from name_policy import name_allowed
 
 PUBLIC_ORIGIN = "https://profiles.myshelf.cloud"
 PRIVATE_SETTINGS = {"share_id": None, "is_public": False, "revision": 0}
@@ -48,7 +50,14 @@ def validate_public_profile(value):
             raise ValueError("Invalid public profile.")
         return {"found": False}
     required = {"found", "share_id", "display_name", "avatar_id", "films"}
-    optional = {"username", "counts", "favorite_actors", "favorite_directors", "top_studios"}
+    optional = {
+        "username",
+        "counts",
+        "favorite_actors",
+        "favorite_directors",
+        "top_studios",
+        "shelves",
+    }
     keys = set(value)
     if not required.issubset(keys) or not keys.issubset(required | optional):
         raise ValueError("Invalid public profile.")
@@ -100,6 +109,43 @@ def validate_public_profile(value):
     for opt_key in ("favorite_actors", "favorite_directors", "top_studios"):
         if opt_key in value:
             result[opt_key] = _validate_id_list(value[opt_key], opt_key)
+    if "shelves" in value:
+        raw_shelves = value["shelves"]
+        if not isinstance(raw_shelves, list) or len(raw_shelves) > 5:
+            raise ValueError("Invalid public shelves.")
+        clean_shelves = []
+        for sh in raw_shelves:
+            if not isinstance(sh, dict) or set(sh) != {"name", "films"}:
+                raise ValueError("Invalid public shelf.")
+            sh_name = sh["name"]
+            if not isinstance(sh_name, str):
+                raise ValueError("Invalid public shelf name.")
+            sh_name = unicodedata.normalize("NFC", " ".join(sh_name.split()))
+            if (
+                not 1 <= len(sh_name) <= 40
+                or any(unicodedata.category(c).startswith("C") for c in sh_name)
+                or not isinstance(sh["films"], list)
+                or len(sh["films"]) > 24
+            ):
+                raise ValueError("Invalid public shelf.")
+            sh_films, sh_seen = [], set()
+            for film in sh["films"]:
+                if not isinstance(film, dict) or set(film) not in (
+                    {"tmdb_id"},
+                    {"tmdb_id", "rating"},
+                ):
+                    raise ValueError("Invalid public shelf film.")
+                mid = film["tmdb_id"]
+                if type(mid) is not int or not 1 <= mid <= 9_999_999_999 or mid in sh_seen:
+                    raise ValueError("Invalid public shelf film.")
+                if "rating" in film and (
+                    type(film["rating"]) is not int or not 1 <= film["rating"] <= 10
+                ):
+                    raise ValueError("Invalid public shelf rating.")
+                sh_films.append(dict(film))
+                sh_seen.add(mid)
+            clean_shelves.append({"name": sh_name, "films": sh_films})
+        result["shelves"] = clean_shelves
     return result
 
 
@@ -179,6 +225,56 @@ class SharingStore:
         )
         return ranked[:limit]
 
+    def _shared_shelves_payload(self, shelf_ids, limit=5, per_shelf=24):
+        if not shelf_ids or not hasattr(self.db, "list_shelves"):
+            return []
+        wanted = set(shelf_ids)
+        shelves = [sh for sh in self.db.list_shelves() if sh["id"] in wanted][:limit]
+        if not shelves:
+            return []
+        all_movie_ids = []
+        seen_mids = set()
+        for sh in shelves:
+            for mid in sh.get("movie_ids") or ():
+                if mid not in seen_mids:
+                    seen_mids.add(mid)
+                    all_movie_ids.append(mid)
+        if not all_movie_ids:
+            return []
+        key_by_id = {
+            row["id"]: row["record_key"]
+            for row in self.db.query(
+                "SELECT id, record_key FROM movies WHERE deleted_at IS NULL AND id IN ("
+                + ",".join("?" for _ in all_movie_ids)
+                + ")",
+                *all_movie_ids,
+            )
+            if isinstance(row["record_key"], str) and row["record_key"].startswith("tmdb:")
+        }
+        projected = []
+        for sh in shelves:
+            sh_name = unicodedata.normalize("NFC", " ".join(str(sh.get("name") or "").split()))
+            if not 1 <= len(sh_name) <= 40 or not name_allowed(sh_name):
+                continue
+            tmdb_ids = []
+            seen_tmdb = set()
+            for mid in sh.get("movie_ids") or ():
+                rk = key_by_id.get(mid)
+                if not rk:
+                    continue
+                try:
+                    tid = int(rk[5:])
+                except ValueError:
+                    continue
+                if 1 <= tid <= 9_999_999_999 and tid not in seen_tmdb:
+                    seen_tmdb.add(tid)
+                    tmdb_ids.append(tid)
+                    if len(tmdb_ids) >= per_shelf:
+                        break
+            if tmdb_ids:
+                projected.append({"name": sh_name, "tmdb_ids": tmdb_ids})
+        return projected
+
     def payload(self, profile):
         profile = validate_profile(profile)
         selection = showcase_settings(profile)
@@ -198,6 +294,8 @@ class SharingStore:
         )
         show_people = bool(selection.get("show_people"))
         show_studios = bool(selection.get("show_studios"))
+        show_shelves = bool(selection.get("show_shelves"))
+        shelf_ids = selection.get("shared_shelf_ids") or []
         return {
             "display_name": profile["display_name"],
             "avatar_id": profile["avatar_id"],
@@ -207,6 +305,8 @@ class SharingStore:
             "show_people": show_people,
             "show_studios": show_studios,
             "studio_ids": self._top_studio_ids(6) if show_studios else [],
+            "show_shelves": show_shelves,
+            "shared_shelves": self._shared_shelves_payload(shelf_ids) if show_shelves else [],
         }
 
     def queue(self, action, profile=None):

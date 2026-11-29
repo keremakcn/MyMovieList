@@ -488,8 +488,8 @@ class Database:
             raise ValueError("Enter a shelf name (1–40 characters).")
         with self.connect(write=True) as con:
             total = con.execute("SELECT COUNT(*) n FROM shelves").fetchone()["n"]
-            if total >= 24:
-                raise ValueError("You can create up to 24 shelves.")
+            if total >= 5:
+                raise ValueError("You can create up to 5 shelves.")
             max_pos = con.execute(
                 "SELECT COALESCE(MAX(position), -1) p FROM shelves"
             ).fetchone()["p"]

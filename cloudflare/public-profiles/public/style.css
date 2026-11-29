@@ -279,6 +279,158 @@ a.podium-card:hover .podium-arrow{
   transform:translateX(2px);
 }
 
+.section-heading-right{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.view-switcher{display:inline-flex;gap:3px;padding:3px;border-radius:10px;border:1px solid var(--line);background:rgba(15,16,24,.82)}
+.view-switcher button{border:0;border-radius:7px;padding:6px 12px;font-size:12px;font-weight:600;background:transparent;color:var(--muted)}
+.view-switcher button[aria-pressed="true"]{background:linear-gradient(135deg,rgba(229,199,135,.2),rgba(196,177,255,.16));color:var(--gold);box-shadow:inset 0 0 0 1px rgba(229,199,135,.35)}
+
+.shelves-stack{display:flex;flex-direction:column;gap:28px}
+.shared-shelf-block{display:flex;flex-direction:column;gap:14px}
+.shared-shelf-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.shared-shelf-title{display:flex;align-items:center;gap:9px}
+.shared-shelf-plaque{color:var(--gold);font-size:13px}
+.shared-shelf-head h3{margin:0;font-family:var(--serif);font-weight:400;font-size:21px;color:var(--text)}
+.shared-shelf-count{font-size:12px;color:var(--muted);padding:3px 9px;border-radius:999px;background:#ffffff0a;border:1px solid var(--line)}
+
+/* Interactive 3D Cinema Bookshelf */
+.shelf-3d{display:flex;flex-direction:column;gap:24px}
+.shelf-row-3d{
+  position:relative;
+  display:flex;
+  align-items:stretch;
+  gap:8px;
+  padding:8px 8px 18px;
+  min-height:248px;
+  overflow-x:auto;
+  scrollbar-width:thin;
+}
+.shelf-row-3d::after{
+  content:"";
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:2px;
+  height:12px;
+  border-radius:5px;
+  background:linear-gradient(180deg,#2c231c 0%,#191412 58%,#0d0b0c 100%);
+  border-top:1px solid rgba(229,199,135,.32);
+  box-shadow:0 10px 26px rgba(0,0,0,.65);
+  pointer-events:none;
+}
+.book-card{
+  position:relative;
+  flex:0 0 64px;
+  height:230px;
+  border-radius:9px;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.14);
+  background:linear-gradient(160deg,#1c1d2b,#11121c);
+  box-shadow:0 12px 24px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.1);
+  transition:flex-basis .24s cubic-bezier(.22,1,.36,1),border-color .2s,box-shadow .24s,transform .22s;
+  cursor:pointer;
+  z-index:1;
+}
+.book-card:hover,.book-card:focus-within,.book-card.is-open{
+  flex:0 0 320px;
+  border-color:rgba(229,199,135,.52);
+  box-shadow:0 20px 44px rgba(0,0,0,.74),0 0 0 1px rgba(229,199,135,.22);
+  transform:translateY(-4px);
+  z-index:4;
+}
+.book-bg{position:absolute;inset:0;opacity:0;transition:opacity .24s ease;pointer-events:none}
+.book-bg img{width:100%;height:100%;object-fit:cover;filter:brightness(.36) saturate(1.15)}
+.book-card:hover .book-bg,.book-card:focus-within .book-bg,.book-card.is-open .book-bg{opacity:1}
+.book-spine{
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:space-between;
+  padding:10px 4px;
+  text-align:center;
+  transition:opacity .16s ease;
+}
+.book-spine.has-art img{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  opacity:.42;
+  filter:saturate(1.05) contrast(1.06);
+  pointer-events:none;
+}
+.book-spine::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(180deg,rgba(10,11,18,.72) 0%,rgba(10,11,18,.38) 45%,rgba(10,11,18,.84) 100%);
+  pointer-events:none;
+}
+.book-spine>*:not(img){position:relative;z-index:1}
+.book-num{font-size:9px;letter-spacing:.1em;color:var(--gold);font-variant-numeric:tabular-nums}
+.book-spine-title{
+  writing-mode:vertical-rl;
+  text-orientation:mixed;
+  transform:rotate(180deg);
+  max-height:142px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:12px;
+  font-weight:650;
+  color:#f7f5f0;
+  text-shadow:0 2px 8px rgba(0,0,0,.9);
+}
+.book-spine-foot{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;color:var(--muted)}
+.book-spine-star{color:var(--gold);font-weight:700}
+.book-card:hover .book-spine,.book-card:focus-within .book-spine,.book-card.is-open .book-spine{opacity:0;pointer-events:none}
+
+.book-open{
+  position:relative;
+  z-index:2;
+  display:flex;
+  align-items:center;
+  gap:16px;
+  height:100%;
+  padding:14px 16px;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .2s ease .04s;
+}
+.book-card:hover .book-open,.book-card:focus-within .book-open,.book-card.is-open .book-open{opacity:1;pointer-events:auto}
+.book-cover{
+  flex:0 0 116px;
+  height:174px;
+  border-radius:10px;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 12px 26px rgba(0,0,0,.6);
+  background:var(--panel2);
+  text-decoration:none;
+}
+.book-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.book-details{min-width:0;display:flex;flex-direction:column;gap:8px;flex:1}
+.book-details h3{margin:0;font-size:16px;line-height:1.25;color:#fff;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.book-details h3 a{color:inherit;text-decoration:none}
+.book-details h3 a:hover{color:var(--gold)}
+.book-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.book-rating{color:var(--gold);font-weight:700}
+.book-open-link{
+  align-self:flex-start;
+  margin-top:4px;
+  font-size:12px;
+  font-weight:600;
+  color:var(--gold);
+  text-decoration:none;
+  padding:5px 11px;
+  border-radius:999px;
+  background:rgba(229,199,135,.14);
+  border:1px solid rgba(229,199,135,.32);
+}
+.book-open-link:hover{background:rgba(229,199,135,.24)}
+
 .privacy{color:var(--muted);border-top:1px solid var(--line);padding-top:22px;margin:40px 0 0;font-size:13px;line-height:1.65}
 .invite-banner{margin-top:22px;padding:16px 20px;border-radius:14px;background:radial-gradient(ellipse at 100% 50%,#c4b1ff12,transparent 65%),var(--panel);border:1px solid #c4b1ff2e;display:flex;align-items:center;justify-content:space-between}
 .invite-link{color:var(--accent);text-decoration:none;font-size:13px;font-weight:600;letter-spacing:-.01em;transition:color .16s}
@@ -319,5 +471,8 @@ footer{display:flex;justify-content:space-between;gap:30px;color:#828396;font-si
   footer{flex-direction:column;gap:12px}
   .section-heading{margin-bottom:20px}
   .state h1{font-size:30px}
+  .book-card{flex:0 0 54px;height:212px}
+  .book-card:hover,.book-card:focus-within,.book-card.is-open{flex:0 0 272px}
+  .book-cover{flex:0 0 94px;height:142px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

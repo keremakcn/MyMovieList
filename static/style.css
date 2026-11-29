@@ -2871,6 +2871,29 @@ a.card-note-preview:hover {
     background: rgba(235, 208, 150, 0.22);
     color: var(--gold);
 }
+.custom-shelf-pill.custom-shelf-add {
+    border-style: dashed;
+    border-color: rgba(235, 208, 150, 0.34);
+    background: rgba(235, 208, 150, 0.05);
+    color: var(--gold);
+    cursor: pointer;
+}
+.custom-shelf-pill.custom-shelf-add:hover {
+    border-style: solid;
+    border-color: var(--gold);
+    background: rgba(235, 208, 150, 0.14);
+}
+.movie-list:not(.view-shelf) .movie-card.is-shelf-extra,
+.movie-list.view-shelf > .movie-card.is-shelf-extra {
+    display: none;
+}
+@keyframes libraryListEnter {
+    from { opacity: 0.35; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.movie-list.is-library-entering {
+    animation: libraryListEnter 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 .shelf-tier {
     display: flex;
     flex-direction: column;
@@ -8546,6 +8569,138 @@ img.company-logo { object-fit: contain; background: #eeecf4; padding: 14px; }
     .workspace { padding: 0 12px; }
     .discovery-genre-tiles { grid-template-columns: 1fr; }
     .movie-card-main { height: auto; }
+}
+
+/* ==========================================================================
+   Showcase Shared Shelves Picker & 3D Shelf Public Profile
+   ========================================================================== */
+.showcase-shelves-picker {
+    margin: 14px 0 18px;
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: 1px solid rgba(235, 208, 150, 0.22);
+    background: rgba(15, 16, 28, 0.64);
+    transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+.showcase-shelves-picker.is-disabled {
+    opacity: 0.48;
+    border-color: var(--border);
+}
+.showcase-shelves-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.showcase-shelves-head strong {
+    font-size: 0.84rem;
+    color: var(--gold);
+}
+.showcase-shelves-head span {
+    font-size: 0.72rem;
+    color: var(--muted);
+}
+.showcase-shelves-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.showcase-shelf-check {
+    position: relative;
+    cursor: pointer;
+    margin: 0;
+}
+.showcase-shelf-check input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+.showcase-shelf-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-soft);
+    font-size: 0.78rem;
+    transition: border-color 0.16s, background 0.16s, color 0.16s, transform 0.16s;
+}
+.showcase-shelf-card strong { font-weight: 600; color: inherit; }
+.showcase-shelf-card small {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--muted);
+}
+.showcase-shelf-check:hover .showcase-shelf-card {
+    border-color: rgba(235, 208, 150, 0.45);
+    color: #fff;
+    transform: translateY(-1px);
+}
+.showcase-shelf-check input:checked + .showcase-shelf-card {
+    border-color: var(--gold);
+    background: linear-gradient(135deg, rgba(235, 208, 150, 0.22), rgba(203, 185, 255, 0.14));
+    color: var(--gold);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.showcase-shelf-check input:checked + .showcase-shelf-card small {
+    background: rgba(235, 208, 150, 0.24);
+    color: var(--gold);
+}
+.showcase-shelf-check input:focus-visible + .showcase-shelf-card {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+}
+
+.public-shelves-section {
+    margin: 28px 0 34px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+}
+.public-shelf-tier {
+    padding: 18px 18px 20px;
+    border-radius: var(--radius-lg);
+    border: 1px solid rgba(235, 208, 150, 0.16);
+    background: rgba(14, 15, 26, 0.56);
+    backdrop-filter: blur(16px);
+}
+.public-shelf-list {
+    margin-top: 8px;
+}
+.public-shelf-list.view-posters {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+}
+@media (max-width: 960px) {
+    .public-shelf-list.view-posters {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+    }
+}
+@media (max-width: 540px) {
+    .public-shelf-list.view-posters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+}
+.public-shelf-open-link {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--gold);
+    margin-left: auto;
+}
+.public-shelf-open-link:hover {
+    text-decoration: underline;
+}
+.public-shelf-list.view-posters .public-shelf-open-link {
+    display: none;
 }
 
 /* ==========================================================================

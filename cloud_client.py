@@ -326,25 +326,50 @@ class SupabaseClient:
             if (
                 operation.get("action") != "unpublish"
                 and isinstance(payload, dict)
-                and any(k in payload for k in ("show_people", "show_studios", "studio_ids"))
                 and error.kind not in ("auth", "limited")
             ):
-                legacy = {
-                    k: payload[k]
-                    for k in (
-                        "display_name",
-                        "avatar_id",
-                        "tmdb_ids",
-                        "show_ratings",
-                        "show_stats",
+                # Graceful fallback ladder: 010 (shelves) -> 009 (people/studios) -> 002 (5 legacy keys)
+                if any(k in payload for k in ("show_shelves", "shared_shelves")):
+                    v009 = {
+                        k: payload[k]
+                        for k in (
+                            "display_name",
+                            "avatar_id",
+                            "tmdb_ids",
+                            "show_ratings",
+                            "show_stats",
+                            "show_people",
+                            "show_studios",
+                            "studio_ids",
+                        )
+                        if k in payload
+                    }
+                    try:
+                        return self.request(
+                            "/rest/v1/rpc/mml_write_showcase",
+                            dict(body, p_payload=v009),
+                            token=token,
+                        )
+                    except CloudError as err2:
+                        if err2.kind in ("auth", "limited"):
+                            raise
+                if any(k in payload for k in ("show_people", "show_studios", "studio_ids")):
+                    legacy = {
+                        k: payload[k]
+                        for k in (
+                            "display_name",
+                            "avatar_id",
+                            "tmdb_ids",
+                            "show_ratings",
+                            "show_stats",
+                        )
+                        if k in payload
+                    }
+                    return self.request(
+                        "/rest/v1/rpc/mml_write_showcase",
+                        dict(body, p_payload=legacy),
+                        token=token,
                     )
-                    if k in payload
-                }
-                return self.request(
-                    "/rest/v1/rpc/mml_write_showcase",
-                    dict(body, p_payload=legacy),
-                    token=token,
-                )
             raise
 
     def public_profile(self, share_id):

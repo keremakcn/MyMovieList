@@ -15,7 +15,7 @@
         <a href="{{ url_for('people.index',role='actor') }}" {% if favorite_role == 'actor' %}aria-current="page"{% endif %}>{{ icon('profile', 15) }} {{ t('Favorite actors') }}</a>
         <a href="{{ url_for('people.index',role='director') }}" {% if favorite_role == 'director' %}aria-current="page"{% endif %}>{{ icon('film', 15) }} {{ t('Favorite directors') }}</a>
     </nav>
-    <p class="showcase-privacy-note">{{ icon('lock',14) }} {{ t('Your favorite people are private. They are not added to your public showcase.') }}</p>
+    <p class="showcase-privacy-note">{{ icon('lock',14) }} {{ t('Your favorite people are private by default. They only appear on your public profile if you enable them in Edit showcase.') }}</p>
     <section class="entity-links">
         <div class="section-heading"><h2>{{ t('Favorite actors' if favorite_role == 'actor' else 'Favorite directors') }}</h2><span>{{ total }}</span></div>
         {% from '_entities.html' import person_card with context %}

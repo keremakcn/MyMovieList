@@ -111,7 +111,7 @@
             </details>
 
             <div class="ticket-vault-seal">
-                <span class="ticket-seal-badge">{{ icon('lock', 14) }} {{ t("Sealed in your private vault · Stored on your device, never shared publicly.") }}</span>
+                <span class="ticket-seal-badge">{{ icon('lock', 14) }} {{ t("Sealed in your private vault · Synced only to your private account, never shared publicly.") if (account_status and account_status.signed_in and account_status.enabled) else t("Sealed in your private vault · Stored only on this device, never shared publicly.") }}</span>
             </div>
             </section>
 

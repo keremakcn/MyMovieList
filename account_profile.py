@@ -30,7 +30,9 @@ SHOWCASE_LIMIT = 6
 
 
 SHOWCASE_REQUIRED = frozenset({"record_keys", "show_ratings", "show_stats"})
-SHOWCASE_OPTIONAL = frozenset({"show_people", "show_studios"})
+SHOWCASE_OPTIONAL = frozenset(
+    {"show_people", "show_studios", "show_shelves", "shared_shelf_ids"}
+)
 
 
 def validate_showcase(value):
@@ -55,12 +57,24 @@ def validate_showcase(value):
         "show_ratings": value["show_ratings"],
         "show_stats": value["show_stats"],
     }
-    for field in ("show_people", "show_studios"):
+    for field in ("show_people", "show_studios", "show_shelves"):
         if field in value:
             if type(value[field]) is not bool:
                 raise ValueError("Choose valid showcase settings.")
             if value[field]:
                 result[field] = True
+    if "shared_shelf_ids" in value:
+        raw_sids = value["shared_shelf_ids"]
+        if not isinstance(raw_sids, list) or len(raw_sids) > 5:
+            raise ValueError("Choose up to 5 shelves for your showcase.")
+        seen_sids, clean_sids = set(), []
+        for sid in raw_sids:
+            if type(sid) is not int or sid < 1 or sid in seen_sids:
+                raise ValueError("Choose valid showcase shelves.")
+            seen_sids.add(sid)
+            clean_sids.append(sid)
+        if clean_sids:
+            result["shared_shelf_ids"] = clean_sids
     return result
 
 

@@ -24,6 +24,7 @@ from flask import (
 from account_profile import AVATARS, showcase_settings, validate_showcase
 from account_username import normalize_username
 from auth_flows import AuthFlows
+from cinema_stats import compute_cinema_stats
 from cloud_client import CloudError
 from name_policy import require_allowed_name
 from personal_data import from_movie
@@ -161,11 +162,19 @@ def register_accounts(app, cloud):
                     "Account service is temporarily limited. Please wait and try again."
                 )
         status = cloud.status()
-        flow = (
-            flow
-            or request.args.get("flow")
-            or ("profile" if status["signed_in"] else "signin")
-        )
+        explicit_flow = flow or request.args.get("flow")
+        if (
+            not explicit_flow
+            and status["signed_in"]
+            and session.get("google_setup_pending")
+        ):
+            has_handle = bool(status["username"].get("username"))
+            has_name = bool((status["profile"].get("display_name") or "").strip())
+            if not has_handle or not has_name:
+                explicit_flow = "google-setup"
+            else:
+                session.pop("google_setup_pending", None)
+        flow = explicit_flow or ("profile" if status["signed_in"] else "signin")
         if flow not in (
             "signin",
             "signup",
@@ -178,6 +187,7 @@ def register_accounts(app, cloud):
             "profile",
             "personalize",
             "edit-profile",
+            "google-setup",
             "edit-showcase",
             "settings",
         ):
@@ -197,7 +207,14 @@ def register_accounts(app, cloud):
             error = error or "This verification has expired. Request a new code."
         if (
             flow
-            in ("profile", "personalize", "edit-profile", "edit-showcase", "settings")
+            in (
+                "profile",
+                "personalize",
+                "edit-profile",
+                "google-setup",
+                "edit-showcase",
+                "settings",
+            )
             and not status["signed_in"]
         ):
             flow = "signin"
@@ -226,6 +243,8 @@ def register_accounts(app, cloud):
         title_lang = app.extensions["title_language"]()
         profile_people = None
         profile_backdrop = ""
+        profile_shared_shelves = []
+        profile_studios = []
         if flow == "profile":
             if view != "people":
                 shelves = (
@@ -234,9 +253,103 @@ def register_accounts(app, cloud):
                     else {"showcase": library.db.showcase_films(selection["record_keys"])}
                 )
                 for key in ("favorites", "recent") if view == "personal" else ("showcase",):
-                    shelves[key] = library.catalog.present(
-                        shelves[key], locale, title_language=title_lang
+                    raw_items = shelves[key]
+                    cached_meta = library.catalog.cached(
+                        [m.get("tmdb_id") for m in raw_items if m.get("tmdb_id")]
                     )
+                    for m in raw_items:
+                        mid = m.get("tmdb_id")
+                        meta = cached_meta.get(mid) if mid else None
+                        if meta and "poster_url" not in (meta.get("tr") or {}) and (
+                            meta["details"].get("original_language") == "tr"
+                            or (locale == "tr" and title_lang == "localized")
+                        ):
+                            library.catalog.turkish_poster(mid)
+                    shelves[key] = library.catalog.present(
+                        raw_items, locale, title_language=title_lang
+                    )
+            if view == "showcase":
+                if selection.get("show_shelves") and hasattr(library.db, "list_shelves"):
+                    chosen_ids = set(selection.get("shared_shelf_ids") or [])
+                    local_shelves = [
+                        sh for sh in library.db.list_shelves() if sh["id"] in chosen_ids
+                    ][:5]
+                    all_mids = []
+                    seen_mids = set()
+                    for sh in local_shelves:
+                        for mid in sh.get("movie_ids") or ():
+                            if mid not in seen_mids:
+                                seen_mids.add(mid)
+                                all_mids.append(mid)
+                    by_id = {}
+                    if all_mids:
+                        raw_rows = library.db.query(
+                            "SELECT * FROM movies WHERE deleted_at IS NULL "
+                            "AND record_key LIKE 'tmdb:%' AND id IN ("
+                            + ",".join("?" for _ in all_mids)
+                            + ")",
+                            *all_mids,
+                        )
+                        cached_sh = library.catalog.cached(
+                            [m.get("tmdb_id") for m in raw_rows if m.get("tmdb_id")]
+                        )
+                        for m in raw_rows:
+                            mid = m.get("tmdb_id")
+                            meta = cached_sh.get(mid) if mid else None
+                            if meta and "poster_url" not in (meta.get("tr") or {}) and (
+                                meta["details"].get("original_language") == "tr"
+                                or (locale == "tr" and title_lang == "localized")
+                            ):
+                                library.catalog.turkish_poster(mid)
+                        for m in library.catalog.present(
+                            raw_rows, locale, title_language=title_lang
+                        ):
+                            by_id[m["id"]] = dict(
+                                m,
+                                showcase_rating=m.get("rating")
+                                if selection["show_ratings"]
+                                else None,
+                            )
+                    for sh in local_shelves:
+                        sh_movies = []
+                        seen_in = set()
+                        for mid in sh.get("movie_ids") or ():
+                            item = by_id.get(mid)
+                            if not item or mid in seen_in:
+                                continue
+                            seen_in.add(mid)
+                            sh_movies.append(item)
+                            if len(sh_movies) >= 24:
+                                break
+                        if sh_movies:
+                            profile_shared_shelves.append(
+                                {"id": sh["id"], "name": sh["name"], "movies": sh_movies}
+                            )
+                if selection.get("show_studios"):
+                    logo_cache = {}
+                    row = library.db.query(
+                        "SELECT value FROM settings WHERE key='studio_logo_cache'"
+                    )
+                    if row:
+                        try:
+                            parsed = json.loads(row[0]["value"] or "{}")
+                            if isinstance(parsed, dict):
+                                logo_cache = parsed
+                        except (TypeError, ValueError):
+                            logo_cache = {}
+                    stats_data = compute_cinema_stats(library.db)
+                    for st in (stats_data.get("top_studios") or [])[:6]:
+                        sid = st.get("id")
+                        if type(sid) is int and sid > 0 and st.get("name"):
+                            profile_studios.append(
+                                {
+                                    "id": sid,
+                                    "name": st["name"],
+                                    "logo_path": st.get("logo_path")
+                                    or logo_cache.get(str(sid))
+                                    or "",
+                                }
+                            )
             profile_people = _load_profile_people(
                 library,
                 locale,
@@ -246,7 +359,7 @@ def register_accounts(app, cloud):
             profile_backdrop = _pick_profile_backdrop(
                 library, selection, shelves, locale, title_lang
             )
-        choices, selected_movies = None, []
+        choices, selected_movies, custom_shelves = None, [], []
         if flow == "edit-showcase":
             if error:
                 try:
@@ -269,8 +382,10 @@ def register_accounts(app, cloud):
                 dict(resolved.get(key, {}), record_key=key)
                 for key in selection["record_keys"]
             ]
+            if hasattr(library.db, "list_shelves"):
+                custom_shelves = library.db.list_shelves()
         draft = dict(status["profile"])
-        if error and flow == "edit-profile":
+        if error and flow in ("edit-profile", "google-setup"):
             draft["display_name"] = request.form.get(
                 "display_name", draft["display_name"]
             )
@@ -295,11 +410,14 @@ def register_accounts(app, cloud):
             else None,
             profile_shelves=shelves,
             profile_people=profile_people,
+            profile_shared_shelves=profile_shared_shelves,
+            profile_studios=profile_studios,
             profile_backdrop=profile_backdrop,
             profile_view=view,
             showcase=selection,
             showcase_choices=choices,
             showcase_selected=selected_movies,
+            showcase_shelves=custom_shelves,
             profile_form=draft,
             username_draft=request.form.get("username", "")[:24] if error else "",
             registration_username=pending.get("username", "") if pending else "",
@@ -358,7 +476,13 @@ def register_accounts(app, cloud):
         raw = request.form.get("record_keys", "[]")
         if len(raw) > 1000:
             raise ValueError("Choose up to 6 films for your showcase.")
-        flag_names = ("show_ratings", "show_stats", "show_people", "show_studios")
+        flag_names = (
+            "show_ratings",
+            "show_stats",
+            "show_people",
+            "show_studios",
+            "show_shelves",
+        )
         flags = [request.form.get(field, "0") for field in flag_names]
         if any(value not in ("0", "1") for value in flags):
             raise ValueError("Choose valid showcase settings.")
@@ -375,6 +499,24 @@ def register_accounts(app, cloud):
             result["show_people"] = True
         if flags[3] == "1":
             result["show_studios"] = True
+        raw_sids = request.form.getlist("shared_shelf_ids")
+        shelf_ids, seen_sids = [], set()
+        for raw_sid in raw_sids:
+            text_sid = str(raw_sid or "").strip()
+            if not text_sid.isascii() or not text_sid.isdecimal():
+                raise ValueError("Choose valid showcase shelves.")
+            sid = int(text_sid)
+            if sid < 1:
+                raise ValueError("Choose valid showcase shelves.")
+            if sid not in seen_sids:
+                seen_sids.add(sid)
+                shelf_ids.append(sid)
+        if len(shelf_ids) > 5:
+            raise ValueError("Choose up to 5 shelves for your showcase.")
+        if flags[4] == "1":
+            result["show_shelves"] = True
+        if shelf_ids:
+            result["shared_shelf_ids"] = shelf_ids
         return result
 
     @bp.post("/account/showcase")
@@ -383,6 +525,7 @@ def register_accounts(app, cloud):
             abort(403)
         try:
             cloud.current().profile.save({"showcase": showcase_input()})
+            cloud.wake.set()
             flash("Showcase saved. Only the films you chose appear here.")
             return redirect(url_for("accounts.account"), code=303)
         except (ValueError, TypeError) as error:
@@ -465,11 +608,89 @@ def register_accounts(app, cloud):
             session.pop("csrf_token", None)
             session.pop("csrf_scope", None)
             session["account_email"] = value["email"]
-            return jsonify(pending=False)
+            active_lib = cloud.active()
+            username_checker = getattr(cloud.client, "username_status", None)
+            if callable(username_checker):
+                try:
+                    handle = username_checker(value["access_token"])
+                    active_lib.username.receive(handle)
+                except CloudError:
+                    pass
+            has_username = bool(active_lib.username.view().get("username"))
+            has_display_name = bool(
+                (active_lib.profile.snapshot()["profile"].get("display_name") or "").strip()
+            )
+            needs_setup = not has_username or not has_display_name
+            if needs_setup:
+                session["google_setup_pending"] = True
+            else:
+                session.pop("google_setup_pending", None)
+            next_url = (
+                url_for("accounts.account", flow="google-setup")
+                if needs_setup
+                else url_for("accounts.account")
+            )
+            return jsonify(pending=False, needs_setup=needs_setup, next=next_url)
         except (CloudError, ValueError, OSError):
             flows.discard(key)
             session.pop("google_flow", None)
             return jsonify(error=t(google_failure)), 422
+
+    @bp.post("/account/google/setup")
+    def google_setup():
+        library = cloud.current()
+        status = cloud.status()
+        if not status["signed_in"] or not library.owner:
+            abort(403)
+        try:
+            display_name = request.form.get("display_name", "").strip()
+            if not display_name:
+                raise ValueError("Please enter a display name.")
+            if len(display_name) > 40:
+                raise ValueError("Use a display name of up to 40 characters.")
+            require_allowed_name(display_name)
+            avatar_id = (
+                request.form.get("avatar_id", "").strip()
+                or status["profile"]["avatar_id"]
+            )
+            if avatar_id not in dict(AVATARS):
+                avatar_id = status["profile"]["avatar_id"]
+            chosen = library.username.view()["username"]
+            if not chosen:
+                if not library.username.ready:
+                    raise ValueError(
+                        "Usernames are being prepared. Please try again later."
+                    )
+                name = normalize_username(
+                    request.form.get("username", ""), writing=True
+                )
+                reply = cloud.authenticated_call(
+                    library.owner, cloud.client.claim_username, name
+                )
+                if reply["status"] == "taken":
+                    raise ValueError(
+                        "This username is already taken. Choose another one."
+                    )
+                library.username.receive({"username": reply["username"]})
+                library.username.next_attempt = 0
+            library.profile.save(
+                {"display_name": display_name, "avatar_id": avatar_id}
+            )
+            cloud.wake.set()
+            session.pop("google_setup_pending", None)
+            flash("Your profile is ready. Welcome to MyMovieList!")
+            return redirect(url_for("accounts.account"), code=303)
+        except CloudError as error:
+            if error.kind == "validation":
+                return page(str(error), flow="google-setup"), 422
+            message = (
+                "Usernames are being prepared. Please try again later."
+                if error.kind == "setup"
+                else "Could not confirm your username. Check your connection and try again."
+            )
+            return page(message, flow="google-setup"), 503
+        except (ValueError, TypeError) as error:
+            return page(str(error), flow="google-setup"), 422
 
     @bp.post("/account/signin")
     def signin():

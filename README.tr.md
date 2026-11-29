@@ -3,68 +3,77 @@
 </p>
 <h1 align="center">MyMovieList</h1>
 <p align="center"><strong>Filmlerin, düşüncelerin, sana ait bir alan.</strong></p>
-<p align="center">İzlemek istediklerini biriktir, yeni filmler keşfet, interaktif sinema istatistiklerini incele ve aklında kalanları kendin için yaz. Hesap açman veya API anahtarı ayarlaman gerekmez.</p>
-<p align="center"><a href="https://github.com/keremakcn/MyMovieList/releases/latest"><strong>İndir</strong></a> · <a href="https://github.com/keremakcn/MyMovieList/releases">Tüm sürümler</a></p>
+<p align="center">Sinematik Ana Sayfa lobisi, özel 3D raflar, film keşfi, kişisel öneriler, interaktif sinema istatistikleri, paylaşılabilir vitrinler ve özel bir film günlüğü. Hesap açman veya API anahtarı ayarlaman gerekmez.</p>
+<p align="center"><a href="https://github.com/keremakcn/MyMovieList/releases/latest"><strong>İndir</strong></a> · <a href="https://myshelf.cloud"><strong>Web’de Kullan</strong></a> · <a href="https://github.com/keremakcn/MyMovieList/releases">Tüm sürümler</a></p>
 
 [English](README.md) | **Türkçe**
 
-**Sürüm 4.0.0 — Obsidian Screening Room:** Windows, Android ve Web genelinde tam ekran sinematik tasarım yenilemesi — üç farklı kütüphane modu (**Günlük**, **3D Raf**, **Afişler**), favori veya `8+` puanlı filmlerinden dönen canlı ortam arka planları, tıklanabilir afiş inceleyicili **Sinema İstatistikleri** (`/stats`), aylık dalga grafiği, kristal tür radarı, 10 basamaklı puan merdiveni, yönetmen/oyuncu portreleri ve önbellekli stüdyo logoları, festival kartlı **Sana Özel** önerileri, çerçevesiz **Keşfet** duvarı, boydan boya film detay sayfaları ve **40+ karakter otomatik not kaydı**.
+**Sürüm 4.1.2 — Google ile Giriş, Özel 3D Raflar ve Sergilenen Vitrin Rafları:** Web, Windows ve Android genelinde doğrudan `myshelf.cloud` üzerinden **Google ile giriş**; interaktif sürükle-bırak kitaplık düzenleyiciyle **5 adede kadar özel 3D raf**; herkese açık profilinde (`myshelf.cloud/u/<kullanıcı_adı>`) ve kendi **Profil → Vitrinim** ekranında tek satır 6 sütunlu **Seçtiği filmler** + isteğe bağlı **Sergilenen 3D Raflar**, favori yönetmen/oyuncular ve stüdyolar; anlık sayfa geçişleri, titreşimsiz sekme animasyonları, Türk filmleri için gerçek Türkçe afişler ve otomatik çevrimdışı afiş önbelleği.
 
 ## Başlarken
 
-Windows ve Android `4.0.0` sürüm paketleri doğrudan bu kaynaktan derlenir. macOS paketleri de aynı `4.0.0` kaynağını paylaşır.
+Windows ve Android `4.1.2` sürüm paketleri doğrudan bu kaynaktan derlenir. macOS paketleri de aynı `4.1.2` kaynağını paylaşır.
 
-**Windows — v4.0.0**
+**Windows — v4.1.2**
 
-1. Sürüm sayfasının **Assets** bölümünden `MyMovieList-v4.0.0-windows.zip` dosyasını indir.
-2. Arşivi çıkar ve `MyMovieList-v4.0.0.exe` dosyasını aç. Python kurman gerekmez.
+1. Sürüm sayfasının **Assets** bölümünden `MyMovieList-v4.1.2-windows.zip` dosyasını indir.
+2. Arşivi çıkar ve `MyMovieList-v4.1.2.exe` dosyasını aç. Python kurman gerekmez.
 3. Bir film arayıp kütüphanene ekle. Keşif için ek ayar gerekmez.
 
-**Android — 4.0.0-android-beta.1**
+**Android — 4.1.2-android-beta.1**
 
-**Assets** bölümünden `MyMovieList-4.0.0-android-beta.1.apk` dosyasını indirip telefonunda aç (Play Store için eşleşen `.aab` paketi de derlenir). Android 7.0 veya üzeri, 64 bit ARM cihaz ve güncel Android System WebView gerekir. Android uygulaması kendi başına çalışır, kütüphaneni telefonda saklar ve giriş yaparsan hesap kütüphaneni Windows ve Web ile eşitleyebilir. Hesap açmak isteğe bağlıdır. [Android ayrıntıları](ANDROID.md).
+**Assets** bölümünden `MyMovieList-4.1.2-android-beta.1.apk` (`versionCode 16`) dosyasını indirip telefonunda aç (Play Store için eşleşen `.aab` paketi de derlenir). Android 7.0 veya üzeri, 64 bit ARM cihaz ve güncel Android System WebView gerekir. Android uygulaması kendi başına çalışır, kütüphaneni ve afiş önbelleğini telefonda saklar; Google veya e-posta ile giriş yaparsan hesap kütüphaneni Windows ve Web ile özel olarak eşitler. Hesap açmak isteğe bağlıdır. [Android ayrıntıları](ANDROID.md).
 
-**macOS — v4.0.0 beta**
+**macOS — v4.1.2 beta**
 
-macOS 15 veya üzeri gerekir. Apple Silicon (M serisi) için `arm64`, Intel için `x86_64` DMG'yi seç; açıp MyMovieList'i **Applications** klasörüne taşı. `4.0.0` kaynakları Obsidian Screening Room tasarımını, interaktif sinema istatistiklerini, Letterboxd/IMDb içe aktarmayı, otomatik not kaydını, favori oyuncu/yönetmenleri, alan bazlı zamanlı eşitlemeyi ve paketlenmiş HTTPS sertifikalarını içerir. DMG dosyaları bu sürümden macOS iş akışıyla derlenir; bu betalar Apple tarafından noterlenmemiştir. [Mac derleme ve kurulum ayrıntıları](MACOS.md).
+macOS 15 veya üzeri gerekir. Apple Silicon (M serisi) için `arm64`, Intel için `x86_64` DMG'yi seç; açıp MyMovieList'i **Applications** klasörüne taşı. `4.1.2` kaynakları Sinematik Ana Sayfa lobisini, Özel 3D Rafları, doğrudan `myshelf.cloud` Google girişini, sergilenen 3D profil raflarını, interaktif sinema istatistiklerini, Letterboxd/IMDb içe aktarmayı, otomatik not kaydını, zamanlı eşitlemeyi ve paketlenmiş HTTPS sertifikalarını içerir. DMG dosyaları bu sürümden macOS iş akışıyla derlenir; bu betalar Apple tarafından noterlenmemiştir. [Mac derleme ve kurulum ayrıntıları](MACOS.md).
 
 ## Web
 
 [Web’de kullan](https://myshelf.cloud) — web PWA.
 
-MyShelf web sürümü uygulamayla aynı hesabı ve özel kütüphaneyi kullanır: kayıt bazlı IndexedDB depolama, çevrimdışı PWA desteği, otomatik eşitleme, e-postayla başlayan kayıt akışı, profil avatarları, seçilen vitrinler, dinamik Open Graph kartları ve otomatik uzun not kaydı. Kurulum ayrıntıları [WEB.md](WEB.md)'de.
+MyShelf web sürümü uygulamayla aynı hesabı ve özel kütüphaneyi kullanır: tek tıkla **Google ile giriş**, e-postayla başlayan kayıt akışı, kayıt bazlı IndexedDB depolama, çevrimdışı PWA desteği, otomatik eşitleme, profil avatarları, tek satır 6 sütun & 3D Raf vitrinleri, sergilenen özel raflar, dinamik Open Graph kartları ve otomatik uzun not kaydı. Kurulum ayrıntıları [WEB.md](WEB.md)'de.
 
-Alan bazında değişiklik zamanları web, Windows, Android ve macOS arasında taşınır; güvenilir çakışmalarda güncel değişiklik seçilir, bağımsız düzenlemeler birleştirilir ve eski çakışmalar kurtarılabilir tutulur.
+Alan bazında değişiklik zamanları Web, Windows, Android ve macOS arasında taşınır; güncel değişiklik seçilir, bağımsız düzenlemeler birleştirilir ve eski çakışmalar kurtarılabilir tutulur.
 
 ## Neler yapabilirsin?
 
-- **Üç sinematik kütüphane modu (`Günlük → 3D Raf → Afişler`):** koleksiyonunu geniş ekran film sahneleri (**Günlük**), tıklandığında tam sahneye açılan fiziksel 3D kitap sırtları (**3D Raf**) veya çerçevesiz 2:3 galeri duvarı (**Afişler**) olarak gez.
-- **Canlı Kütüphane Arkaplanı:** kütüphane ve istatistik sayfaları her açıldığında yalnızca favori (`♥`) veya `8+` puanlı filmlerinden birinin geniş ekran sahnesiyle aydınlanır.
-- **İnteraktif Sinema İstatistikleri (`/stats`):** 53 haftalık tıklanabilir izleme ısı haritası (üzerine gelince o gün izlenen filmleri anlık gösterir), ışıklı aylık dalga grafiği, haftanın günleri ekolayzır sütunları, altıgen kristal tür radarı, 10 basamaklı puan merdiveni, mini afişli 35mm on yıl şeritleri, 2×2 film süresi kartları, TMDB yönetmen/oyuncu portreleri, önbellekli stüdyo logoları + film afiş desteleri, her grafiğe tıklayınca açılan **Film İnceleyici** penceresi ve cihazda yerel üretilen **1080×1350 Sinema Pasaportu PNG** (kişisel notlar asla dahil edilmez).
-- **Boydan Boya Film Detayı ve Otomatik Not Kaydı:** tek bütün tam ekran film sahnesi, buzlu cam üst/yan menü, satır içi 1–10 hızlı puanlama, yan yana **Özel Eleştirmen Kasası (Notun) & Özet** düzeni ve 40 karakteri geçen kişisel notların sessizce otomatik kaydedilmesi.
+- **Sinematik Ana Sayfa Lobisi (`/home`):** 4 filmlik Vizyon vitrini, anında arama, **Rafına Devam Et**, **Sıradaki İzleme Listesi**, Trendler, Dünyada Popüler, Vizyondakiler, Zamansız Klasikler, 12 film kareli **Tür Portalları** ve altın **Frekans Kadranı** ile 10 bölümlük kişisel sinema girişi.
+- **Özel 3D Raflar ve Üç Kütüphane Modu (`Günlük → 3D Raf → Afişler`):** en fazla **5 özel isimli raf** oluştur, alt raf çubuğundan (`Tüm raflar` + `+ Yeni raf`) anında filtrele ve filmleri ışıklı ahşap kitaplık düzenleyicide sürükleyip sırala. Geniş ekran film sahneleri (**Günlük**), tam genişlik 60fps 3D kitap sırtları (**3D Raf**) ve çerçevesiz 2:3 galeri (**Afişler**) arasında akıcı geçiş yap.
+- **Doğrudan Google ile Giriş (`myshelf.cloud`):** Web, Windows ve Android’de üst çubuk, Giriş yap ve Hesap oluştur ekranlarından tek tıkla koyu cam Google girişi — PKCE ve güvenli HttpOnly oturumlarla, hesap zorunluluğu olmadan.
+- **Herkese Açık Vitrin ve Sergilenen 3D Raflar (`myshelf.cloud/u/<kullanıcı_adı>`):** en fazla 6 **Seçtiği film**i tek satır 6 sütunlu afiş görünümünde (ve `[Afişler | 3D Raf]` geçişiyle) sergile; istediğin özel rafları interaktif **3D Raf** olarak profiline ekle; ayrıca Favori Yönetmenler, Favori Oyuncular ve En Çok İzlenen Stüdyoları isteğe bağlı olarak aç — kendi **Profil → Vitrinim** ekranında da anında gör.
+- **Anlık Sayfa Geçişleri ve Titreşimsiz Kütüphane:** Ana Sayfa, Kütüphane ve Ayarlar arasında canlı DOM ile anlık geçiş, kalıcı SQLite Ana Sayfa önbelleği, pürüzsüz kayan sekme geçişleri ve arka planda otomatik çevrimdışı afiş/arkaplan/portre önbelleği.
+- **Orijinal / Türkçe İsimler ve Gerçek Türkçe Afişler:** yabancı filmleri orijinal adları ve afişleriyle (*The Godfather* veya *Baba*) izleme seçeneği — Türk yapımları (*Dağ*, *Dağ II*) ise her modda özgün Türkçe isimleri ve Türkçe afişleriyle görünür.
+- **İnteraktif Sinema İstatistikleri (`/stats`):** 53 haftalık tıklanabilir izleme ısı haritası (üzerine gelince o gün izlenen filmleri anlık gösterir), aylık dalga grafiği, haftanın günleri ekolayzır sütunları, altıgen kristal tür radarı, 10 basamaklı puan merdiveni, mini afişli 35mm on yıl şeritleri, 2×2 film süresi kartları, TMDB yönetmen/oyuncu portreleri, önbellekli stüdyo logoları, her grafiğe tıklayınca açılan **Film İnceleyici** penceresi ve cihazda üretilen **1080×1350 Sinema Pasaportu PNG** (kişisel notlar asla dahil edilmez).
+- **Boydan Boya Film Detayı ve Dinamik Özel Not Kasası:** tam ekran film sahnesi, satır içi 1–10 hızlı puanlama, Georgia serif not tipografisi, **40+ karakter otomatik not kaydı** ve notların yalnızca cihazda mı yoksa özel bulut hesabında mı saklandığını doğru gösteren dinamik kasa mührü.
 - **Letterboxd ve IMDb İçe Aktarma:** Letterboxd (`.zip`/`.csv`) veya IMDb (`.csv`) geçmişini **Ayarlar** üzerinden mevcut notlarını ve puanlarını bozmadan kütüphanene aktar.
-- **Keşfet ve Sana Özel Festival Kartları:** trendler, en yüksek puanlılar, yeni çıkanlar ve tür portallarını çerçevesiz afiş duvarı olarak gez; 3 modlu keşif frekans kadranıyla (**Zevkime yakın**, **Biraz keşif**, **Beni şaşırt**) sıralı gösterim kartları al.
-- **Sinemacılar, Stüdyolar ve Favori Kişiler:** oyuncular, yönetmenler ve yapım şirketlerini fotoğraflı kartlar ve kariyer zaman çizelgesiyle keşfet; beğendiğin oyuncu ve yönetmenleri gizli listende topla.
-- **Sosyal:** isim veya kullanıcı adıyla açık profilleri bul, seçilmiş vitrinlere uygulama içinden ulaş. Özel notların ve kütüphanenin geri kalanı daima gizli kalır.
+- **Keşfet, Sana Özel ve Komut Paleti (`Ctrl+K` / `⌘K`):** genişletilmiş TMDB keşif şeritlerini ve tür portallarını gez, 3 modlu keşif frekans kadranıyla (**Zevkime yakın**, **Biraz keşif**, **Beni şaşırt**) kişisel öneriler al ve her yerden **Ctrl+K** ile anında ara.
 - **Türkçe ve İngilizce arayüz:** ilk açılışta cihazının dilini izler, tercihini **Ayarlar → Dil** altından istediğin an değiştirebilirsin.
-- **Hızlı Komut Paleti (`Ctrl+K` / `⌘K`):** her sayfadan anında film ara, görünüm modu değiştir veya bölümler arasında atla.
 
 ## Ekran görüntüleri
 
-Ekran görüntüleri doğrudan **v4.0.0** sürümünden, örnek bir demo kütüphanesi ve canlı katalog verileriyle alınmıştır. [İngilizce arayüze göz at](README.md#screenshots).
+Ekran görüntüleri doğrudan **v4.1.2** sürümünden, temiz bir demo kütüphanesi (`@cinema_demo`) ve canlı katalog verileriyle alınmıştır. [İngilizce arayüze göz at](README.md#screenshots).
 
-### Kütüphanen — Günlük, 3D Raf ve Afişler
+### Ana Sayfa — Vizyon Vitrini ve Rafına Devam Et
 
-![Canlı ortam arka planı, buzlu cam sayaçlar ve tam genişlik film sahnesi kartlarıyla MyMovieList v4.0.0 Günlük kütüphanesi](screenshots/tr/library.png)
+![4 filmlik Vizyon vitrini, anında arama, kütüphane sayaçları ve Rafına Devam Et şeridiyle MyMovieList v4.1.2 Ana Sayfası](screenshots/tr/home.png)
+
+### Kütüphanen — Özel 3D Raflar, Günlük ve Afişler
+
+![Özel isimli 3D raflar (En Sevdiğim, Gece Bilim Kurgu), kitap sırtı afişleri ve canlı ortam arkaplanıyla MyMovieList v4.1.2 3D Raf görünümü](screenshots/tr/library-shelf.png)
 
 <details>
-<summary>3D Raf ve çerçevesiz Afişler görünümleri</summary>
+<summary>Günlük sahne kartları ve çerçevesiz Afişler görünümleri</summary>
 
-![Afiş sırtları ve tam ekran sahneye açılan filmiyle 3D Fiziksel Raf görünümü](screenshots/tr/library-shelf.png)
+![Canlı ortam arka planı, özel raf sekmeleri ve tam genişlik film sahnesi kartlarıyla MyMovieList v4.1.2 Günlük kütüphanesi](screenshots/tr/library.png)
 
 ![Çerçevesiz 2:3 Afişler galeri duvarı](screenshots/tr/library-posters.png)
 
 </details>
+
+### Herkese Açık Vitrin ve Sergilenen 3D Raflar
+
+![Tek satır 6 sütunlu Seçtiği filmler, Dağ için özgün Türkçe afiş ve interaktif Sergilenen 3D Raflarla MyMovieList v4.1.2 Herkese Açık Profil](screenshots/tr/public-profile.png)
 
 ### İnteraktif Sinema İstatistikleri
 
@@ -92,22 +101,22 @@ Isı haritasındaki her aktif gün, dalga noktaları, radar köşeleri, puan bas
 ![3 modlu keşif frekans kadranı ve festival gösterim kartlarıyla Sana özel sayfası](screenshots/tr/recommendations.png)
 
 <details>
-<summary>Yönetmen profilleri, Sosyal ve isteğe bağlı hesap ekranları</summary>
+<summary>Yönetmen profilleri, Sosyal ve isteğe bağlı Google / e-posta hesap ekranları</summary>
 
 ![Christopher Nolan profili ve kronolojik filmografisi](screenshots/tr/director.png)
 
 ![Açık vitrinlerle MyMovieList Sosyal sayfası](screenshots/tr/social.png)
 
-![Doğrulama adımları ve yerel kütüphane kopyalama şemasıyla e-posta üzerinden kayıt](screenshots/tr/registration.png)
+![Doğrudan Google ile giriş, e-posta/şifre ve hesap açmadan devam etme ekranı](screenshots/tr/sign-in.png)
 
-![E-posta ve şifreyle giriş, hesap açmadan devam etme seçeneği](screenshots/tr/sign-in.png)
+![Doğrulama adımları, Google ile devam et ve yerel kütüphane kopyalama şemasıyla kayıt ekranı](screenshots/tr/registration.png)
 
 </details>
 
 <details>
 <summary>Telefon görünümü: kütüphane, keşif, sana özel ve istatistikler</summary>
 
-Ortak v4.0.0 arayüzünün yüzen alt menüyle telefon boyutundaki (`390×844`) görünümü.
+Ortak arayüzün yüzen alt menüyle telefon boyutundaki (`390×844`) görünümü.
 
 <p align="center">
   <img src="screenshots/tr/mobile-library.png" alt="Türkçe kütüphane telefon görünümü" width="44%">
@@ -124,21 +133,21 @@ Ortak v4.0.0 arayüzünün yüzen alt menüyle telefon boyutundaki (`390×844`) 
 
 Hesap açmadan kullanmaya devam edebilir veya özel kütüphaneni cihazlar arasında taşımak için giriş yapabilirsin.
 
-- **Otomatik eşitleme:** puanların, notların, favorilerin ve izleme durumun önce cihazına kaydedilir, bağlantı varsa buluta eşitlenir. Eşitle düğmesine basman gerekmez. Eşitlemeyi duraklatabilirsin; bekleyen değişiklikler cihazında kalır.
-- **Kayıt olurken filmlerin korunur:** yeni hesap oluşturduğunda bu cihazda kayıtlı filmler; notları, puanları, favorileri ve eklenme sırasıyla otomatik olarak hesabına kopyalanır. Kayıt ekranında işlem önceden açıklanır. İlk yerel kopyan cihazında kalır.
+- **Tek tıkla Google veya e-posta girişi:** doğrudan `myshelf.cloud` üzerinden **Google ile giriş** yap veya 4 adımlı e-posta akışını (`e-posta → doğrulama kodu → benzersiz kullanıcı adı → şifre`) kullan. Şifre yenilemede önce kod doğrulanır, sonra yeni şifre istenir.
+- **Otomatik eşitleme:** puanların, notların, favorilerin, özel rafların ve izleme durumun önce cihazına kaydedilir, bağlantı varsa buluta eşitlenir. Eşitlemeyi istediğin an duraklatabilirsin; bekleyen değişiklikler cihazında güvende kalır.
+- **Kayıt olurken filmlerin korunur:** yeni hesap oluşturduğunda bu cihazda kayıtlı filmler; notları, puanları, favorileri ve eklenme sırasıyla otomatik olarak hesabına kopyalanır. İlk yerel kopyan cihazında kalır.
 - **Ayrı kütüphaneler:** mevcut hesaba giriş yaptığında o hesabın kütüphanesi açılır. İlk yerel kütüphaneni hesap ayarlarından kopyalayabilirsin; hesapta zaten bulunan filmlerin notları ve puanları korunur.
-- **Adım adım kayıt:** e-posta → doğrulama kodu → benzersiz kullanıcı adı → şifre. Normal giriş e-posta ve şifreyle yapılır. Şifre yenilemede önce kod doğrulanır, sonra yeni şifre istenir.
-- **Sana ait profil:** görünen isim ve 16 hazır kedi avatarından birini seç. Benzersiz `@kullanıcı_adın` profilinde görünür, bir kez seçilir ve şu an değiştirilemez.
-- **Vitrinin:** sergilemek istediğin en fazla altı filmi kendin seçip sırala. Paylaşım başlangıçta kapalıdır. Açarsan adresin `myshelf.cloud/u/<kullanıcı_adı>` olur. Yalnızca seçtiğin filmler paylaşılır; puanları ve kütüphane sayaçlarını göstermek de isteğe bağlıdır.
+- **Sana ait profil:** görünen isim ve 16 hazır kedi avatarından birini seç. Benzersiz `@kullanıcı_adın` bir kez seçildiğinde profilinde görünür.
+- **Vitrinin ve sergilenen rafların:** en fazla 6 **Seçtiği film** belirle; istersen seçtiğin özel rafları, favori yönetmen/oyuncularını, en çok izlenen stüdyoları, puanları ve kütüphane sayaçlarını da vitrininde göster. Paylaşım başlangıçta kapalıdır; açarsan adresin `myshelf.cloud/u/<kullanıcı_adı>` olur.
 - **Özel notların:** film notların, e-postan, elle eklediğin filmler ve kütüphanenin geri kalanı herkese açık profilde veya paylaşılabilir sinema kartlarında asla görünmez.
 
 ## Düşüncelerin sana ait kalsın
 
-Her filmin ardından yazdıklarını paylaşmak zorunda değilsin. Kütüphanen, notların, puanların ve favorilerin cihazına kaydedilir; keşif servisine veya TMDB’ye yüklenmez. İsteğe bağlı bir hesap kullanırsan hesaba ait kütüphane Supabase üzerinden özel olarak eşitlenir.
+Her filmin ardından yazdıklarını paylaşmak zorunda değilsin. Kütüphanen, notların, puanların ve favorilerin cihazına kaydedilir; keşif servisine veya TMDB’ye yüklenmez. İsteğe bağlı bir hesap kullanırsan hesaba ait kütüphane Supabase üzerinden yalnızca kendi cihazların için özel olarak eşitlenir.
 
 Öneri sıralaması ve sinema istatistikleri cihazında hesaplanır; kişisel notların analiz edilmez.
 
-Aramalar ve film kataloğu istekleri `api.myshelf.cloud` üzerinden TMDB’ye iletilir. Keşif ve uzak görseller için internet gerekir; kaydedilmiş film bilgileri ve indirilmiş afişler çevrimdışı kullanılabilir. Uygulama yerel verileri ayrıca şifrelemez.
+Aramalar ve film kataloğu istekleri `api.myshelf.cloud` üzerinden TMDB’ye iletilir. Keşif ve uzak görseller için internet gerekir; kaydedilmiş film bilgileri ve önbelleğe alınan afiş/arkaplanlar çevrimdışı kullanılabilir. Uygulama yerel verileri ayrıca şifrelemez.
 
 **Windows güncellemeleri kütüphaneni korur.** EXE dosyasını değiştirmeden önce uygulamayı kapat. Verilerin `%APPDATA%\MovieWatchlist` içinde kalır; eski klasör adı uyumluluk için korunur. Android’de veriler uygulamanın özel depolama alanında tutulur ve aynı imzalı sürümle yapılan normal güncellemede korunur.
 
@@ -154,7 +163,7 @@ python -m venv .venv
 
 Windows derlemesi için `.\scripts\build_release.ps1`, Android sürüm paketi için `.\scripts\build_android.ps1 -Release` kullanılır. Ayrıntılar için [sürüm notları](RELEASE_NOTES.md), [test sonuçları](QA_RESULTS.md), [Android derleme yönergeleri](ANDROID.md) ve [keşif servisi kurulumu](cloudflare/watchlist-api/README.md) belgelerine bakabilirsin.
 
-Geliştiriciler için: [bulut kurulumu](supabase/README.md) ve [veri taşıma tasarımı](CLOUD_SYNC_DESIGN.md). Veritabanı geçişleri `001–008` hesapları, Sosyal özelliğini ve ölçeklenme indekslerini etkinleştirir. [Sosyal tasarım ve doğrulama](SOCIAL_DESIGN.md).
+Geliştiriciler için: [bulut kurulumu](supabase/README.md) ve [veri taşıma tasarımı](CLOUD_SYNC_DESIGN.md). Veritabanı geçişleri `001–010` hesapları, Sosyal özelliğini, özel rafları, sergilenen profil raflarını ve ölçeklenme indekslerini etkinleştirir. [Sosyal tasarım ve doğrulama](SOCIAL_DESIGN.md).
 
 ## Teşekkürler
 

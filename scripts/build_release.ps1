@@ -19,7 +19,15 @@ try {
     New-Item -ItemType Directory -Path $release -Force | Out-Null
     $zip = Join-Path $release "$name-windows.zip"
     # Only these two explicit files enter the public download.
-    Compress-Archive -LiteralPath @((Join-Path $root "dist\$name.exe"), (Join-Path $root 'RELEASE_NOTES.md')) -DestinationPath $zip -Force
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        try {
+            Compress-Archive -LiteralPath @((Join-Path $root "dist\$name.exe"), (Join-Path $root 'RELEASE_NOTES.md')) -DestinationPath $zip -Force
+            break
+        } catch {
+            if ($attempt -eq 5) { throw }
+            Start-Sleep -Seconds 2
+        }
+    }
     $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $name-windows.zip" | Set-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt') -Encoding ascii
     Write-Output "Release files: $release"

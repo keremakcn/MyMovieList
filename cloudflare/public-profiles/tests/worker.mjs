@@ -35,6 +35,38 @@ test('optional favorite_actors, favorite_directors, and top_studios validate str
  assert.throws(()=>validateProfile({...valid,studio_ids:[41077]}));
 });
 
+test('optional shared shelves validate strictly and hydrate deduplicated TMDB metadata',async()=>{
+ const withShelves={...sample(),shelves:[{name:'En Sevdiğim',films:[{tmdb_id:603,rating:9},{tmdb_id:1538,rating:8}]}]};
+ assert.deepEqual(validateProfile(withShelves),withShelves);
+ for(const bad of [
+  null, 'bad', {}, [{name:'',films:[]}], [{name:'ok\n',films:[]}], [{name:'x'.repeat(41),films:[]}],
+  [{name:'Dup',films:[{tmdb_id:603},{tmdb_id:603}]}],
+  [{name:'Private',films:[{tmdb_id:603,note:'secret'}]}],
+  [{name:'TooMany',films:Array.from({length:25},(_,i)=>({tmdb_id:i+1}))}],
+  Array.from({length:6},(_,i)=>({name:'S'+i,films:[{tmdb_id:i+1}]}))
+ ]){
+  assert.throws(()=>validateProfile({...sample(),shelves:bad}),`shelves should reject ${JSON.stringify(bad)}`);
+ }
+ const calls=[];
+ globalThis.fetch=async url=>{
+  calls.push(url);
+  if(url.includes('supabase.co'))return response(withShelves);
+  if(url.includes('/3/movie/603'))return response({id:603,title:'The Matrix',release_date:'1999-03-31',poster_path:'/m.jpg',backdrop_path:'/mb.jpg'});
+  if(url.includes('/3/movie/1538'))return response({id:1538,title:'Collateral',release_date:'2004-08-04',poster_path:'/c.jpg',backdrop_path:'/cb.jpg'});
+  return response({error:'not_found'},404);
+ };
+ const res=await worker.fetch(request('/api/profiles/'+id+'?language=tr'),env);
+ assert.equal(res.status,200);
+ const body=await res.json();
+ assert.equal(body.shelves.length,1);
+ assert.equal(body.shelves[0].name,'En Sevdiğim');
+ assert.deepEqual(body.shelves[0].films.map(f=>f.title),['The Matrix','Collateral']);
+ assert.equal(body.shelves[0].films[1].backdrop_path,'/cb.jpg');
+ // Movie 603 appears in both films and shelves[0].films, deduplicated to 1 TMDB fetch
+ const movieCalls=calls.filter(u=>u.includes('/3/movie/'));
+ assert.equal(movieCalls.length,2);
+});
+
 test('anonymous read sends only public key to fixed RPC; metadata comes from shared gateway',async()=>{
  const calls=[]; globalThis.fetch=async(url,options)=>{calls.push([url,options]);return url.includes('supabase.co')?response(sample()):response({id:603,title:'The Matrix',release_date:'1999-03-31',poster_path:'/poster.jpg'});};
  const r=await worker.fetch(request('/api/profiles/'+id+'?invalid'),env);assert.equal(r.status,404);assert.equal(calls.length,0);

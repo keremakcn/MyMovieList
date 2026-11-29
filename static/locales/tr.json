@@ -998,5 +998,15 @@
   "Invalid movie list.": "Geçersiz film listesi.",
   "Invalid shelf order.": "Geçersiz raf sırası.",
   "Drag films from below onto this shelf or click a film to place it like a book.": "Filmleri aşağıdan bu rafa sürükle ya da kitap yerleştirir gibi tıklayarak diz.",
-  "Drop here to place on shelf": "Rafa yerleştirmek için buraya bırak"
+  "Drop here to place on shelf": "Rafa yerleştirmek için buraya bırak",
+  "All shelves": "Tüm raflar",
+  "New shelf": "Yeni raf",
+  "You can create up to 5 shelves.": "En fazla 5 özel raf oluşturabilirsin.",
+  "Choose up to 5 shelves for your showcase.": "Vitrinde en fazla 5 raf seçebilirsin.",
+  "Choose valid showcase shelves.": "Geçerli vitrin rafları seç.",
+  "Sealed in your private vault · Synced only to your private account, never shared publicly.": "Özel düşünce kasanda mühürlü · Cihazında ve sana özel bulut hesabında saklanır, asla herkese açık paylaşılmaz.",
+  "Sealed in your private vault · Stored only on this device, never shared publicly.": "Özel düşünce kasanda mühürlü · Yalnızca bu cihazda saklanır, asla herkese açık paylaşılmaz.",
+  "Your favorite people are private by default. They only appear on your public profile if you enable them in Edit showcase.": "Favori kişilerin varsayılan olarak özeldir. Yalnızca Vitrini Düzenle’den izin verirsen açık profilinde görünür.",
+  "Email address & account details": "E-posta adresi ve hesap bilgileri",
+  "Open": "İncele"
 }

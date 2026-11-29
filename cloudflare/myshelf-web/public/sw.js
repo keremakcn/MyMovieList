@@ -1,4 +1,4 @@
-const VERSION='myshelf-shell-2026-11-29-google-dark';
+const VERSION='myshelf-shell-2026-11-29-tr-posters';
 const SHELL=['/index.html','/manifest.webmanifest','/style.css','/app.mjs','/cinema-ux.mjs','/hero.mjs','/library-model.mjs','/sample-library.mjs','/stats-model.mjs','/stats-card.mjs','/stats-page.mjs','/external-import.mjs','/import-ui.mjs','/people-model.mjs','/people-storage.mjs','/recommendation-model.mjs','/recommendation-catalog.mjs','/social-model.mjs','/community-pages.mjs','/strings.mjs','/storage.mjs','/sync-model.mjs','/name-policy.mjs','/assets/logo.png'];
 SHELL.push('/assets/google-g.svg');
 self.addEventListener('install',event=>event.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())));

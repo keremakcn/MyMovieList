@@ -15,65 +15,52 @@
     {% set directors = public_directors|default([]) %}
     {% set actors = public_actors|default([]) %}
     {% set studios = public_studios|default([]) %}
-    <header class="profile-hero public-hero-banner{{ ' has-hero-backdrop' if profile_backdrop }}">
-        {% if profile_backdrop %}
-            <div class="profile-hero-backdrop" aria-hidden="true">
-                <img src="{{ profile_backdrop }}" alt="" loading="eager" decoding="async">
-            </div>
-        {% endif %}
-        <div class="profile-identity">
-            <img class="profile-avatar" src="{{ url_for('static',filename='avatars/' + public.avatar_id + '.svg') }}" width="96" height="96" alt="{{ t('Your avatar') }}">
-            <div class="profile-identity-text">
-                <p class="eyebrow">MYMOVIELIST · {{ t('Public showcase')|upper }}</p>
-                <h1>{{ public.display_name or t('A film lover') }}</h1>
-                {% if public.username %}<p class="profile-handle">@{{ public.username }}</p>{% endif %}
-                <p class="profile-tagline">{{ t('A few films. A little of me.') }}</p>
-                <div class="profile-hero-badges">
-                    <span class="profile-private">{{ icon('spark', 12) }} {{ t('Public showcase') }}</span>
-                    {% if movies %}<span class="profile-private">{{ icon('film', 12) }} {{ movies|length }} {{ t('Chosen films')|lower }}</span>{% endif %}
-                </div>
-            </div>
-        </div>
-    </header>
-
-    {% if public.counts is defined %}
-        <section class="stats-grid profile-stats" aria-label="{{ t('Library statistics') }}">
-            {% for key,label,tone in [('total','All films','watchlist'),('watched','Watched','watched'),('favorites','Favorites','favorites'),('watchlist','Want to watch','rating')] %}
-                <div class="stat-card stat-tone-{{ tone }}">
-                    <div class="stat-card-top">
-                        <span class="stat-label">{{ t(label) }}</span>
+    {% set shared_shelves = public_shelves|default([]) %}
+    {% macro public_shelf_cards(shelf_movies, is_owner, section_key='shelves', initial_view='shelf') %}
+        <div class="movie-list {{ 'view-posters' if initial_view == 'posters' else 'view-shelf' }} public-shelf-list"
+             data-public-shelf-list
+             data-public-section="{{ section_key }}">
+            {% for movie in shelf_movies %}
+                {% set poster_src = movie.poster_url or movie.poster_path %}
+                {% set shelf_backdrop = movie.backdrop_url or poster_src %}
+                {% set detail_href = url_for('movie', movie_id=movie.library.id, back=current_url) if movie.library else url_for('catalog_movie', tmdb_id=movie.tmdb_id, back=current_url) %}
+                <article class="movie-card public-shelf-card{{ ' has-shelf-backdrop' if shelf_backdrop }}"
+                         data-title="{{ movie.title }}">
+                    {% if poster_src %}
+                        <div class="shelf-color-aura" aria-hidden="true">
+                            <img src="{{ poster_src }}" alt="" loading="lazy" decoding="async">
+                        </div>
+                    {% endif %}
+                    {% if shelf_backdrop %}
+                        <div class="shelf-card-backdrop" aria-hidden="true">
+                            <img class="shelf-card-backdrop-img{{ ' is-poster-fallback' if not movie.backdrop_url }}"
+                                 src="{{ shelf_backdrop }}" alt="" loading="lazy" decoding="async">
+                        </div>
+                    {% endif %}
+                    <div class="shelf-spine-face{{ ' has-spine-art' if poster_src }}" aria-hidden="true">
+                        {% if poster_src %}
+                            <img class="shelf-spine-art" src="{{ poster_src }}" alt="" loading="lazy" decoding="async">
+                        {% endif %}
+                        <span class="shelf-spine-num">#{{ "%02d"|format(loop.index) }}</span>
+                        <span class="shelf-spine-title">{{ movie.title }}</span>
+                        <span class="shelf-spine-foot">
+                            {% if movie.showcase_rating %}<span class="shelf-spine-star">★{{ movie.showcase_rating }}</span>{% endif %}
+                            <span>{{ movie.year or "—" }}</span>
+                        </span>
                     </div>
-                    <strong class="stat-value">{{ public.counts[key] }}</strong>
-                </div>
-            {% endfor %}
-        </section>
-    {% endif %}
-
-    <section class="public-showcase-section" aria-labelledby="public-showcase-heading">
-        <div class="profile-section-heading">
-            <div>
-                <h2 id="public-showcase-heading">{{ t('Chosen films') }}</h2>
-                <p>{{ t('A personal selection. The rest of this library is private.') }}</p>
-            </div>
-        </div>
-        {% if movies %}
-            <div class="profile-film-row public-showcase-row">
-                {% for movie in movies %}
-                    {% set poster_src = movie.poster_url or movie.poster_path %}
-                    {% set detail_href = url_for('movie', movie_id=movie.library.id, back=current_url) if movie.library else url_for('catalog_movie', tmdb_id=movie.tmdb_id, back=current_url) %}
-                    <article class="profile-film public-showcase-card">
-                        <div class="profile-film-poster">
-                            <a class="public-showcase-poster-link" href="{{ detail_href }}" tabindex="-1" aria-hidden="true">
+                    <div class="movie-card-main">
+                        <div class="movie-card-poster-wrapper">
+                            <a class="poster-link" href="{{ detail_href }}" tabindex="-1">
                                 {% if poster_src %}
-                                    <img src="{{ poster_src }}" alt="" width="180" height="270" loading="lazy" decoding="async">
+                                    <img class="movie-card-poster" src="{{ poster_src }}" alt="{{ t('Poster for {title}', title=movie.title) }}" width="96" height="144" loading="lazy" decoding="async">
                                 {% else %}
                                     <span class="poster-placeholder">◈</span>
                                 {% endif %}
                             </a>
                             {% if movie.showcase_rating %}
-                                <span class="public-showcase-rating-pill" aria-label="{{ t('Personal rating') }}: {{ movie.showcase_rating }}/10">★ {{ movie.showcase_rating }}<small>/10</small></span>
+                                <span class="poster-rating-pill" aria-label="{{ t('Personal rating') }}: {{ movie.showcase_rating }}/10">★ {{ movie.showcase_rating }}</span>
                             {% endif %}
-                            {% if not own_profile %}
+                            {% if not is_owner %}
                                 {% if not movie.library %}
                                     <div class="library-action public-showcase-action"
                                          data-tmdb-id="{{ movie.tmdb_id }}"
@@ -98,15 +85,110 @@
                                 {% endif %}
                             {% endif %}
                         </div>
-                        <h3><a href="{{ detail_href }}">{{ movie.title }}</a></h3>
-                        <p>{{ movie.year or t('Year unknown') }}</p>
-                    </article>
-                {% endfor %}
+                        <div class="movie-card-body">
+                            <h2 title="{{ movie.title }}"><a href="{{ detail_href }}">{{ movie.title }}</a></h2>
+                            <p class="card-year">{{ movie.year or t('Year unknown') }}</p>
+                            <div class="card-status-row">
+                                {% if movie.showcase_rating %}
+                                    <p class="movie-rating">★ {{ movie.showcase_rating }}/10</p>
+                                {% endif %}
+                                <a class="public-shelf-open-link" href="{{ detail_href }}">{{ t('Open') }} →</a>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+    {% endmacro %}
+    <header class="profile-hero public-hero-banner{{ ' has-hero-backdrop' if profile_backdrop }}">
+        {% if profile_backdrop %}
+            <div class="profile-hero-backdrop" aria-hidden="true">
+                <img src="{{ profile_backdrop }}" alt="" loading="eager" decoding="async">
             </div>
-        {% else %}
+        {% endif %}
+        <div class="profile-identity">
+            <img class="profile-avatar" src="{{ url_for('static',filename='avatars/' + public.avatar_id + '.svg') }}" width="96" height="96" alt="{{ t('Your avatar') }}">
+            <div class="profile-identity-text">
+                <p class="eyebrow">MYMOVIELIST · {{ t('Public showcase')|upper }}</p>
+                <h1>{{ public.display_name or t('A film lover') }}</h1>
+                {% if public.username %}<p class="profile-handle">@{{ public.username }}</p>{% endif %}
+                <p class="profile-tagline">{{ t('A few films. A little of me.') }}</p>
+                <div class="profile-hero-badges">
+                    <span class="profile-private">{{ icon('spark', 12) }} {{ t('Public showcase') }}</span>
+                    {% if movies %}<span class="profile-private">{{ icon('film', 12) }} {{ movies|length }} {{ t('Chosen films')|lower }}</span>{% endif %}
+                    {% if shared_shelves %}<span class="profile-private">◈ {{ shared_shelves|length }} {{ 'özel raf' if ui_language == 'tr' else ('shelf' if shared_shelves|length == 1 else 'shelves') }}</span>{% endif %}
+                </div>
+            </div>
+        </div>
+    </header>
+
+    {% if public.counts is defined %}
+        <section class="stats-grid profile-stats" aria-label="{{ t('Library statistics') }}">
+            {% for key,label,tone in [('total','All films','watchlist'),('watched','Watched','watched'),('favorites','Favorites','favorites'),('watchlist','Want to watch','rating')] %}
+                <div class="stat-card stat-tone-{{ tone }}">
+                    <div class="stat-card-top">
+                        <span class="stat-label">{{ t(label) }}</span>
+                    </div>
+                    <strong class="stat-value">{{ public.counts[key] }}</strong>
+                </div>
+            {% endfor %}
+        </section>
+    {% endif %}
+
+    <section class="public-showcase-section" aria-labelledby="public-showcase-heading">
+        <div class="profile-section-heading">
+            <div>
+                <h2 id="public-showcase-heading">{{ t('Chosen films') }}</h2>
+                <p>{{ t('A personal selection. The rest of this library is private.') }}</p>
+            </div>
+            {% if movies %}
+                <div class="view-switcher public-view-switcher" role="group" aria-label="{{ t('Library view mode') }}">
+                    <button type="button" class="view-toggle" data-public-view="posters" data-public-target="featured" aria-pressed="true">
+                        {{ icon('grid', 15) }}<span class="view-toggle-label">{{ t('Posters') }}</span>
+                    </button>
+                    <button type="button" class="view-toggle" data-public-view="shelf" data-public-target="featured" aria-pressed="false">
+                        {{ icon('shelf', 15) }}<span class="view-toggle-label">{{ t('3D Shelf') }}</span>
+                    </button>
+                </div>
+            {% endif %}
+        </div>
+        {% if movies %}
+            {{ public_shelf_cards(movies, own_profile, 'featured', 'posters') }}
+        {% elif not shared_shelves %}
             <div class="empty-state"><p>{{ t('No showcase films yet.') }}</p></div>
         {% endif %}
     </section>
+
+    {% if shared_shelves %}
+        <section class="public-shelves-section" aria-labelledby="public-shelves-heading">
+            <div class="profile-section-heading">
+                <div>
+                    <h2 id="public-shelves-heading">{{ 'Sergilenen Raflar' if ui_language == 'tr' else 'Shared Shelves' }}</h2>
+                    <p>{{ 'Yalnızca profil sahibinin sergilemeyi seçtiği özel raflar.' if ui_language == 'tr' else 'Custom shelves the curator chose to display.' }}</p>
+                </div>
+                <div class="view-switcher public-view-switcher" role="group" aria-label="{{ t('Library view mode') }}">
+                    <button type="button" class="view-toggle" data-public-view="shelf" data-public-target="shelves" aria-pressed="true">
+                        {{ icon('shelf', 15) }}<span class="view-toggle-label">{{ t('3D Shelf') }}</span>
+                    </button>
+                    <button type="button" class="view-toggle" data-public-view="posters" data-public-target="shelves" aria-pressed="false">
+                        {{ icon('grid', 15) }}<span class="view-toggle-label">{{ t('Posters') }}</span>
+                    </button>
+                </div>
+            </div>
+            {% for sh in shared_shelves %}
+                <div class="shelf-tier public-shelf-tier">
+                    <header class="shelf-tier-header">
+                        <div class="shelf-tier-title-wrap">
+                            <span class="shelf-tier-plaque" aria-hidden="true">◈</span>
+                            <h3>{{ sh.name }}</h3>
+                            <span class="shelf-tier-count">{{ t('{count} film' if sh.movies|length == 1 else '{count} films', count=sh.movies|length) }}</span>
+                        </div>
+                    </header>
+                    {{ public_shelf_cards(sh.movies, own_profile, 'shelves', 'shelf') }}
+                </div>
+            {% endfor %}
+        </section>
+    {% endif %}
 
     {% if directors or actors %}
         <div class="stats-panels-grid public-taste-panels{{ ' is-single' if not (directors and actors) }}">

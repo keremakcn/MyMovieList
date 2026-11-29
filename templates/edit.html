@@ -78,7 +78,7 @@
                           data-autosave-url="{{ url_for('autosave_note', movie_id=movie.id) }}"
                           placeholder="{{ t('What stayed with you after the credits rolled?') }}">{{ movie.note or '' }}</textarea>
                 <div class="ticket-vault-seal">
-                    <span class="ticket-seal-badge">{{ icon('lock', 14) }} {{ t("Sealed in your private vault · Stored on your device, never shared publicly.") }}</span>
+                    <span class="ticket-seal-badge">{{ icon('lock', 14) }} {{ t("Sealed in your private vault · Synced only to your private account, never shared publicly.") if (account_status and account_status.signed_in and account_status.enabled) else t("Sealed in your private vault · Stored only on this device, never shared publicly.") }}</span>
                     <span class="autosave-indicator" data-autosave-status role="status" aria-live="polite"></span>
                 </div>
                 <button>{{ t("Save changes") }}</button>
