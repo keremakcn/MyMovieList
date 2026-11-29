@@ -135,6 +135,66 @@ def test_google_native_relay_uses_myshelf_cloud_and_sealed_ticket():
     )]
 
 
+def test_google_first_signin_asks_for_username_and_display_name(account_app, monkeypatch):
+    app, fake, _vault = account_app
+    client, browser = app.test_client(), app.test_client()
+    monkeypatch.setattr(fake, "google_authorize_url", lambda cb, ch: cb, raising=False)
+    monkeypatch.setattr(
+        fake,
+        "exchange_google_code",
+        lambda code, verifier: fake.sign_in("a@example.test", ""),
+        raising=False,
+    )
+    monkeypatch.setattr("account_routes.webbrowser.open", lambda url: True)
+    app.config["ANDROID_APP"] = True
+    start = post(client, "/account/google/start")
+    assert browser.get(urlsplit(start.json["url"]).path + "?code=first-code").status_code == 200
+    done = post(client, "/account/google/finish")
+    assert done.status_code == 200
+    assert done.json["needs_setup"] is True
+    assert done.json["next"] == "/account?flow=google-setup"
+
+    # Visiting /account while setup is pending renders the username + display name onboarding form
+    html = client.get("/account").get_data(as_text=True)
+    assert 'action="/account/google/setup"' in html
+    assert 'name="username"' in html
+    assert 'name="display_name"' in html
+
+    # Empty display name is rejected without losing username draft
+    bad = post(client, "/account/google/setup", username="new_cinema", display_name="   ")
+    assert bad.status_code == 422
+    assert "Please enter a display name" in bad.get_data(as_text=True)
+
+    # Taken username is rejected cleanly
+    fake.usernames[B] = "taken_handle"
+    taken = post(client, "/account/google/setup", username="taken_handle", display_name="Kerem")
+    assert taken.status_code == 422
+    assert "already taken" in taken.get_data(as_text=True)
+
+    # Valid username + display name completes onboarding and updates both handle and profile
+    ok = post(
+        client,
+        "/account/google/setup",
+        username="kerem_cinema",
+        display_name="Kerem",
+        avatar_id="cat-sunshine",
+    )
+    assert ok.status_code == 303
+    assert fake.usernames[A] == "kerem_cinema"
+    assert app.extensions["cloud"].active().username.view()["username"] == "kerem_cinema"
+    assert app.extensions["cloud"].active().profile.snapshot()["profile"]["display_name"] == "Kerem"
+    assert app.extensions["cloud"].active().profile.snapshot()["profile"]["avatar_id"] == "cat-sunshine"
+
+    # Returning Google sign-in with username & display name skips onboarding
+    post(client, "/account/signout")
+    start2 = post(client, "/account/google/start")
+    assert browser.get(urlsplit(start2.json["url"]).path + "?code=second-code").status_code == 200
+    done2 = post(client, "/account/google/finish")
+    assert done2.status_code == 200
+    assert done2.json["needs_setup"] is False
+    assert done2.json["next"] == "/account"
+
+
 def test_registration_has_one_purpose_per_screen_and_no_password_before_verified(
     account_app,
 ):

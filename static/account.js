@@ -36,9 +36,9 @@
             try {
                 const status = await requestGoogle('finish', 'GET');
                 if (!status.pending) {
-                    await requestGoogle('finish', 'POST');
+                    const done = await requestGoogle('finish', 'POST');
                     setPending(false);
-                    location.replace('/account');
+                    location.replace(done?.next || '/account');
                 }
             } catch {
                 setPending(false);
@@ -150,7 +150,7 @@
     const usernameInput = document.querySelector('[data-username-input]');
     usernameInput?.addEventListener('input', () => {
         const preview = document.querySelector('[data-username-preview]');
-        preview.textContent = usernameInput.value.trim().toLowerCase();
+        if (preview) preview.textContent = usernameInput.value.trim().toLowerCase() || preview.dataset.placeholder || '';
     });
     if (editor) {
         const snapshot = () => JSON.stringify([...new FormData(editor)]

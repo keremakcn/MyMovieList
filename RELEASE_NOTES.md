@@ -2,11 +2,13 @@
 
 ## What's new
 
-- **Direct `myshelf.cloud` Sign in with Google (Web, Desktop & Android):**
+- **Direct `myshelf.cloud` Sign in with Google & Profile Onboarding (Web, Desktop & Android):**
   secure PKCE Google OIDC sign-in with dark-glass Google buttons across the top
   header, Sign in, and Create account flows — redirecting cleanly through
   `myshelf.cloud` with sealed HttpOnly sessions on Web and system-browser loop
-  back on Windows & Android, sharing the exact same private cloud library.
+  back on Windows & Android. First-time Google sign-ins now prompt for a unique
+  `@username`, display name, and avatar right away while returning accounts go
+  straight into their library.
 - **Shared 3D Shelves on Public Profiles & Own Showcase (`010_showcase_shelves.sql`):**
   opt in to showcase selected custom shelves on `myshelf.cloud/u/<username>` and
   in your own **Profile → My Showcase** preview. **Chosen films** open in a
@@ -49,9 +51,11 @@ Release filenames for `4.1.2`:
 
 ## Türkçe (v4.1.2)
 
-- **Doğrudan `myshelf.cloud` Google ile Giriş (Web, Masaüstü ve Android):** üst
-  çubuk, Giriş yap ve Hesap oluştur ekranlarında koyu cam Google düğmeleriyle
-  tek tıkla güvenli PKCE girişi.
+- **Doğrudan `myshelf.cloud` Google ile Giriş ve Profil Kurulumu (Web, Masaüstü ve Android):**
+  üst çubuk, Giriş yap ve Hesap oluştur ekranlarında koyu cam Google düğmeleriyle
+  tek tıkla güvenli PKCE girişi. Google ile ilk kez giriş yapan kullanıcılardan
+  anında benzersiz `@kullanıcı_adı`, görünen ad ve avatar seçimi istenir; mevcut
+  hesaplar doğrudan kütüphaneye geçer.
 - **Herkese Açık Profilde ve Kendi Vitrininde Sergilenen 3D Raflar:**
   **Seçtiği filmler** dengeli tek satır 6 sütun afiş düzeniyle (`[Afişler | 3D Raf]`
   seçeneğiyle), **Sergilenen Raflar** ise interaktif **3D Raf** görünümüyle

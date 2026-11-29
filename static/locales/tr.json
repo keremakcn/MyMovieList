@@ -1008,5 +1008,15 @@
   "Sealed in your private vault · Stored only on this device, never shared publicly.": "Özel düşünce kasanda mühürlü · Yalnızca bu cihazda saklanır, asla herkese açık paylaşılmaz.",
   "Your favorite people are private by default. They only appear on your public profile if you enable them in Edit showcase.": "Favori kişilerin varsayılan olarak özeldir. Yalnızca Vitrini Düzenle’den izin verirsen açık profilinde görünür.",
   "Email address & account details": "E-posta adresi ve hesap bilgileri",
-  "Open": "İncele"
+  "Open": "İncele",
+  "FINISH YOUR PROFILE": "PROFİLİNİ TAMAMLA",
+  "Complete your profile": "Profilini tamamla",
+  "Choose your username & display name": "Kullanıcı adını ve görünen adını seç",
+  "You signed in with Google. Pick a unique username and the display name shown on your profile.": "Google ile giriş yaptın. Benzersiz bir kullanıcı adı ve profilinde görünecek görünen adını belirle.",
+  "Your username is permanent. Your display name and avatar can be changed anytime.": "Kullanıcı adın sabit kalır. Görünen adını ve avatarını dilediğin zaman değiştirebilirsin.",
+  "Choosing a username does not make your profile public. Sharing stays off until you enable it.": "Kullanıcı adı seçmek profilini herkese açık yapmaz. Paylaşım sen açana kadar kapalı kalır.",
+  "Complete profile": "Profili tamamla",
+  "Use a different account": "Farklı bir hesap kullan",
+  "Please enter a display name.": "Lütfen bir görünen ad gir.",
+  "Your profile is ready. Welcome to MyMovieList!": "Profilin hazır. MyMovieList'e hoş geldin!"
 }

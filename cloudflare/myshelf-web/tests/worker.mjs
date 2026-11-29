@@ -276,3 +276,44 @@ test('movie and person routes inject escaped Open Graph metadata and fail open o
     assert((await res.text()).includes('<title>MyMovieList</title>'));
   },()=>{throw new Error('network down');});
 });
+
+test('Google onboarding profile/setup validates display name, claims username once, and updates profile',async()=>{
+  await mock(async calls=>{
+    const cookie=await sessionCookie(),headers={Cookie:cookie,'X-MyShelf-Owner':A};
+    // Empty display name rejected
+    const emptyName=await worker.fetch(request('profile/setup',{username:'kerem_cine',profile:{display_name:'   ',avatar_id:'cat-luna'}},headers),env);
+    assert.equal(emptyName.status,422);
+    assert.equal((await emptyName.json()).error,'display_name_required');
+
+    // Invalid username rejected when handle is missing
+    const badUser=await worker.fetch(request('profile/setup',{username:'1bad',profile:{display_name:'Kerem',avatar_id:'cat-luna'}},headers),env);
+    assert.equal(badUser.status,422);
+    assert.equal((await badUser.json()).error,'invalid_username');
+
+    // Fresh Google user claims username and updates display_name + avatar
+    const done=await worker.fetch(request('profile/setup',{username:'kerem_cine',profile:{display_name:'Kerem',avatar_id:'cat-sunshine'}},headers),env);
+    assert.equal(done.status,200);
+    const body=await done.json();
+    assert.equal(body.updated,true);
+    assert.equal(body.username,'kerem_cine');
+    assert.deepEqual(body.profile,{display_name:'Kerem',avatar_id:'cat-sunshine'});
+    assert(calls.some(c=>c.url.endsWith('/mml_claim_username') && JSON.parse(c.options.body).p_username==='kerem_cine'));
+    assert(calls.some(c=>c.url.endsWith('/auth/v1/user') && c.options.method==='PUT' && JSON.parse(c.options.body).data.mml_profile.display_name==='Kerem'));
+  },url=>{
+    if(url.endsWith('/mml_username_status'))return ok({username:null});
+    if(url.endsWith('/mml_claim_username'))return ok({status:'claimed',username:'kerem_cine'});
+    return ok({id:A});
+  });
+
+  // Separate check for taken status
+  await mock(async()=>{
+    const cookie=await sessionCookie(),headers={Cookie:cookie,'X-MyShelf-Owner':A};
+    const taken=await worker.fetch(request('profile/setup',{username:'taken_name',profile:{display_name:'Kerem',avatar_id:'cat-sunshine'}},headers),env);
+    assert.equal(taken.status,409);
+    assert.equal((await taken.json()).error,'username_taken');
+  },url=>{
+    if(url.endsWith('/mml_username_status'))return ok({username:null});
+    if(url.endsWith('/mml_claim_username'))return ok({status:'taken'});
+    return ok({});
+  });
+});

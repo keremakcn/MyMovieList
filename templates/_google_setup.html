@@ -40,10 +40,10 @@
             <button type="submit"><span data-submit-label>{{ t('Complete profile') }}</span></button>
         </div>
     </form>
-    <div class="auth-local-link" style="margin-top: 1.25rem; text-align: left;">
-        <form action="{{ url_for('accounts.signout') }}" method="post" style="display:inline;">
+    <div class="auth-local-link google-setup-alt">
+        <form action="{{ url_for('accounts.signout') }}" method="post">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="text-link" style="background:none;border:none;padding:0;cursor:pointer;">{{ t('Use a different account') }} ({{ t('Sign out') }})</button>
+            <button type="submit" class="text-link google-setup-signout">{{ t('Use a different account') }} ({{ t('Sign out') }})</button>
         </form>
     </div>
 </section>

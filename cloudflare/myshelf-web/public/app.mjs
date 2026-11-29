@@ -730,7 +730,40 @@ async function movie(id,key=null,{container=$('#movie-content'),modal=true,view}
   if(modal && !$('#movie-dialog').open)$('#movie-dialog').showModal();
 }
 
-function editProfile(){const p=state.user.profile;state.profileAvatar=p.avatar_id;$('#profile-content').innerHTML=`<div class="auth-body"><h1 id="profile-title">${t('editProfile')}</h1><p>${t('fixedUsername')}</p><div class="handle">@${e(state.user.username || '')}</div><form id="profile-form">${field('displayName','display_name','text',p.display_name,'maxlength="40" autocomplete="nickname"')}<p class="subheading">${t('avatar')}</p>${avatars(p.avatar_id)}<div class="form-error" id="profile-error" role="alert"></div><button class="button full">${t('save')}</button></form></div>`;$('#profile-form [name=display_name]').required=false;$('#profile-dialog').showModal();}
+function editProfile(){
+  const dialog=$('#profile-dialog');
+  dialog.dataset.locked='';
+  const closeBtn=dialog.querySelector('.dialog-close');
+  if(closeBtn)closeBtn.hidden=false;
+  const p=state.user.profile;state.profileAvatar=p.avatar_id;
+  $('#profile-content').innerHTML=`<div class="auth-body"><h1 id="profile-title">${t('editProfile')}</h1><p>${t('fixedUsername')}</p><div class="handle">@${e(state.user.username || '')}</div><form id="profile-form">${field('displayName','display_name','text',p.display_name,'maxlength="40" autocomplete="nickname"')}<p class="subheading">${t('avatar')}</p>${avatars(p.avatar_id)}<div class="form-error" id="profile-error" role="alert"></div><button class="button full">${t('save')}</button></form></div>`;
+  $('#profile-form [name=display_name]').required=false;
+  dialog.showModal();
+}
+function openProfileSetup(){
+  if(!state.user)return;
+  const dialog=$('#profile-dialog');
+  const p=state.user.profile || {display_name:'',avatar_id:'cat-luna'};
+  const hasHandle=Boolean(state.user.username);
+  state.profileAvatar=p.avatar_id || 'cat-luna';
+  dialog.dataset.locked=hasHandle ? '' : '1';
+  const closeBtn=dialog.querySelector('.dialog-close');
+  if(closeBtn)closeBtn.hidden=!hasHandle;
+  const handleMarkup=hasHandle
+    ? `<div class="handle">@${e(state.user.username)}</div>`
+    : `${field('username','username','text','','autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z][A-Za-z0-9_]{2,23}" minlength="3" maxlength="24"')}<p class="form-hint">${t('usernameHint')}</p><p class="form-hint">https://myshelf.cloud/u/<strong id="setup-username-preview">${e(state.lang==='tr'?'kullanici_adin':'your_username')}</strong></p>`;
+  $('#profile-content').innerHTML=`<div class="auth-body"><h1 id="profile-title">${t('googleSetupTitle')}</h1><p>${t('googleSetupP')}</p><form id="profile-setup-form">${handleMarkup}${field('displayName','display_name','text',p.display_name || '','maxlength="40" autocomplete="nickname"')}<p class="subheading">${t('avatar')}</p>${avatars(state.profileAvatar)}<div class="form-error" id="profile-setup-error" role="alert"></div><button class="button full" type="submit">${t('googleSetupComplete')} →</button></form><div class="auth-links"><button type="button" class="quiet" data-action="signout">${t('googleSetupAlt')}</button></div></div>`;
+  const uInput=$('#profile-setup-form [name="username"]');
+  uInput?.addEventListener('input',()=>{
+    const preview=$('#setup-username-preview');
+    if(preview)preview.textContent=uInput.value.trim().toLowerCase() || (state.lang==='tr'?'kullanici_adin':'your_username');
+  });
+  if(!dialog.open)dialog.showModal();
+  (uInput || $('#profile-setup-form [name="display_name"]'))?.focus();
+}
+$('#profile-dialog')?.addEventListener('cancel',event=>{
+  if($('#profile-dialog')?.dataset.locked==='1')event.preventDefault();
+});
 const heartIcon=selected=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="${selected?'currentColor':'none'}" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20.5 5.5a5 5 0 0 0-7 0L12 7l-1.5-1.5a5 5 0 0 0-7 7L12 21l8.5-8.5a5 5 0 0 0 0-7z"/></svg>`;
 const personAction=(role,selected)=>t(role==='actor'?(selected?'removeActor':'addActor'):(selected?'removeDirector':'addDirector'));
 function personButton(p,role,work,label=false){
@@ -894,6 +927,7 @@ async function click(event){
     button.disabled=true;
     try{
       const result=await api('auth/google/start',{});
+      try{sessionStorage.setItem('myshelf-google-returning','1');}catch{}
       location.assign(result.url);
     }catch(err){
       const errEl=$('#auth-error');
@@ -1020,6 +1054,8 @@ async function click(event){
   }else if(action==='edit-profile')editProfile();
   else if(action==='resend'){button.disabled=true;try{await api('auth/begin-'+(state.auth.flow==='signup'?'signup':'recovery'),{email:state.auth.email});toast(t('sendCode'));}finally{button.disabled=false;}}
   else if(action==='signout'){
+    const pDialog=$('#profile-dialog');
+    if(pDialog){pDialog.dataset.locked='';const cb=pDialog.querySelector('.dialog-close');if(cb)cb.hidden=false;if(pDialog.open)pDialog.close();}
     await api('auth/signout',{});state.user=null;state.owner='guest';state.libraryPage=1;state.error=null;await store.pref('last-account',null);navigate('/');header();
   }else if(action==='export'){
     const doc=await store.exportLibrary(state.owner),url=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='MyMovieList-library.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast(t('exported'));
@@ -1104,6 +1140,34 @@ document.addEventListener('submit',async event=>{
       const submitted={status:data.get('status'),rating:data.get('rating')?Number(data.get('rating')):null,note:data.get('note') || null,favorite:data.has('favorite'),watched_date:data.get('watched_date') || null};
       const changed=Object.fromEntries(Object.entries(submitted).filter(([k,v])=>!equal(v,state.detail.initial?.[k])));
       await store.edit(state.owner,state.detail.key,changed);Object.assign(state.detail.initial,changed);toast(t('savedChanges'));queueSync();await render();
+    }else if(form.id==='profile-setup-form'){
+      const errEl=$('#profile-setup-error');
+      const btn=form.querySelector('[type=submit]');
+      if(errEl)errEl.textContent='';
+      const fd=new FormData(form);
+      const displayName=String(fd.get('display_name') || '').trim();
+      const rawUsername=String(fd.get('username') || '').trim().toLowerCase();
+      if(!displayName){if(errEl)errEl.textContent=t('display_name_required');return;}
+      if(!nameAllowed(displayName)){if(errEl)errEl.textContent=t('invalid_fields');return;}
+      if(!state.user?.username && !/^[a-z][a-z0-9_]{2,23}$/.test(rawUsername)){if(errEl)errEl.textContent=t('invalid_username');return;}
+      if(btn)btn.disabled=true;
+      try{
+        const payload={profile:{display_name:displayName,avatar_id:state.profileAvatar}};
+        if(!state.user?.username)payload.username=rawUsername;
+        const r=await api('profile/setup',payload);
+        state.user.username=r.username || state.user.username;
+        state.user.profile=r.profile || payload.profile;
+        await store.pref('last-account',state.user);
+        const pDialog=$('#profile-dialog');
+        pDialog.dataset.locked='';
+        const cb=pDialog.querySelector('.dialog-close');
+        if(cb)cb.hidden=false;
+        pDialog.close();
+        header();queueSync();await render();toast(t('googleSetupDone'));
+      }catch(err){
+        if(errEl)errEl.textContent=errorText(err);
+        else toast(errorText(err));
+      }finally{if(btn?.isConnected)btn.disabled=false;}
     }else if(form.id==='profile-form'){
       const p={display_name:new FormData(form).get('display_name').trim(),avatar_id:state.profileAvatar};
       if(!nameAllowed(p.display_name))throw Error('invalid_fields');
@@ -1218,5 +1282,11 @@ if(new URLSearchParams(location.search).get('google')==='failed'){
   history.replaceState({},'',location.pathname);
   auth('signin');
   $('#auth-error').textContent=t('googleSigninFailed');
+}else if(state.user){
+  let fromGoogle=false;
+  try{fromGoogle=sessionStorage.getItem('myshelf-google-returning')==='1';sessionStorage.removeItem('myshelf-google-returning');}catch{}
+  if(!state.user.username || (fromGoogle && !String(state.user.profile?.display_name || '').trim())){
+    openProfileSetup();
+  }
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});

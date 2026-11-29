@@ -8703,6 +8703,21 @@ img.company-logo { object-fit: contain; background: #eeecf4; padding: 14px; }
     display: none;
 }
 
+.google-setup-alt {
+    margin-top: 1.25rem;
+    text-align: left;
+}
+.google-setup-alt form {
+    display: inline;
+}
+.google-setup-signout {
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    font: inherit;
+}
+
 /* ==========================================================================
    Accessibility & Reduced Motion Graceful Fallback
    ========================================================================== */

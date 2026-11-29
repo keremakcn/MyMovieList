@@ -673,9 +673,17 @@ def register_accounts(app, cloud):
                     )
                 library.username.receive({"username": reply["username"]})
                 library.username.next_attempt = 0
-            library.profile.save(
+            saved = library.profile.save(
                 {"display_name": display_name, "avatar_id": avatar_id}
             )
+            snap = library.profile.snapshot()
+            updater = getattr(cloud.client, "update_profile", None)
+            if callable(updater):
+                try:
+                    cloud.authenticated_call(library.owner, updater, saved)
+                    library.profile.receive(saved, generation=snap["generation"])
+                except CloudError:
+                    pass
             cloud.wake.set()
             session.pop("google_setup_pending", None)
             flash("Your profile is ready. Welcome to MyMovieList!")

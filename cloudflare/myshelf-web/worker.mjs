@@ -469,6 +469,20 @@ async function api(request,env,url,cookies) {
     value=await upstream(env,input.timed===true ? '/rest/v1/rpc/mml_push_change_timed' : '/rest/v1/rpc/mml_push_change',payload,s.access);
   } else if(path==='profile/update') {
     await upstream(env,'/auth/v1/user',{data:{mml_profile:profile(input.profile)}},s.access,'PUT');value={updated:true};
+  } else if(path==='profile/setup') {
+    const nextProfile=profile(input.profile);
+    if(!nextProfile.display_name)throw new Failure('display_name_required',422);
+    const currentHandle=await upstream(env,'/rest/v1/rpc/mml_username_status',{},s.access);
+    let finalUsername=currentHandle?.username || null;
+    if(!finalUsername){
+      const raw=typeof input.username==='string' ? input.username.trim().toLowerCase() : '';
+      if(!/^[a-z][a-z0-9_]{2,23}$/.test(raw))throw new Failure('invalid_username',422);
+      const claimed=await upstream(env,'/rest/v1/rpc/mml_claim_username',{p_username:raw},s.access);
+      if(claimed?.status==='taken')throw new Failure('username_taken',409);
+      finalUsername=claimed?.username || raw;
+    }
+    await upstream(env,'/auth/v1/user',{data:{mml_registration:'complete-v1',mml_profile:nextProfile}},s.access,'PUT');
+    value={updated:true,username:finalUsername,profile:nextProfile};
   } else if(path==='profile/sharing-status') {
     try{value=await upstream(env,'/rest/v1/rpc/mml_showcase_owner_status',{},s.access);}
     catch(error){if(error.code!=='setup_required')throw error;value=await upstream(env,'/rest/v1/rpc/mml_sharing_status',{},s.access);}
