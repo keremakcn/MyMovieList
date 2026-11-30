@@ -8,25 +8,25 @@
 
 **English** | [Türkçe](README.tr.md)
 
-**Version 4.2.1 — Google Sign-In, Custom 3D Shelves & Shared Profile Showcases:** sign in directly with **Google** via `myshelf.cloud` across Web, Windows and Android; organize films into up to **5 Custom 3D Shelves** with an interactive drag-and-drop bookshelf organizer; showcase **Chosen films** (single-row 6-column posters or 3D Shelf) alongside opt-in **Shared 3D Shelves**, favorite directors/actors and top studios on your public profile (`myshelf.cloud/u/<username>`) and inside your own Profile preview; enjoy instant live-DOM navigation, zero-flicker sliding filter transitions, authentic Turkish posters for Turkish films, and automatic offline artwork caching.
+**Version 4.2.2 — Home-First Pre-Warming, Double-Buffered For You & Mobile Polish:** Home loads first with priority hero artwork before silently pre-warming Library, Explore, Cinema Stats, Social and For You in the background; **For You** opens instantaneously (`0 ms`) from a persistent double-buffer while preparing the next 24-film candidate batch off-screen, skips redundant `tr-TR` title fetches in Original Title mode, and shows full synopses on Web; plus a refreshed compact `52px` single-row mobile header & 5-icon bottom dock, dynamic Home search dropdown, instant Turkish filmography/studio overviews, direct **Google Sign-In**, up to **5 Custom 3D Shelves**, and shareable **3D Profile Showcases** (`myshelf.cloud/u/<username>`).
 
 ## Get started
 
-Windows and Android `4.2.1` release packages build directly from this source. macOS packages build from the same shared `4.2.1` source.
+Windows and Android `4.2.2` release packages build directly from this source. macOS packages build from the same shared `4.2.2` source.
 
-**Windows — v4.2.1**
+**Windows — v4.2.2**
 
-1. Download `MyMovieList-v4.2.1-windows.zip` from the release’s **Assets**.
-2. Extract it and open `MyMovieList-v4.2.1.exe`. No Python installation is needed.
+1. Download `MyMovieList-v4.2.2-windows.zip` from the release’s **Assets**.
+2. Extract it and open `MyMovieList-v4.2.2.exe`. No Python installation is needed.
 3. Search for a film and add it to your library. Discovery is ready without setup.
 
-**Android — 4.2.1 beta.1**
+**Android — 4.2.2 beta.1**
 
-Download `MyMovieList-4.2.1-android-beta.1.apk` (`versionCode 18`) from the release’s **Assets** (or upload the matching `.aab` to Google Play) and open it on your phone. Android 7.0 or newer, a 64-bit ARM device and a current Android System WebView are required. The Android app runs independently, keeps your library on the phone, caches artwork offline, and syncs privately with Windows and Web when you sign in with Google or email. Accounts remain optional. See [Android details](ANDROID.md).
+Download `MyMovieList-4.2.2-android-beta.1.apk` (`versionCode 19`) from the release’s **Assets** (or upload the matching `.aab` to Google Play) and open it on your phone. Android 7.0 or newer, a 64-bit ARM device and a current Android System WebView are required. The Android app runs independently, keeps your library on the phone, caches artwork offline, and syncs privately with Windows and Web when you sign in with Google or email. Accounts remain optional. See [Android details](ANDROID.md).
 
-**macOS — v4.2.1 beta**
+**macOS — v4.2.2 beta**
 
-Requires macOS 15 or later. Choose the `arm64` DMG for Apple Silicon (M-series) or `x86_64` for Intel, open it and drag MyMovieList to **Applications**. Version `4.2.1` includes the Cinema Spotlight Home page, Custom 3D Shelves, direct `myshelf.cloud` Google Sign-In, shared 3D profile showcases, interactive Cinema Stats, Letterboxd/IMDb import, automatic note auto-save, time-aware sync and packaged HTTPS certificates. Its DMGs build through the macOS workflow from this release source. These betas are not notarized by Apple. See [Mac build and installation details](MACOS.md).
+Requires macOS 15 or later. Choose the `arm64` DMG for Apple Silicon (M-series) or `x86_64` for Intel, open it and drag MyMovieList to **Applications**. Version `4.2.2` includes Home-first background pre-warming, double-buffered For You recommendations, dynamic Home search, the Cinema Spotlight Home page, Custom 3D Shelves, direct `myshelf.cloud` Google Sign-In, shared 3D profile showcases, interactive Cinema Stats, Letterboxd/IMDb import, automatic note auto-save, time-aware sync and packaged HTTPS certificates. Its DMGs build through the macOS workflow from this release source. These betas are not notarized by Apple. See [Mac build and installation details](MACOS.md).
 
 ## Web
 
@@ -38,12 +38,12 @@ Per-field edit timestamps travel across Web, Windows, Android and macOS so newer
 
 ## Features
 
-- **Cinema Spotlight Home (`/home`):** launches into a 10-section personal cinema lobby with a 4-film Spotlight dock, instant search, **Continue on Shelf**, **Watchlist Up Next**, Trending, Popular Worldwide, Now Playing, Top Rated Classics, 12 atmospheric film-still **Genre Portals**, and the illuminated golden **Frequency Dial**.
+- **Cinema Spotlight Home (`/home`) & Live Dynamic Search:** launches into a 10-section personal cinema lobby with a 4-film Spotlight dock, live debounced search dropdown with poster/portrait thumbnails, **Continue on Shelf**, **Watchlist Up Next**, Trending, Popular Worldwide, Now Playing, Top Rated Classics, 12 atmospheric film-still **Genre Portals**, and the illuminated golden **Frequency Dial**.
 - **Custom 3D Shelves & Three Library Modes (`Editorial → 3D Shelf → Posters`):** create up to **5 custom named shelves**, filter straight from the bottom shelf bar (`All shelves` + `+ New shelf`), and arrange films on an interactive wooden bookshelf rack. Switch seamlessly between full-bleed widescreen scenes (**Editorial**), full-width 60fps hardcover poster spines (**3D Shelf**), and a frameless 2:3 gallery (**Poster Wall**).
 - **Direct Sign in with Google (`myshelf.cloud`):** one-click dark-glass Google sign-in from the top header, Sign in, and Create account screens on Web, Windows and Android — using PKCE and sealed HttpOnly sessions while keeping accounts 100% optional.
 - **Public Showcases & Shared 3D Shelves (`myshelf.cloud/u/<username>`):** curate up to 6 **Chosen films** in a clean single-row 6-column poster grid (with a `[Posters | 3D Shelf]` switcher), optionally display selected **Shared Shelves** as interactive **3D Shelves**, and opt in to show Favorite Directors, Favorite Actors, and Top Studios — also visible inside your own **Profile → My Showcase** tab.
-- **Instant Live-DOM Navigation & Zero-Flicker Library:** live-DOM switching across Home, Library and Settings, persistent SQLite Home feed caching, smooth in-place sliding filter tabs, and fully automatic offline artwork caching (posters, backdrops, portraits and studio logos).
-- **Original vs. Turkish Titles & Authentic Turkish Posters:** choose whether foreign titles and posters stay original (*The Godfather* vs *Baba*), while Turkish productions (such as *Dağ* and *Dağ II*) always display their authentic Turkish titles and posters.
+- **Home-First Pre-Warming, Double-Buffered For You & Instant Navigation:** Home paints first with prioritized hero artwork, then low-priority background pre-warming prepares Library, Explore rails, Cinema Stats, Social, and double-buffered **For You** recommendations (`0 ms` instant open with a pre-prepared next 24-film lookahead batch and smooth refresh transition), alongside live-DOM transitions, persistent SQLite Home feed caching, and automatic offline artwork caching.
+- **Original vs. Turkish Titles & Instant Turkish Overviews:** choose whether foreign titles and posters stay original (*The Godfather* vs *Baba*) while actor/director filmographies, studio pages, search results, and For You cards display Turkish synopses right away — and Turkish productions (*Dağ*, *Dağ II*) always display their authentic Turkish titles and posters.
 - **Interactive Cinema Stats (`/stats`):** explore your year in film with a clickable 53-week watch heatmap (with live day-title preview), monthly wave chart, weekday equalizer meters, 6-axis luminous crystal genre radar, 10-tier rating ladder, 35mm decade filmstrips with mini posters, 2×2 runtime cards, TMDB director/actor portraits, cached studio logos, a frosted-glass **Screening Inspector** modal for every chart element, and an on-device **1080×1350 Shareable Cinema Passport PNG** (zero private notes included).
 - **Full-Bleed Movie Details & Dynamic Private Vault:** edge-to-edge film backdrops, inline 1–10 quick rating, Georgia serif personal notes with silent **>40-character auto-save**, and a dynamic vault seal that accurately reflects whether notes stay device-only or sync privately to your signed-in account.
 - **Letterboxd & IMDb Import:** import `.zip` or `.csv` exports from Letterboxd or IMDb in **Settings** while preserving existing ratings and personal notes.

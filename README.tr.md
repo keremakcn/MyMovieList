@@ -8,25 +8,25 @@
 
 [English](README.md) | **Türkçe**
 
-**Sürüm 4.2.1 — Google ile Giriş, Özel 3D Raflar ve Sergilenen Vitrin Rafları:** Web, Windows ve Android genelinde doğrudan `myshelf.cloud` üzerinden **Google ile giriş**; interaktif sürükle-bırak kitaplık düzenleyiciyle **5 adede kadar özel 3D raf**; herkese açık profilinde (`myshelf.cloud/u/<kullanıcı_adı>`) ve kendi **Profil → Vitrinim** ekranında tek satır 6 sütunlu **Seçtiği filmler** + isteğe bağlı **Sergilenen 3D Raflar**, favori yönetmen/oyuncular ve stüdyolar; anlık sayfa geçişleri, titreşimsiz sekme animasyonları, Türk filmleri için gerçek Türkçe afişler ve otomatik çevrimdışı afiş önbelleği.
+**Sürüm 4.2.2 — Ana Sayfa Öncelikli Ön-Yükleme, Çift Tamponlu Sana Özel ve Mobil Yenileme:** açılışta öncelik tamamen Ana Sayfa'ya verilir, ardından Kütüphane, Keşfet, İstatistikler, Sosyal ve Sana Özel arka planda düşük öncelikle hazırlanır; **Sana Özel** yerel çift tampondan anında (`0 ms`) açılır, sonraki 24 filmlik havuzu arkada hazırlar, Orijinal Başlık modunda gereksiz `tr-TR` başlık sorgularını atlar ve Web kartlarında film konularını gösterir; ayrıca yenilenen tek satır `52px` kompakt mobil üst bar ve 5 ikonlu alt dock, Ana Sayfada canlı dinamik arama, anında Türkçe filmografi/stüdyo özetleri, doğrudan **Google ile giriş**, **5 adede kadar özel 3D raf** ve paylaşılabilir **3D Vitrin Rafları** (`myshelf.cloud/u/<kullanıcı_adı>`).
 
 ## Başlarken
 
-Windows ve Android `4.2.1` sürüm paketleri doğrudan bu kaynaktan derlenir. macOS paketleri de aynı `4.2.1` kaynağını paylaşır.
+Windows ve Android `4.2.2` sürüm paketleri doğrudan bu kaynaktan derlenir. macOS paketleri de aynı `4.2.2` kaynağını paylaşır.
 
-**Windows — v4.2.1**
+**Windows — v4.2.2**
 
-1. Sürüm sayfasının **Assets** bölümünden `MyMovieList-v4.2.1-windows.zip` dosyasını indir.
-2. Arşivi çıkar ve `MyMovieList-v4.2.1.exe` dosyasını aç. Python kurman gerekmez.
+1. Sürüm sayfasının **Assets** bölümünden `MyMovieList-v4.2.2-windows.zip` dosyasını indir.
+2. Arşivi çıkar ve `MyMovieList-v4.2.2.exe` dosyasını aç. Python kurman gerekmez.
 3. Bir film arayıp kütüphanene ekle. Keşif için ek ayar gerekmez.
 
-**Android — 4.2.1-android-beta.1**
+**Android — 4.2.2-android-beta.1**
 
-**Assets** bölümünden `MyMovieList-4.2.1-android-beta.1.apk` (`versionCode 18`) dosyasını indirip telefonunda aç (Play Store için eşleşen `.aab` paketi de derlenir). Android 7.0 veya üzeri, 64 bit ARM cihaz ve güncel Android System WebView gerekir. Android uygulaması kendi başına çalışır, kütüphaneni ve afiş önbelleğini telefonda saklar; Google veya e-posta ile giriş yaparsan hesap kütüphaneni Windows ve Web ile özel olarak eşitler. Hesap açmak isteğe bağlıdır. [Android ayrıntıları](ANDROID.md).
+**Assets** bölümünden `MyMovieList-4.2.2-android-beta.1.apk` (`versionCode 19`) dosyasını indirip telefonunda aç (Play Store için eşleşen `.aab` paketi de derlenir). Android 7.0 veya üzeri, 64 bit ARM cihaz ve güncel Android System WebView gerekir. Android uygulaması kendi başına çalışır, kütüphaneni ve afiş önbelleğini telefonda saklar; Google veya e-posta ile giriş yaparsan hesap kütüphaneni Windows ve Web ile özel olarak eşitler. Hesap açmak isteğe bağlıdır. [Android ayrıntıları](ANDROID.md).
 
-**macOS — v4.2.1 beta**
+**macOS — v4.2.2 beta**
 
-macOS 15 veya üzeri gerekir. Apple Silicon (M serisi) için `arm64`, Intel için `x86_64` DMG'yi seç; açıp MyMovieList'i **Applications** klasörüne taşı. `4.2.1` kaynakları Sinematik Ana Sayfa lobisini, Özel 3D Rafları, doğrudan `myshelf.cloud` Google girişini, sergilenen 3D profil raflarını, interaktif sinema istatistiklerini, Letterboxd/IMDb içe aktarmayı, otomatik not kaydını, zamanlı eşitlemeyi ve paketlenmiş HTTPS sertifikalarını içerir. DMG dosyaları bu sürümden macOS iş akışıyla derlenir; bu betalar Apple tarafından noterlenmemiştir. [Mac derleme ve kurulum ayrıntıları](MACOS.md).
+macOS 15 veya üzeri gerekir. Apple Silicon (M serisi) için `arm64`, Intel için `x86_64` DMG'yi seç; açıp MyMovieList'i **Applications** klasörüne taşı. `4.2.2` kaynakları Ana Sayfa öncelikli ön-yüklemeyi, çift tamponlu Sana Özel önerilerini, canlı dinamik aramayı, Sinematik Ana Sayfa lobisini, Özel 3D Rafları, doğrudan `myshelf.cloud` Google girişini, sergilenen 3D profil raflarını, interaktif sinema istatistiklerini, Letterboxd/IMDb içe aktarmayı, otomatik not kaydını, zamanlı eşitlemeyi ve paketlenmiş HTTPS sertifikalarını içerir. DMG dosyaları bu sürümden macOS iş akışıyla derlenir; bu betalar Apple tarafından noterlenmemiştir. [Mac derleme ve kurulum ayrıntıları](MACOS.md).
 
 ## Web
 
@@ -38,12 +38,12 @@ Alan bazında değişiklik zamanları Web, Windows, Android ve macOS arasında t
 
 ## Neler yapabilirsin?
 
-- **Sinematik Ana Sayfa Lobisi (`/home`):** 4 filmlik Vizyon vitrini, anında arama, **Rafına Devam Et**, **Sıradaki İzleme Listesi**, Trendler, Dünyada Popüler, Vizyondakiler, Zamansız Klasikler, 12 film kareli **Tür Portalları** ve altın **Frekans Kadranı** ile 10 bölümlük kişisel sinema girişi.
+- **Sinematik Ana Sayfa Lobisi (`/home`) ve Canlı Dinamik Arama:** 4 filmlik Vizyon vitrini, yazarken afiş ve portrelerle anında açılan dinamik arama, **Rafına Devam Et**, **Sıradaki İzleme Listesi**, Trendler, Dünyada Popüler, Vizyondakiler, Zamansız Klasikler, 12 film kareli **Tür Portalları** ve altın **Frekans Kadranı** ile 10 bölümlük kişisel sinema girişi.
 - **Özel 3D Raflar ve Üç Kütüphane Modu (`Günlük → 3D Raf → Afişler`):** en fazla **5 özel isimli raf** oluştur, alt raf çubuğundan (`Tüm raflar` + `+ Yeni raf`) anında filtrele ve filmleri ışıklı ahşap kitaplık düzenleyicide sürükleyip sırala. Geniş ekran film sahneleri (**Günlük**), tam genişlik 60fps 3D kitap sırtları (**3D Raf**) ve çerçevesiz 2:3 galeri (**Afişler**) arasında akıcı geçiş yap.
 - **Doğrudan Google ile Giriş (`myshelf.cloud`):** Web, Windows ve Android’de üst çubuk, Giriş yap ve Hesap oluştur ekranlarından tek tıkla koyu cam Google girişi — PKCE ve güvenli HttpOnly oturumlarla, hesap zorunluluğu olmadan.
 - **Herkese Açık Vitrin ve Sergilenen 3D Raflar (`myshelf.cloud/u/<kullanıcı_adı>`):** en fazla 6 **Seçtiği film**i tek satır 6 sütunlu afiş görünümünde (ve `[Afişler | 3D Raf]` geçişiyle) sergile; istediğin özel rafları interaktif **3D Raf** olarak profiline ekle; ayrıca Favori Yönetmenler, Favori Oyuncular ve En Çok İzlenen Stüdyoları isteğe bağlı olarak aç — kendi **Profil → Vitrinim** ekranında da anında gör.
-- **Anlık Sayfa Geçişleri ve Titreşimsiz Kütüphane:** Ana Sayfa, Kütüphane ve Ayarlar arasında canlı DOM ile anlık geçiş, kalıcı SQLite Ana Sayfa önbelleği, pürüzsüz kayan sekme geçişleri ve arka planda otomatik çevrimdışı afiş/arkaplan/portre önbelleği.
-- **Orijinal / Türkçe İsimler ve Gerçek Türkçe Afişler:** yabancı filmleri orijinal adları ve afişleriyle (*The Godfather* veya *Baba*) izleme seçeneği — Türk yapımları (*Dağ*, *Dağ II*) ise her modda özgün Türkçe isimleri ve Türkçe afişleriyle görünür.
+- **Ana Sayfa Öncelikli Ön-Yükleme, Çift Tamponlu Sana Özel ve Anlık Geçişler:** Ana Sayfa öncelikli görsellerle önce yüklenir, ardından Kütüphane, Keşfet şeritleri, İstatistikler, Sosyal ve çift tamponlu **Sana Özel** (`0 ms` açılış, arkada hazırlanan sonraki 24 filmlik havuz ve doğal yenileme animasyonu) düşük öncelikle hazırlanır; canlı DOM geçişleri, kalıcı SQLite önbelleği ve çevrimdışı afiş önbelleğiyle birlikte.
+- **Orijinal / Türkçe İsimler ve Anında Türkçe Film Özetleri:** yabancı filmleri orijinal adları ve afişleriyle (*The Godfather* veya *Baba*) izlerken bile oyuncu/yönetmen, stüdyo, arama ve Sana Özel kartlarında Türkçe film konuları anında görünür — Türk yapımları (*Dağ*, *Dağ II*) her modda özgün Türkçe isimleri ve Türkçe afişleriyle gelir.
 - **İnteraktif Sinema İstatistikleri (`/stats`):** 53 haftalık tıklanabilir izleme ısı haritası (üzerine gelince o gün izlenen filmleri anlık gösterir), aylık dalga grafiği, haftanın günleri ekolayzır sütunları, altıgen kristal tür radarı, 10 basamaklı puan merdiveni, mini afişli 35mm on yıl şeritleri, 2×2 film süresi kartları, TMDB yönetmen/oyuncu portreleri, önbellekli stüdyo logoları, her grafiğe tıklayınca açılan **Film İnceleyici** penceresi ve cihazda üretilen **1080×1350 Sinema Pasaportu PNG** (kişisel notlar asla dahil edilmez).
 - **Boydan Boya Film Detayı ve Dinamik Özel Not Kasası:** tam ekran film sahnesi, satır içi 1–10 hızlı puanlama, Georgia serif not tipografisi, **40+ karakter otomatik not kaydı** ve notların yalnızca cihazda mı yoksa özel bulut hesabında mı saklandığını doğru gösteren dinamik kasa mührü.
 - **Letterboxd ve IMDb İçe Aktarma:** Letterboxd (`.zip`/`.csv`) veya IMDb (`.csv`) geçmişini **Ayarlar** üzerinden mevcut notlarını ve puanlarını bozmadan kütüphanene aktar.

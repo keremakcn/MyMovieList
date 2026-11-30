@@ -1,3 +1,51 @@
+# MyMovieList v4.2.2 — Home-First Pre-Warming, Double-Buffered For You & Mobile Polish
+
+## What's new
+
+- **Home-First Background Pre-Warming (Web, Desktop & Android):**
+  Home always loads first with prioritized hero artwork (`fetchpriority="high"`).
+  Once the initial view finishes painting, Library, Explore rails, Cinema Stats,
+  Social, and For You warm quietly in the background at low priority so tab
+  switching feels near-instant.
+- **Double-Buffered "For You" Recommendations & Web Synopses:**
+  opening **For You** renders immediately from the local cache (`0 ms`), while
+  the next 24-film candidate batch is prepared silently in the background.
+  Clicking **New suggestions** swaps in the pre-prepared picks after a brief,
+  natural refresh animation (`~550 ms`), skips redundant `tr-TR` title fetches
+  in Original Title mode, and displays full film synopses on Web cards too.
+- **Refreshed Mobile Interface (Web & Android):**
+  compact single-row glass header (`52px`, zero horizontal overflow on small
+  phones), side-by-side hero actions, and a 5-icon frosted bottom dock.
+
+## Updating
+
+Release filenames for `4.2.2`:
+
+- **Windows:** `MyMovieList-v4.2.2-windows.zip`, containing
+  `MyMovieList-v4.2.2.exe`. Close the previous app before replacing it.
+- **Android:** `MyMovieList-4.2.2-android-beta.1.apk`, `versionCode 19`.
+  Install the signed update over the previous app without uninstalling.
+  The matching `.aab` is ready for Google Play submission.
+- **Web:** live at [https://myshelf.cloud](https://myshelf.cloud).
+
+## Türkçe (v4.2.2)
+
+- **Ana Sayfa Öncelikli Arka Plan Ön-Yükleme (Web, Masaüstü ve Android):**
+  Uygulama ve web sitesi açılırken öncelik tamamen Ana Sayfa'ya verilir; ilk
+  ekran oturduktan sonra Kütüphane, Keşfet şeritleri, İstatistikler, Sosyal ve
+  Sana Özel düşük öncelikle arkada hazırlanarak sekmeler arası geçiş hızlandırılır.
+- **Çift Tamponlu "Sana Özel" Öneri Motoru ve Web Film Konuları:**
+  **Sana özel** sekmesi yerel önbellekten anında (`0 ms`) açılır; bir sonraki
+  24 filmlik havuz ve sıradaki öneri paketi arkada sessizce hazırlanır. **Yeni
+  öneriler** butonunda kısa ve doğal bir yenileme animasyonuyla (`~550 ms`)
+  hazır paket gelir; Orijinal Başlık modunda gereksiz `tr-TR` başlık sorguları
+  atlanır ve Web kartlarında artık filmlerin konuları da görünür.
+- **Yenilenen Mobil Arayüz (Web ve Android):**
+  Tek satırlı kompakt cam üst bar (`52px`, dar ekranlarda sıfır taşma), yan yana
+  ana butonlar ve 5 ikonlu alt navigasyon çubuğu.
+
+---
+
 # MyMovieList v4.2.1 — Dynamic Home Search & Instant Turkish Filmography Overviews
 
 ## What's new
