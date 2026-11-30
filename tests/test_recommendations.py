@@ -502,3 +502,32 @@ def test_small_pool_refresh_allows_repeats_without_duplicates(app):
     for _ in range(4):
         picks = service.recommend(refresh=True)["movies"]
         assert {m["tmdb_id"] for m in picks} == {10, 11, 12}
+
+
+
+def test_prepare_next_double_buffers_refresh_without_extra_tmdb_calls(app):
+    calls = mock_recommendations(app)
+    service = app.extensions["recommender"]
+    first = service.recommend()["movies"]
+    assert len(first) == 10
+    assert service.prepare_next("balanced") is True
+    calls.clear()
+    second = service.recommend(refresh=True)["movies"]
+    assert calls == [], "refresh should consume pre-buffered next_picks with zero TMDB calls"
+    assert len(second) == 10
+    assert {m["tmdb_id"] for m in second} != {m["tmdb_id"] for m in first}
+
+
+def test_original_title_mode_skips_tr_fetch_in_recommendations_api(app, client):
+    calls = mock_recommendations(app)
+    db = app.extensions["db"]
+    db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('ui_language','tr')")
+    db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('title_language','original')")
+    res = client.get("/api/recommendations")
+    assert res.status_code == 200
+    tr_calls = [
+        (p, params)
+        for p, params in calls
+        if p.startswith("movie/") and params.get("language") == "tr-TR"
+    ]
+    assert tr_calls == []

@@ -8,7 +8,9 @@ export function publicMovie(raw){
   if(!raw || !integer(raw.id))return null;
   const result={id:raw.id,title:raw.title,original_title:raw.original_title || raw.title,
     release_date:raw.release_date || '',original_language:raw.original_language,
-    poster_path:raw.poster_path,adult:!!raw.adult,vote_average:raw.vote_average ?? 0,vote_count:raw.vote_count ?? 0,
+    poster_path:raw.poster_path,backdrop_path:typeof raw.backdrop_path==='string'?raw.backdrop_path:null,
+    overview:typeof raw.overview==='string'?raw.overview.trim().slice(0,600):'',
+    adult:!!raw.adult,vote_average:raw.vote_average ?? 0,vote_count:raw.vote_count ?? 0,
     genre_ids:Array.isArray(raw.genre_ids)?raw.genre_ids:(raw.genres || []).map(g=>g.id)};
   if(!validCandidate(result))return null;
   const people=list=>(Array.isArray(list)?list:[]).filter(p=>integer(p?.id)).map(p=>({id:p.id,name:p.name,profile_path:p.profile_path,popularity:typeof p.popularity==='number'&&Number.isFinite(p.popularity)?p.popularity:0}));
@@ -41,6 +43,7 @@ export function createRecommender(store,fetchCatalog,{online=()=>navigator.onLin
     let incomplete=0;
     const cached=await batchMetadata(rows.map(row=>'recommendation-features:'+row.id));
     const enriched=rows.map(row=>cached['recommendation-features:'+row.id] || row);
+    if(budget<=0)return {rows:enriched,incomplete:0};
     const missing=enriched.filter(row=>!row.features_complete).slice(0,budget);
     if(online())for(let n=0;n<missing.length;n+=4){
       if(!isCurrent())throw Error('stale_view');
@@ -100,7 +103,58 @@ export function createRecommender(store,fetchCatalog,{online=()=>navigator.onLin
       title:row.title?.startsWith('TMDB #')?features.get(row.id)?.title || row.title:row.title,
       rating:row.rating,favorite:row.favorite}));
   }
-  async function recommend(owner,{mode='balanced',lang='en',refresh=false,isCurrent=()=>true,progress=()=>{}}={}){
+  async function localizeMovies(results,lang,titleMode,isCurrent,{fetchOverviews=false}={}){
+    const wantTurkishTitles=lang==='tr' && titleMode==='localized';
+    const wantTurkishFetch=(wantTurkishTitles || (lang==='tr' && fetchOverviews)) && online();
+    const metaKeys=results.flatMap(raw=>lang==='tr'?['tr:'+raw.id,'en:'+raw.id]:['en:'+raw.id]);
+    const cachedMeta=await batchMetadata(metaKeys);
+    if(!wantTurkishFetch){
+      return results.map(raw=>{
+        const trM=lang==='tr'?cachedMeta['tr:'+raw.id]:null;
+        const enM=cachedMeta['en:'+raw.id];
+        const overview=(trM?.overview || raw.overview || enM?.overview || '').trim();
+        const backdrop_path=raw.backdrop_path || trM?.backdrop_path || enM?.backdrop_path || null;
+        const title=lang==='tr' && raw.original_language==='tr'
+          ? raw.original_title
+          : (wantTurkishTitles ? (trM?.title || raw.title) : raw.title);
+        return {...raw,title,overview,backdrop_path,overview_lang:trM?.overview?'tr':(overview?'en':'')};
+      });
+    }
+    const localized=[];
+    for(let n=0;n<results.length;n+=4){
+      if(!isCurrent())throw Error('stale_view');
+      const batch=await Promise.all(results.slice(n,n+4).map(async raw=>{
+        let m=cachedMeta['tr:'+raw.id] || await store.metadata('tr:'+raw.id);
+        const enM=cachedMeta['en:'+raw.id];
+        if(m?.localized_language!=='tr' && online())try{
+          const translated=await fetchCatalog(`catalog/movie/${raw.id}?language=tr-TR`);
+          if(translated.id!==raw.id)throw Error('invalid_response');
+          m={...translated,localized_language:'tr'};await store.cacheMetadata('tr:'+raw.id,m);
+        }catch{}
+        const title=raw.original_language==='tr'
+          ? raw.original_title
+          : (wantTurkishTitles ? (m?.title || raw.title) : raw.title);
+        const overview=(m?.overview || raw.overview || enM?.overview || '').trim();
+        const backdrop_path=raw.backdrop_path || m?.backdrop_path || enM?.backdrop_path || null;
+        return {...raw,title,overview,backdrop_path,overview_lang:m?.overview?'tr':(overview?'en':'')};
+      }));
+      localized.push(...batch);
+    }
+    return localized;
+  }
+  async function recordHistory(owner,mode,ids){
+    if(!ids?.length)return;
+    await store.mutate(owner,w=>{
+      const prefs=preferenceState(w),history=Array.isArray(prefs.history[mode])?prefs.history[mode]:[];
+      prefs.history[mode]=[...history,...ids].slice(-50);
+    });
+  }
+  function adoptBuffer(owner,mode,entry){
+    if(!entry)return;
+    const picks=Array.isArray(entry.reserve) && entry.reserve.length ? entry.reserve : (entry.movies || []);
+    if(picks.length)sessions.set(owner+':'+mode,{picks,fingerprint:entry.fingerprint || ''});
+  }
+  async function recommend(owner,{mode='balanced',lang='en',titleMode='localized',refresh=false,isCurrent=()=>true,progress=()=>{},enrichBudget=24}={}){
     let work=await store.read(owner);
     progress('profile');let profile=buildProfile(await libraryEvidence(work,lang,isCurrent)),fingerprint=profileFingerprint(profile);
     if(!isCurrent())throw Error('stale_view');
@@ -110,7 +164,15 @@ export function createRecommender(store,fetchCatalog,{online=()=>navigator.onLin
     let current=sessions.get(key),unavailable=false;
     if(!current || refresh || current.picks.filter(m=>!excluded.has(m.id)).length<10){
       progress('catalog');const pool=await candidatePool(refresh,isCurrent);
-      progress('details');const enriched=await enrich(pool.rows,24,isCurrent);
+      progress('details');
+      let budget=enrichBudget;
+      if(!refresh && budget>0 && pool.rows.length>=40){
+        const existing=await batchMetadata(pool.rows.map(row=>'recommendation-features:'+row.id));
+        let readyCount=0;
+        for(const row of pool.rows)if(existing['recommendation-features:'+row.id]?.features_complete)readyCount++;
+        if(readyCount>=40)budget=0;
+      }
+      const enriched=await enrich(pool.rows,budget,isCurrent);
       unavailable=pool.unavailable || !!enriched.incomplete;
       if(!isCurrent())throw Error('stale_view');
       // A first cloud pull can finish while public metadata loads. Rank against
@@ -129,27 +191,32 @@ export function createRecommender(store,fetchCatalog,{online=()=>navigator.onLin
       current ||= {picks:[],fingerprint};sessions.set(key,current);
     }
     const results=current.picks.filter(m=>!excluded.has(m.id)).slice(0,10);
-    await store.mutate(owner,w=>{
-      const prefs=preferenceState(w),history=Array.isArray(prefs.history[mode])?prefs.history[mode]:[];
-      prefs.history[mode]=[...history,...results.map(m=>m.id)].slice(-50);
-    });
-    const localized=[];
-    for(let n=0;n<results.length;n+=4){
-      if(!isCurrent())throw Error('stale_view');
-      const batch=await Promise.all(results.slice(n,n+4).map(async raw=>{
-        let m=await store.metadata(lang+':'+raw.id);
-        if(lang==='tr' && m?.localized_language!=='tr' && online())try{
-          const translated=await fetchCatalog(`catalog/movie/${raw.id}?language=tr-TR`);
-          if(translated.id!==raw.id)throw Error('invalid_response');
-          m={...translated,localized_language:'tr'};await store.cacheMetadata('tr:'+raw.id,m);
-        }catch{}
-        const title=lang==='tr'&&raw.original_language==='tr'?raw.original_title:m?.title || raw.title;
-        return {...raw,title};
-      }));
-      localized.push(...batch);
-    }
-    return {movies:localized,profile,profile_changed:current.fingerprint!==fingerprint,unavailable};
+    await recordHistory(owner,mode,results.map(m=>m.id));
+    const localized=await localizeMovies(results,lang,titleMode,isCurrent);
+    return {movies:localized,reserve:current.picks,profile,fingerprint:current.fingerprint,profile_changed:current.fingerprint!==fingerprint,unavailable};
+  }
+  async function prepareNext(owner,{mode='balanced',lang='en',titleMode='localized',isCurrent=()=>true,avoidIds=[],fetchOverviews=false}={}){
+    let work=await store.read(owner);
+    const profile=buildProfile(await libraryEvidence(work,lang,isCurrent));
+    const fingerprint=profileFingerprint(profile);
+    if(!isCurrent())throw Error('stale_view');
+    const preferences=preferenceState(work);
+    const excluded=new Set([...Object.keys(work.entries).filter(k=>k.startsWith('tmdb:')).map(k=>Number(k.slice(5))),...(preferences.dismissed || [])]);
+    const pool=await candidatePool(true,isCurrent);
+    const enriched=await enrich(pool.rows,24,isCurrent);
+    const unavailable=pool.unavailable || !!enriched.incomplete;
+    if(!isCurrent())throw Error('stale_view');
+    const latest=await store.read(owner);
+    const latestPrefs=preferenceState(latest);
+    const latestExcluded=new Set([...Object.keys(latest.entries).filter(k=>k.startsWith('tmdb:')).map(k=>Number(k.slice(5))),...(latestPrefs.dismissed || [])]);
+    const previous=new Set([...Object.values(latestPrefs.history || {}).flat(),...avoidIds]);
+    for(const [savedKey,value] of sessions)if(savedKey.startsWith(owner+':'))for(const m of value.picks.slice(0,10))previous.add(m.id);
+    const ranked=await rankCandidates(enriched.rows,profile,{excluded:[...latestExcluded],mode,limit:Math.min(30,enriched.rows.length),previous:[...previous],seed:crypto.randomUUID()});
+    if(!isCurrent())throw Error('stale_view');
+    const results=ranked.filter(m=>!latestExcluded.has(m.id)).slice(0,10);
+    const localized=await localizeMovies(results,lang,titleMode,isCurrent,{fetchOverviews});
+    return {movies:localized,reserve:ranked,profile,fingerprint,profile_changed:false,unavailable};
   }
   async function dismiss(owner,id){if(!integer(id))throw Error('invalid_request');await store.mutate(owner,w=>{const preferences=preferenceState(w);preferences.dismissed=[...new Set([...preferences.dismissed,id])].slice(-10000);});}
-  return {recommend,dismiss};
+  return {recommend,prepareNext,adoptBuffer,recordHistory,dismiss};
 }

@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from threading import Thread
 
 from flask import (
     Blueprint,
@@ -51,9 +52,14 @@ def register_recommendations(app, db, tmdb, download_poster, service=None):
     @bp.post("/api/recommendations/refresh")
     @bp.get("/api/recommendations")
     def results():
-        data = dict(service.recommend(mode_value(), refresh=request.method == "POST"))
+        active_mode = mode_value()
+        locale = language()
+        title_lang_fn = app.extensions.get("title_language")
+        t_lang = title_lang_fn() if callable(title_lang_fn) else "original"
+        want_tr_fetch = locale == "tr" and t_lang == "localized"
+        data = dict(service.recommend(active_mode, refresh=request.method == "POST"))
         data["movies"] = catalog.present(
-            data["movies"], language(), fetch=language() == "tr"
+            data["movies"], locale, fetch=want_tr_fetch, title_language=t_lang
         )
         for movie in data["movies"]:
             movie["genre_tags"] = [
@@ -69,7 +75,22 @@ def register_recommendations(app, db, tmdb, download_poster, service=None):
                 movie["taste_hint"] = t("A discovery pick to broaden your selection.")
             else:
                 movie["taste_hint"] = ""
-        data["waiting"] = catalog.present(data["waiting"], language())
+        data["waiting"] = catalog.present(
+            data["waiting"], locale, title_language=t_lang
+        )
+        if not app.config.get("TESTING") and not data.get("errors"):
+            cloud = app.extensions.get("cloud")
+            target_rec = cloud.current().recommender if cloud is not None else service
+
+            def _bg_lookahead():
+                try:
+                    target_rec.prepare_next(active_mode)
+                except Exception:
+                    pass
+
+            Thread(
+                target=_bg_lookahead, name="rec-lookahead", daemon=True
+            ).start()
         return jsonify(
             profile_changed=data.get("profile_changed", False),
             html=render_template(

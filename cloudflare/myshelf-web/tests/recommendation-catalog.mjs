@@ -13,8 +13,10 @@ function fixture(){
   return {works,catalog,prefs,calls,store,fetchCatalog};
 }
 test('public feature projection strips personal fields and validates identity',()=>{
-  const data=publicMovie({...movie(1),note:'PRIVATE',rating:10,favorite:true,access_token:'SECRET'});
+  const data=publicMovie({...movie(1),overview:'A detective investigates a mystery.',backdrop_path:'/bg.jpg',note:'PRIVATE',rating:10,favorite:true,access_token:'SECRET'});
   for(const key of ['note','rating','favorite','access_token'])assert(!Object.hasOwn(data,key));
+  assert.equal(data.overview,'A detective investigates a mystery.');
+  assert.equal(data.backdrop_path,'/bg.jpg');
   assert.equal(publicMovie({...movie(1),adult:true}),null);
 });
 test('discovery requests are fixed public queries, cached and independent of private preferences',async()=>{
@@ -53,6 +55,30 @@ test('translated presentation preserves film identity and never changes the froz
   await service.recommend('guest',{lang:'tr'});
   assert.equal(f.calls.length,translatedCalls,'translated public metadata is reused');
   assert([...f.catalog.values()].every(v=>!Object.hasOwn(v,'rating')&&!Object.hasOwn(v,'note')));
+});
+
+test('original titleMode skips tr-TR fetches while keeping Turkish originals, and prepareNext pre-buffers distinct picks',async()=>{
+  const f=fixture();
+  const service=createRecommender(f.store,async path=>{
+    const raw=await f.fetchCatalog(path);
+    if(path.startsWith('catalog/discover/')){
+      const p=Number(new URLSearchParams(path.split('?')[1]).get('page') || 1);
+      return {results:Array.from({length:20},(_,i)=>{
+        const id=p*1000+i;
+        return i===0 ? {...movie(id),title:'Mountain '+id,original_title:'Dağ '+id,original_language:'tr'} : movie(id);
+      })};
+    }
+    return raw;
+  },{online:()=>true});
+  const first=await service.recommend('guest',{lang:'tr',titleMode:'original'});
+  assert.equal(first.movies.length,10);
+  assert.equal(f.calls.filter(c=>c.includes('language=tr-TR')).length,0,'original mode must skip tr-TR requests');
+  const trFilm=first.movies.find(m=>m.original_language==='tr');
+  if(trFilm)assert(trFilm.title.startsWith('Dağ '));
+  const nextBatch=await service.prepareNext('guest',{lang:'tr',titleMode:'original',avoidIds:first.movies.map(m=>m.id)});
+  assert.equal(nextBatch.movies.length,10);
+  assert.equal(f.calls.filter(c=>c.includes('language=tr-TR')).length,0);
+  assert.notDeepEqual(nextBatch.movies.map(m=>m.id),first.movies.map(m=>m.id));
 });
 
 test('learning can hydrate an incomplete library card without losing the personal signal',async()=>{

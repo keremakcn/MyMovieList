@@ -291,6 +291,7 @@ def create_app(config=None):
     @app.after_request
     def security_headers(response):
         if request.method == "POST" and response.status_code < 400:
+            _bump_library_revision()
             cloud.wake.set()
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
@@ -360,6 +361,157 @@ def create_app(config=None):
 
     _warmed_media_at = {}
     _warm_inflight = set()
+    _prewarm_lock = Lock()
+    _prewarm_at = {}
+    _prewarm_inflight = set()
+    _stats_cache_lock = Lock()
+    _stats_cache = {}
+    _library_rev = [0]
+
+    def _bump_library_revision():
+        with _stats_cache_lock:
+            _library_rev[0] += 1
+            _stats_cache.clear()
+
+    def _schedule_app_prewarm():
+        if app.config.get("TESTING"):
+            return
+        scope = cloud.scope()
+        locale = content_locale()
+        t_lang = title_language()
+        p_lang = provider_language()
+        key = (scope, locale, t_lang)
+        now = time.monotonic()
+        with _prewarm_lock:
+            if (now - _prewarm_at.get(key, 0.0)) < 480.0 or key in _prewarm_inflight:
+                return
+            _prewarm_at[key] = now
+            _prewarm_inflight.add(key)
+        target_lib = cloud.current()
+        target_db = target_lib.db
+        target_catalog = target_lib.catalog
+        target_rec = target_lib.recommender
+
+        def _warm_all():
+            try:
+                # Runs only after the initial screen finishes loading (/api/prewarm).
+                # 1. Pre-warm Explore (DiscoveryService rails into TMDB 30-min TTL cache)
+                try:
+                    from discovery import DiscoveryService
+
+                    local_discovery = DiscoveryService(tmdb, target_db)
+
+                    def _warm_col(col):
+                        try:
+                            local_discovery.feed(
+                                col, language=p_lang, page=1, limit=16
+                            )
+                        except Exception:
+                            pass
+
+                    with ThreadPoolExecutor(
+                        max_workers=4, thread_name_prefix="prewarm-disc"
+                    ) as pool:
+                        list(
+                            pool.map(
+                                _warm_col,
+                                (
+                                    "trending",
+                                    "popular",
+                                    "top-rated",
+                                    "classics",
+                                    "new-releases",
+                                ),
+                            )
+                        )
+                except Exception:
+                    pass
+
+                # 2. Pre-warm Cinema Stats & studio logo cache
+                try:
+                    rev_before = _library_rev[0]
+                    data = compute_cinema_stats(target_db, year=None)
+                    stats_view = build_stats_view_extras(target_db, data)
+                    top_studio_ids = [
+                        s["id"]
+                        for s in (data.get("top_studios") or [])
+                        if type(s.get("id")) is int and s["id"] > 0
+                    ]
+                    if top_studio_ids:
+                        logo_cache = {}
+                        cached_row = target_db.query(
+                            "SELECT value FROM settings WHERE key='studio_logo_cache'"
+                        )
+                        if cached_row:
+                            try:
+                                parsed = json.loads(cached_row[0]["value"] or "{}")
+                                if isinstance(parsed, dict):
+                                    logo_cache = parsed
+                            except (TypeError, ValueError):
+                                logo_cache = {}
+                        missing_ids = [
+                            sid
+                            for sid in top_studio_ids
+                            if str(sid) not in logo_cache
+                            and not (
+                                stats_view["studio_visuals"].get(str(sid), {}).get("logo_url")
+                            )
+                        ]
+                        if missing_ids:
+                            def _fetch_logo(sid):
+                                try:
+                                    prof = tmdb.get(f"company/{sid}")
+                                    return str(sid), (image_url(prof.get("logo_path"), "w185") or "")
+                                except TMDBError:
+                                    return str(sid), None
+                            with ThreadPoolExecutor(max_workers=4) as lp:
+                                fetched = list(lp.map(_fetch_logo, missing_ids))
+                            dirty = False
+                            for sid_k, lurl in fetched:
+                                if lurl is not None:
+                                    logo_cache[sid_k] = lurl
+                                    dirty = True
+                            if dirty:
+                                target_db.execute(
+                                    "INSERT OR REPLACE INTO settings(key, value) VALUES('studio_logo_cache', ?)",
+                                    json.dumps(logo_cache),
+                                )
+                    with _stats_cache_lock:
+                        if _library_rev[0] == rev_before:
+                            _stats_cache[(scope, None, locale)] = (
+                                rev_before,
+                                time.monotonic() + 300.0,
+                                data,
+                                stats_view,
+                            )
+                except Exception:
+                    pass
+
+                # 3. Pre-warm For You recommendations & lookahead next batch
+                if target_rec is not None:
+                    try:
+                        m_rows = target_db.query(
+                            "SELECT value FROM settings WHERE key='recommendation_mode'"
+                        )
+                        mode = m_rows[0]["value"] if m_rows else "balanced"
+                        if mode not in ("familiar", "balanced", "explore"):
+                            mode = "balanced"
+                        rec_data = target_rec.recommend(mode, refresh=False)
+                        if rec_data and rec_data.get("movies"):
+                            target_catalog.present(
+                                rec_data["movies"],
+                                locale,
+                                fetch=(locale == "tr" and t_lang == "localized"),
+                                title_language=t_lang,
+                            )
+                        target_rec.prepare_next(mode)
+                    except Exception:
+                        pass
+            finally:
+                with _prewarm_lock:
+                    _prewarm_inflight.discard(key)
+
+        Thread(target=_warm_all, name="app-startup-prewarm", daemon=True).start()
 
     def _auto_warm_media(*, force=False):
         if not media.enabled:
@@ -548,10 +700,10 @@ def create_app(config=None):
         def _startup_prewarm_home():
             try:
                 rows = device_db.query(
-                    "SELECT key, value FROM settings WHERE key IN ('language', 'title_language')"
+                    "SELECT key, value FROM settings WHERE key IN ('ui_language', 'language', 'title_language')"
                 )
                 cfg = {r["key"]: r["value"] for r in rows}
-                loc = cfg.get("language") or "en"
+                loc = cfg.get("ui_language") or cfg.get("language") or "en"
                 tl = cfg.get("title_language")
                 p_lang = "en-US" if (loc != "tr" or tl == "original") else "tr-TR"
                 disk = _read_home_feeds_disk(p_lang)
@@ -568,9 +720,14 @@ def create_app(config=None):
 
         Thread(target=_startup_prewarm_home, name="home-prewarm", daemon=True).start()
 
+    @app.get("/api/prewarm")
+    def api_prewarm():
+        _auto_warm_media()
+        _schedule_app_prewarm()
+        return jsonify(ok=True), 202
+
     @app.get("/home")
     def home():
-        _auto_warm_media()
         locale = content_locale()
         t_lang = title_language()
         p_lang = provider_language()
@@ -1504,7 +1661,26 @@ def create_app(config=None):
             parsed = int(raw_year)
             if 1800 <= parsed <= 2200:
                 selected_year = parsed
-        data = compute_cinema_stats(db, year=selected_year)
+        stats_cache_key = (cloud.scope(), selected_year, content_locale())
+        cached_stats = None
+        if not app.config.get("TESTING"):
+            with _stats_cache_lock:
+                entry = _stats_cache.get(stats_cache_key)
+                if entry and entry[0] == _library_rev[0] and entry[1] > time.monotonic():
+                    cached_stats = (entry[2], entry[3])
+        if cached_stats is not None:
+            data, stats_view = cached_stats
+        else:
+            data = compute_cinema_stats(db, year=selected_year)
+            stats_view = build_stats_view_extras(db, data)
+            if not app.config.get("TESTING"):
+                with _stats_cache_lock:
+                    _stats_cache[stats_cache_key] = (
+                        _library_rev[0],
+                        time.monotonic() + 300.0,
+                        data,
+                        stats_view,
+                    )
         # Enrich archive milestone records with cached backdrops (zero network calls).
         record_ids = [
             film["id"]
@@ -1547,7 +1723,6 @@ def create_app(config=None):
                     "year": chosen.get("year"),
                     "movie_id": chosen["id"],
                 }
-        stats_view = build_stats_view_extras(db, data)
         top_studio_ids = [
             s["id"]
             for s in (data.get("top_studios") or [])

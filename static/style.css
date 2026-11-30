@@ -8522,8 +8522,12 @@ img.company-logo { object-fit: contain; background: #eeecf4; padding: 14px; }
         padding: 8px 12px;
         border-radius: 0 0 16px 16px;
     }
-    .topbar-actions { width: 100%; justify-content: space-between; gap: 8px; }
+    .topbar-actions { width: 100%; justify-content: space-between; gap: 8px; flex-wrap: nowrap; }
+    .topbar-search { flex: 0 1 auto; min-width: 0; }
     .topbar-search kbd, .view-toggle-label { display: none; }
+    .topbar-auth { gap: 6px; flex-shrink: 0; }
+    .topbar-auth a { font-size: 0.76rem; white-space: nowrap; }
+    .topbar-auth .topbar-register { padding: 6px 10px; }
     .app-header { padding: 20px; }
     .header-actions { width: 100%; justify-content: space-between; }
 
@@ -8651,6 +8655,10 @@ img.company-logo { object-fit: contain; background: #eeecf4; padding: 14px; }
     input, textarea, select { font-size: 16px; }
 }
 
+@media (max-width: 440px) {
+    .topbar-search { width: 34px; height: 34px; padding: 0; justify-content: center; border-radius: 999px; }
+    .topbar-search span { display: none; }
+}
 @media (max-width: 380px) {
     .workspace { padding: 0 12px; }
     .discovery-genre-tiles { grid-template-columns: 1fr; }

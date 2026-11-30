@@ -29,16 +29,64 @@
             });
         }
 
+        const initialLoadingMarkup = region.innerHTML;
+        const REC_WARM_KEY = 'mml-rec-warm-v1';
+        const libScope = document.querySelector('meta[name="library-scope"]')?.content || '';
+        const uiLang = document.documentElement.lang || 'en';
+        const clearRecWarm = () => { try { sessionStorage.removeItem(REC_WARM_KEY); } catch (_) {} };
+        const readRecWarm = () => {
+            try {
+                const raw = sessionStorage.getItem(REC_WARM_KEY);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.scope === libScope && parsed.lang === uiLang && parsed.expires > Date.now() && typeof parsed.html === 'string') {
+                    return parsed.html;
+                }
+            } catch (_) {}
+            return null;
+        };
+        const writeRecWarm = html => {
+            try {
+                sessionStorage.setItem(REC_WARM_KEY, JSON.stringify({
+                    scope: libScope,
+                    lang: uiLang,
+                    html,
+                    expires: Date.now() + 180000
+                }));
+            } catch (_) {}
+        };
+
         async function load(fresh = false) {
             if (loading) { refreshPending = true; return; }
+            if (fresh) clearRecWarm();
+            else {
+                const warmHtml = readRecWarm();
+                if (warmHtml) {
+                    region.innerHTML = warmHtml;
+                    region.setAttribute('aria-busy', 'false');
+                    refreshButton.disabled = false;
+                    return;
+                }
+            }
             loading = true; region.setAttribute('aria-busy', 'true');
             refreshButton.disabled = true;
             refreshLabel.textContent = fresh ? t('Refreshing…') : t('New suggestions');
             refreshStatus.textContent = '';
+            const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const minSpinMs = fresh ? (reduceMotion ? 150 : 550) : 0;
+            const prevHtml = fresh ? region.innerHTML : null;
+            if (fresh && initialLoadingMarkup) {
+                region.innerHTML = initialLoadingMarkup;
+            }
             try {
-                const data = await read(await window.MovieListHTTP.fetch(fresh ? '/api/recommendations/refresh' : '/api/recommendations', fresh ? {method: 'POST', headers: {'X-CSRF-Token': csrf}} : {}));
+                const fetchTask = window.MovieListHTTP.fetch(fresh ? '/api/recommendations/refresh' : '/api/recommendations', fresh ? {method: 'POST', headers: {'X-CSRF-Token': csrf}} : {}).then(read);
+                const [data] = await Promise.all([
+                    fetchTask,
+                    minSpinMs ? new Promise(resolve => setTimeout(resolve, minSpinMs)) : Promise.resolve()
+                ]);
                 region.innerHTML = data.html; // Escaped same-origin Jinja fragment.
-                if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                writeRecWarm(data.html);
+                if (!reduceMotion) {
                     region.querySelectorAll('.deal-card').forEach((card, idx) => {
                         card.animate([
                             {opacity: 0, transform: 'translateY(18px) rotate(-1.2deg) scale(0.96)'},
@@ -51,7 +99,11 @@
                     target.focus(); restorePickFocus = false;
                 }
             } catch (error) {
-                if (fresh) { refreshStatus.textContent = error.message; return; }
+                if (fresh) {
+                    if (prevHtml) region.innerHTML = prevHtml;
+                    refreshStatus.textContent = error.message;
+                    return;
+                }
                 const message = document.createElement('p'); message.className = 'form-error'; message.textContent = error.message;
                 const retry = document.createElement('button'); retry.type = 'button'; retry.dataset.recommendationRetry = ''; retry.textContent = t('Try again');
                 region.replaceChildren(message, retry);
@@ -76,6 +128,7 @@
                         body: fd,
                         headers: {'X-CSRF-Token': csrf, Accept: 'application/json'}
                     }));
+                    clearRecWarm();
                     load(false);
                 } catch (error) {
                     refreshStatus.textContent = error.message;
@@ -84,13 +137,14 @@
         }
         refreshButton.addEventListener('click', () => { if (!loading) load(true); });
         document.addEventListener('library-movie-added', event => {
+            clearRecWarm();
             restorePickFocus = restorePickFocus || event.detail.restoreFocus;
             const id = event.detail.tmdbId;
             const card = [...region.querySelectorAll('.library-action')].find(node => node.dataset.tmdbId === String(id))?.closest('.recommendation-item');
             if (card) card.remove();
             load();
         });
-        region.addEventListener('click', event => { if (event.target.closest('[data-recommendation-retry]')) load(); });
+        region.addEventListener('click', event => { if (event.target.closest('[data-recommendation-retry]')) { clearRecWarm(); load(); } });
         region.addEventListener('submit', async event => {
             const form = event.target.closest('[data-dismiss-pick]');
             if (!form) return;
@@ -99,6 +153,7 @@
             button.disabled = true;
             try {
                 await read(await window.MovieListHTTP.fetch(form.action, {method: 'POST', body: new FormData(form), headers: {'X-CSRF-Token': csrf, Accept: 'application/json'}}));
+                clearRecWarm();
                 const card = form.closest('.recommendation-item');
                 const notice = document.createElement('div'); notice.className = 'taste-invitation';
                 const text = document.createElement('p'); text.textContent = t('Suggestion hidden. Other films in this genre are unaffected.');

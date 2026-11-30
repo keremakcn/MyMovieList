@@ -11,7 +11,7 @@
                  id="home-ambient-bg-img"
                  src="{{ hero_bg }}"
                  alt=""
-                 loading="eager"
+                 fetchpriority="low"
                  decoding="async">
         </div>
     {% endif %}
@@ -29,7 +29,7 @@
                      data-spotlight-bg
                      src="{{ hero_backdrop_src }}"
                      alt=""
-                     loading="eager"
+                     fetchpriority="high"
                      decoding="async">
             {% endif %}
         </div>
@@ -103,7 +103,7 @@
                                 {% if film.poster_url %}
                                     <img src="{{ film.poster_url }}"
                                          alt=""
-                                         loading="{{ 'eager' if loop.index0 < 2 else 'lazy' }}"
+                                         {% if loop.first %}fetchpriority="high"{% else %}loading="{{ 'eager' if loop.index0 < 2 else 'lazy' }}"{% endif %}
                                          decoding="async">
                                 {% else %}
                                     <span class="poster-placeholder">◈</span>

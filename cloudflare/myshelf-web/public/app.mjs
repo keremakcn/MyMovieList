@@ -38,6 +38,7 @@ function setTitleMode(mode,{silent=false}={}){
   state.titleMode=mode;
   state.titleModeChosen=true;
   try{localStorage.setItem('myshelf-title-mode',mode);}catch{}
+  community?.invalidateRecommendations?.(state.owner,{clearCurrent:true});
   if(!silent)toast(t(mode==='original' ? 'titleModeSavedOrig' : 'titleModeSavedLoc'));
   render();
   if($('#movie-dialog')?.open && state.detail)movie(state.detail.id,state.detail.key);
@@ -154,7 +155,21 @@ function pickLivingBackdrop(activeEntries,meta,lang){
   return chosen;
 }
 
-const community=createCommunityPages({state,store,api,t,e,image,card,render:()=>render(),navigate,errorText,toast});
+const bgApi=(path,body,owner=state.owner)=>api(path,body,owner,{priority:'low'});
+const community=createCommunityPages({state,store,api,bgApi,t,e,image,card,render:()=>render(),navigate,errorText,toast});
+const discoverCache=new Map();
+const DISCOVER_CACHE_TTL=3*60*1000;
+function cachedCatalogFetch(path,{background=false}={}){
+  const now=Date.now();
+  const hit=discoverCache.get(path);
+  if(hit && hit.expires>now)return Promise.resolve(hit.data);
+  const client=background ? bgApi : api;
+  return client('catalog/'+path).then(data=>{
+    if(discoverCache.size>24)discoverCache.delete(discoverCache.keys().next().value);
+    discoverCache.set(path,{data,expires:Date.now()+DISCOVER_CACHE_TTL});
+    return data;
+  });
+}
 const statsPage=createStatsPage({state,store,t,e,image,toast,openMovie:(id,key)=>movie(id,key),setPageBackdrop,pickLivingBackdrop,resolveLibraryWorkspace,mergeSampleMeta,catalog});
 const importUi=createImportUI({state,store,api,t,e,queueSync,render:()=>render(),toast,navigate});
 
@@ -171,9 +186,9 @@ function toast(text,{countdown=false}={}){
   toastTimer=setTimeout(()=>el.classList.remove('visible'),countdown ? 7000 : 4500);
 }
 function errorText(error){return t(error?.code || error?.message)===(error?.code || error?.message) ? t('genericError') : t(error.code || error.message);}
-async function api(path,body,owner=state.owner){
+async function api(path,body,owner=state.owner,{priority}={}){
   let response;
-  try{response=await fetch('/api/'+path,{method:body===undefined ? 'GET' : 'POST',credentials:'same-origin',signal:AbortSignal.timeout(15000),headers:{...(body===undefined ? {} : {'Content-Type':'application/json','X-MyShelf-Client':'web-v1'}),...(owner!=='guest' ? {'X-MyShelf-Owner':owner} : {})},body:body===undefined ? undefined : JSON.stringify(body)});}catch{const err=Error('cloud_unavailable');err.code='cloud_unavailable';throw err;}
+  try{response=await fetch('/api/'+path,{method:body===undefined ? 'GET' : 'POST',credentials:'same-origin',signal:AbortSignal.timeout(15000),...(priority ? {priority} : {}),headers:{...(body===undefined ? {} : {'Content-Type':'application/json','X-MyShelf-Client':'web-v1'}),...(owner!=='guest' ? {'X-MyShelf-Owner':owner} : {})},body:body===undefined ? undefined : JSON.stringify(body)});}catch{const err=Error('cloud_unavailable');err.code='cloud_unavailable';throw err;}
   let value;try{value=await response.json();}catch{throw Error('invalid_response');}
   if(!response.ok){const err=Error(value.error || 'genericError');err.code=value.error;err.status=response.status;throw err;}return value;
 }
@@ -421,7 +436,8 @@ async function home(view){
     (async()=>{
       try{
         const catKey=catalogLangKey();
-        const response=await api(`catalog/trending/movie/week?language=${catalogLangParam()}`);
+        const trendPath=`trending/movie/week?language=${catalogLangParam()}&page=1`;
+        const response=await cachedCatalogFetch(trendPath);
         if(view!==state.view)return;
         weekly=(response.results || []).filter(m=>!m.adult).slice(0,12);
         $('#home-films').innerHTML=weekly.map((m,i)=>card(m,work,'',i)).join('');
@@ -448,10 +464,10 @@ async function refreshHero(view=state.view){
 }
 function showHero(films,day){
   const stage=$('#hero-posters');stage.dataset.day=day;
-  stage.innerHTML=films.map((m,i)=>{const title=displayMovieTitle(m,'',{mode:state.titleMode});return `<a class="hero-poster ${i===0?'is-active':''}" href="/movie/${m.id}" data-route aria-label="${e(title+' · '+t('filmDetails'))}"><img src="${image(m.poster_path,'w500')}" alt="${e(title)}" width="500" height="750" decoding="async"><span class="hero-poster-open" aria-hidden="true">↗</span></a>`;}).join('');
+  stage.innerHTML=films.map((m,i)=>{const title=displayMovieTitle(m,'',{mode:state.titleMode});return `<a class="hero-poster ${i===0?'is-active':''}" href="/movie/${m.id}" data-route aria-label="${e(title+' · '+t('filmDetails'))}"><img src="${image(m.poster_path,'w500')}" alt="${e(title)}" width="500" height="750"${i===0?' fetchpriority="high"':''} decoding="async"><span class="hero-poster-open" aria-hidden="true">↗</span></a>`;}).join('');
   const links=[...stage.children],captionTitle=$('#hero-caption-title'),captionMeta=$('#hero-caption-meta'),bdBox=$('#hero-spotlight-backdrop'),detailLink=$('#hero-spotlight-link');
   let activeIndex=0;
-  const activate=index=>{
+  const activate=(index,{initial=false}={})=>{
     if(index<0 || index>=films.length)return;
     activeIndex=index;
     links.forEach((item,i)=>item.classList.toggle('is-active',i===index));
@@ -466,6 +482,7 @@ function showHero(films,day){
         bdBox.dataset.src=url;
         const img=document.createElement('img');
         img.src=url;img.alt='';img.decoding='async';
+        if(initial)img.fetchPriority='high';
         bdBox.replaceChildren(img);
       }
       cinemaUx?.setAmbientSeed(filmTitle);
@@ -475,7 +492,7 @@ function showHero(films,day){
     link.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch')activate(i);});
     link.addEventListener('focus',()=>activate(i));
   });
-  activate(activeIndex);
+  activate(activeIndex,{initial:true});
 }
 
 async function moviePage(id,view){
@@ -508,7 +525,7 @@ async function loadDiscover(view=state.view){
   const catKey=catalogLangKey();
   path+=(path.endsWith('?') || path.endsWith('&') ? '' : '&')+'language='+catalogLangParam()+'&page='+state.page;
   try{
-    const response=await api('catalog/'+path);if(view!==state.view)return;
+    const response=state.query ? await api('catalog/'+path) : await cachedCatalogFetch(path);if(view!==state.view)return;
     const films=(response.results || []).filter(m=>!m.adult);state.results=state.page===1 ? films : [...state.results,...films];
     const unique=[...new Map(state.results.map(m=>[m.id,m])).values()],work=await store.read(state.owner);
     $('#discover-grid').innerHTML=unique.length ? unique.map((m,i)=>card(m,work,'',i)).join('') : `<div class="empty"><h2>${t('emptySearch')}</h2><p>${t('emptySearchp')}</p></div>`;
@@ -738,7 +755,7 @@ async function submitAuth(form){
   const a=state.auth,fd=new FormData(form),button=form.querySelector('[type=submit]');button.disabled=true;$('#auth-error').textContent='';
   try{
     if(a.flow==='signin'){
-      await api('auth/signin',{email:fd.get('email'),password:fd.get('password')});await session();$('#auth-dialog').close();retryAt=0;queueSync();navigate('/library');
+      await api('auth/signin',{email:fd.get('email'),password:fd.get('password')});await session();$('#auth-dialog').close();retryAt=0;queueSync();navigate('/library');scheduleWebPrewarm();
     }else if(a.step==='email'){
       if(a.flow==='signup' && !fd.get('accept_terms'))throw Error('termsRequired');
       a.email=fd.get('email');await api('auth/begin-'+(a.flow==='signup'?'signup':'recovery'),{email:a.email});a.step='code';authRender();
@@ -947,8 +964,11 @@ async function runSync(){
         if(reply.status==='conflict')toast(t('privacyChanged'));
       }
       state.error=null;failures=0;retryAt=0;
-      if(owner===state.owner && (['/library','/profile','/people'].includes(location.pathname) || location.pathname==='/recommendations' && !equal(work.entries,(await store.read(owner)).entries)))await render();
-      if(store.pending(await store.read(owner)) || Date.now()>=peopleRetryAt && peoplePending(await store.read(owner)))queueSync();
+      const latestAfterSync=await store.read(owner);
+      const entriesChanged=!equal(work.entries,latestAfterSync.entries);
+      if(entriesChanged)community.invalidateRecommendations(owner);
+      if(owner===state.owner && (['/library','/profile','/people'].includes(location.pathname) || location.pathname==='/recommendations' && entriesChanged))await render();
+      if(store.pending(latestAfterSync) || Date.now()>=peopleRetryAt && peoplePending(latestAfterSync))queueSync();
     }catch(err){state.error=err.code || err.message;failures++;retryAt=Date.now()+Math.min(1800000,30000*2**Math.min(failures-1,5));}
     finally{state.syncing=false;await updateStatus();}
   };
@@ -960,6 +980,7 @@ function switchLanguage(){
   localStorage.setItem('myshelf-language',state.lang);
   translateShell();
   render();
+  scheduleWebPrewarm();
   if($('#movie-dialog').open)movie(state.detail.id,state.detail.key);
 }
 
@@ -1035,11 +1056,11 @@ async function click(event){
   if(button.dataset.custom){await movie(null,button.dataset.custom);return;}
   if(button.dataset.add){
     const id=Number(button.dataset.add),owner=state.owner;button.disabled=true;
-    try{if(owner==='guest')setGuestMode(true);await store.add(owner,id);catalog(id).catch(()=>{});toast(t('added'));queueSync();if($('#movie-dialog').open && state.detail?.id===id)await movie(id);else await render();}finally{button.disabled=false;}return;
+    try{if(owner==='guest')setGuestMode(true);await store.add(owner,id);community.invalidateRecommendations(owner);catalog(id).catch(()=>{});toast(t('added'));queueSync();if($('#movie-dialog').open && state.detail?.id===id)await movie(id);else await render();}finally{button.disabled=false;}return;
   }
   if(button.dataset.addWatched){
     const id=Number(button.dataset.addWatched),owner=state.owner;button.disabled=true;
-    try{if(owner==='guest')setGuestMode(true);const today=new Date().toISOString().slice(0,10);await store.add(owner,id);await store.edit(owner,'tmdb:'+id,{status:'Watched',watched_date:today});catalog(id).catch(()=>{});toast(t('added'));queueSync();await render();}finally{button.disabled=false;}return;
+    try{if(owner==='guest')setGuestMode(true);const today=new Date().toISOString().slice(0,10);await store.add(owner,id);await store.edit(owner,'tmdb:'+id,{status:'Watched',watched_date:today});community.invalidateRecommendations(owner);catalog(id).catch(()=>{});toast(t('added'));queueSync();await render();}finally{button.disabled=false;}return;
   }
   if(button.dataset.filter){state.filter=button.dataset.filter;state.libraryPage=1;withTransition(()=>render());return;}
   if(button.dataset.discover){state.discover=button.dataset.discover;state.discoverGenre=0;state.query='';state.page=1;await render();return;}
@@ -1108,15 +1129,16 @@ async function click(event){
   }else if(action==='edit-profile')editProfile();
   else if(action==='resend'){button.disabled=true;try{await api('auth/begin-'+(state.auth.flow==='signup'?'signup':'recovery'),{email:state.auth.email});toast(t('sendCode'));}finally{button.disabled=false;}}
   else if(action==='signout'){
+    const prevOwner=state.owner;
     const pDialog=$('#profile-dialog');
     if(pDialog){pDialog.dataset.locked='';const cb=pDialog.querySelector('.dialog-close');if(cb)cb.hidden=false;if(pDialog.open)pDialog.close();}
-    await api('auth/signout',{});state.user=null;state.owner='guest';state.libraryPage=1;state.error=null;await store.pref('last-account',null);navigate('/');header();
+    await api('auth/signout',{});community.invalidateRecommendations(prevOwner);state.user=null;state.owner='guest';state.libraryPage=1;state.error=null;await store.pref('last-account',null);navigate('/');header();scheduleWebPrewarm();
   }else if(action==='export'){
     const doc=await store.exportLibrary(state.owner),url=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='MyMovieList-library.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast(t('exported'));
-  }else if(action==='copy-guest'){await store.copyGuest(state.owner);toast(t('copied'));queueSync();await render();}
+  }else if(action==='copy-guest'){await store.copyGuest(state.owner);community.invalidateRecommendations(state.owner);toast(t('copied'));queueSync();await render();}
   else if(action==='remove'){
-    const {owner,key}=state.detail;if(owner!==state.owner)throw Error('account_changed');await store.edit(owner,key,{deleted_at:iso()});$('#movie-dialog').close();toast(t('removed'),{countdown:true});state.undo={owner,key};const undoBtn=Object.assign(document.createElement('button'),{textContent:' '+t('undo'),className:'quiet red'});undoBtn.dataset.action='undo';$('#toast').insertBefore(undoBtn,$('#toast').querySelector('.toast-timer-bar'));queueSync();await render();
-  }else if(action==='undo' && state.undo?.owner===state.owner){await store.edit(state.owner,state.undo.key,{deleted_at:null});state.undo=null;queueSync();await render();toast(t('savedChanges'));}
+    const {owner,key}=state.detail;if(owner!==state.owner)throw Error('account_changed');await store.edit(owner,key,{deleted_at:iso()});community.invalidateRecommendations(owner);$('#movie-dialog').close();toast(t('removed'),{countdown:true});state.undo={owner,key};const undoBtn=Object.assign(document.createElement('button'),{textContent:' '+t('undo'),className:'quiet red'});undoBtn.dataset.action='undo';$('#toast').insertBefore(undoBtn,$('#toast').querySelector('.toast-timer-bar'));queueSync();await render();
+  }else if(action==='undo' && state.undo?.owner===state.owner){await store.edit(state.owner,state.undo.key,{deleted_at:null});community.invalidateRecommendations(state.owner);state.undo=null;queueSync();await render();toast(t('savedChanges'));}
   else if(action==='save-showcase'){
     const current=await store.read(state.owner),publish=$('#share-public').checked;
     const showPeople=Boolean($('#share-people')?.checked);
@@ -1193,7 +1215,7 @@ document.addEventListener('submit',async event=>{
       if(state.detail.owner!==state.owner)throw Error('account_changed');const data=new FormData(form);
       const submitted={status:data.get('status'),rating:data.get('rating')?Number(data.get('rating')):null,note:data.get('note') || null,favorite:data.has('favorite'),watched_date:data.get('watched_date') || null};
       const changed=Object.fromEntries(Object.entries(submitted).filter(([k,v])=>!equal(v,state.detail.initial?.[k])));
-      await store.edit(state.owner,state.detail.key,changed);Object.assign(state.detail.initial,changed);toast(t('savedChanges'));queueSync();await render();
+      await store.edit(state.owner,state.detail.key,changed);community.invalidateRecommendations(state.owner);Object.assign(state.detail.initial,changed);toast(t('savedChanges'));queueSync();await render();
     }else if(form.id==='profile-setup-form'){
       const errEl=$('#profile-setup-error');
       const btn=form.querySelector('[type=submit]');
@@ -1255,7 +1277,7 @@ document.addEventListener('change',async event=>{
       return;
     }
     if(event.target.id==='import-file'){
-      const file=event.target.files[0];if(!file)return;if(file.size>8*1024*1024)throw Error('invalid_import');const doc=JSON.parse(await file.text());await store.importLibrary(state.owner,doc);queueSync();await render();toast(t('imported'));
+      const file=event.target.files[0];if(!file)return;if(file.size>8*1024*1024)throw Error('invalid_import');const doc=JSON.parse(await file.text());await store.importLibrary(state.owner,doc);community.invalidateRecommendations(state.owner);queueSync();await render();toast(t('imported'));
     }else if(event.target.id==='sync-enabled'){await store.mutate(state.owner,w=>w.enabled=event.target.checked);retryAt=0;queueSync();await updateStatus();}
   }catch(err){toast(errorText(err));}
 });
@@ -1331,7 +1353,70 @@ try{
   if(err.status===401){state.user=null;state.owner='guest';state.libraryPage=1;await store.pref('last-account',null);}
   else{const last=await store.pref('last-account');if(last){state.user=last;state.owner=last.id;state.libraryPage=1;}state.error=err.code || 'cloud_unavailable';}
 }
-translateShell();renderCookieNotice();queueSync();await render();
+let prewarmToken=0;
+function scheduleBackgroundTask(fn){
+  if(window.scheduler && typeof window.scheduler.postTask==='function'){
+    window.scheduler.postTask(fn,{priority:'background'}).catch(()=>{});
+  }else{
+    setTimeout(fn,0);
+  }
+}
+function waitForHomeVisualReady(maxWaitMs=2200){
+  const imgs=[$('#hero-spotlight-backdrop img'),...document.querySelectorAll('#hero-posters img')].filter(Boolean);
+  const pending=imgs.filter(img=>!img.complete);
+  const settleImages=pending.length
+    ? Promise.race([
+        Promise.allSettled(pending.map(img=>new Promise(resolve=>{
+          img.addEventListener('load',resolve,{once:true});
+          img.addEventListener('error',resolve,{once:true});
+        }))),
+        new Promise(resolve=>setTimeout(resolve,maxWaitMs)),
+      ])
+    : Promise.resolve();
+  return settleImages.then(()=>new Promise(resolve=>{
+    requestAnimationFrame(()=>requestAnimationFrame(resolve));
+  }));
+}
+function scheduleWebPrewarm({deferSync=false}={}){
+  if(!navigator.onLine)return;
+  const token=++prewarmToken;
+  waitForHomeVisualReady().then(()=>{
+    if(token!==prewarmToken || !navigator.onLine)return;
+    scheduleBackgroundTask(async()=>{
+      if(token!==prewarmToken || !navigator.onLine)return;
+      // Strictly Home-first: only after Home hero & posters finish painting do we
+      // start cloud sync and warm secondary tabs one-by-one with priority:'low'.
+      if(deferSync)queueSync();
+      if(location.pathname!=='/discover'){
+        const trendPath=`trending/movie/week?language=${catalogLangParam()}&page=1`;
+        await cachedCatalogFetch(trendPath,{background:true}).catch(()=>{});
+      }
+      if(token!==prewarmToken || !navigator.onLine)return;
+      if(location.pathname!=='/social'){
+        await community.prewarm('social');
+      }
+      if(token!==prewarmToken || !navigator.onLine)return;
+      if(location.pathname!=='/recommendations'){
+        setTimeout(()=>{
+          if(token===prewarmToken && navigator.onLine){
+            scheduleBackgroundTask(()=>community.prewarm('recommendations'));
+          }
+        },500);
+      }
+    });
+  });
+}
+document.addEventListener('pointerover',event=>{
+  if(event.pointerType==='touch')return;
+  const link=event.target.closest?.('nav a[data-route]');
+  if(!link)return;
+  if(link.pathname==='/recommendations')community.prewarm('recommendations');
+  else if(link.pathname==='/social')community.prewarm('social');
+  else if(link.pathname==='/discover')cachedCatalogFetch(`trending/movie/week?language=${catalogLangParam()}&page=1`,{background:true}).catch(()=>{});
+},{passive:true});
+
+translateShell();renderCookieNotice();await render();
+scheduleWebPrewarm({deferSync:true});
 if(new URLSearchParams(location.search).get('google')==='failed'){
   history.replaceState({},'',location.pathname);
   auth('signin');

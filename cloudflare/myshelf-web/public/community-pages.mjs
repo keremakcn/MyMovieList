@@ -5,11 +5,203 @@ import {displayMovieTitle} from './library-model.mjs';
 const trGenres={28:'Aksiyon',12:'Macera',16:'Animasyon',35:'Komedi',80:'Suç',99:'Belgesel',18:'Dram',10751:'Aile',14:'Fantastik',36:'Tarih',27:'Korku',10402:'Müzik',9648:'Gizem',10749:'Romantik',878:'Bilim-Kurgu',10770:'TV Filmi',53:'Gerilim',10752:'Savaş',37:'Western'};
 const freqByMode={familiar:'88.4 MHz',balanced:'96.2 MHz',explore:'104.8 MHz'};
 
-export function createCommunityPages({state,store,api,t,e,image,card,render,navigate,errorText,toast}){
+export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,render,navigate,errorText,toast}){
   const recommender=createRecommender(store,api);
+  const bgRecommender=bgApi===api ? recommender : createRecommender(store,bgApi);
   let mode='balanced',refresh=false,requestNumber=0;
+  const REC_TTL=12*60*60*1000,SOCIAL_TTL=2*60*1000;
+  const BUFFER_PREFIX='rec-buffer-v2:';
+  const recCache=new Map(),recInflight=new Map();
+  const nextCache=new Map(),nextInflight=new Map();
+  const socialCache=new Map(),socialInflight=new Map();
+  const warmedKeys=new Set();
   const date=value=>new Intl.DateTimeFormat(state.lang==='tr'?'tr-TR':'en-US',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
   const skeleton=(label='recommendLoading')=>`<div class="recommendation-loading" role="status"><span class="spinner"></span><p>${t(label)}</p></div>`;
+  const currentTitleMode=()=>state.titleMode || 'original';
+  const cacheKeyFor=(owner,reqMode,lang,tMode)=>`${owner}:${reqMode}:${lang}:${tMode}`;
+
+  async function readBuffer(owner){
+    try{return (await store.pref(BUFFER_PREFIX+owner)) || {};}catch{return {};}
+  }
+  async function writeBuffer(owner,data){
+    try{await store.pref(BUFFER_PREFIX+owner,data);}catch{}
+  }
+  function filterResultAgainstWork(result,work){
+    if(!result || !Array.isArray(result.movies))return null;
+    const excluded=new Set([
+      ...Object.entries(work?.entries || {}).filter(([,entry])=>entry?.data && !entry.data.deleted_at).map(([k])=>k.startsWith('tmdb:')?Number(k.slice(5)):0).filter(Boolean),
+      ...((work?.recommendations?.dismissed) || []),
+    ]);
+    const source=Array.isArray(result.reserve) && result.reserve.length ? result.reserve : result.movies;
+    const localizedById=new Map(result.movies.map(m=>[m.id,m]));
+    const kept=source.filter(m=>m?.id && !excluded.has(m.id)).slice(0,10).map(m=>localizedById.get(m.id) || m);
+    if(kept.length<10 && source.length>=10)return null;
+    return {...result,movies:kept};
+  }
+
+  function invalidateRecommendations(owner=state.owner,{clearCurrent=false}={}){
+    for(const key of [...recCache.keys()])if(key.startsWith(owner+':'))recCache.delete(key);
+    for(const key of [...nextCache.keys()])if(key.startsWith(owner+':'))nextCache.delete(key);
+    for(const key of [...warmedKeys])if(key.startsWith(owner+':'))warmedKeys.delete(key);
+    readBuffer(owner).then(buf=>{
+      let dirty=false;
+      for(const m of Object.keys(buf)){
+        if(clearCurrent){delete buf[m];dirty=true;}
+        else if(buf[m]?.next){buf[m].next=null;dirty=true;}
+      }
+      if(dirty)return writeBuffer(owner,buf);
+    }).catch(()=>{});
+  }
+
+  function scheduleNextBuffer(owner,reqMode,lang,tMode,avoidIds=[]){
+    if(typeof navigator!=='undefined' && !navigator.onLine)return Promise.resolve(null);
+    const key=cacheKeyFor(owner,reqMode,lang,tMode);
+    const hit=nextCache.get(key);
+    if(hit && hit.expires>Date.now())return Promise.resolve(hit.result);
+    const pending=nextInflight.get(key);
+    if(pending)return pending;
+    const task=bgRecommender.prepareNext(owner,{mode:reqMode,lang,titleMode:tMode,isCurrent:()=>true,avoidIds,fetchOverviews:lang==='tr'}).then(async result=>{
+      if(result && result.movies?.length && !result.unavailable){
+        const entry={...result,lang,titleMode:tMode,savedAt:Date.now()};
+        nextCache.set(key,{result:entry,expires:Date.now()+REC_TTL});
+        const buf=await readBuffer(owner);
+        buf[reqMode]={...(buf[reqMode] || {}),next:entry};
+        await writeBuffer(owner,buf);
+        return entry;
+      }
+      return null;
+    }).catch(()=>null).finally(()=>{
+      if(nextInflight.get(key)===task)nextInflight.delete(key);
+    });
+    nextInflight.set(key,task);
+    return task;
+  }
+
+  async function saveCurrentBuffer(owner,reqMode,lang,tMode,result){
+    if(!result || !result.movies?.length)return;
+    const key=cacheKeyFor(owner,reqMode,lang,tMode);
+    const entry={...result,lang,titleMode:tMode,savedAt:Date.now()};
+    recCache.set(key,{result:entry,expires:Date.now()+REC_TTL});
+    const buf=await readBuffer(owner);
+    buf[reqMode]={...(buf[reqMode] || {}),current:entry};
+    await writeBuffer(owner,buf);
+  }
+
+  async function loadRecommendationsData(owner,reqMode,lang,tMode,forceRefresh,isCurrent,{background=false}={}){
+    const key=cacheKeyFor(owner,reqMode,lang,tMode);
+    const now=Date.now();
+    if(!forceRefresh){
+      const hit=recCache.get(key);
+      if(hit && hit.expires>now){
+        const work=await store.read(owner);
+        const filtered=filterResultAgainstWork(hit.result,work);
+        if(filtered && filtered.movies.length){
+          recommender.adoptBuffer(owner,reqMode,hit.result);
+          return filtered;
+        }
+        recCache.delete(key);
+      }
+      // Check persistent IndexedDB buffer so reopening / F5 renders in 0ms without TMDB requests.
+      const buf=await readBuffer(owner);
+      const savedCurrent=buf[reqMode]?.current;
+      if(savedCurrent && savedCurrent.lang===lang && savedCurrent.titleMode===tMode && (now - (savedCurrent.savedAt || 0))<REC_TTL){
+        const work=await store.read(owner);
+        const filtered=filterResultAgainstWork(savedCurrent,work);
+        if(filtered && filtered.movies.length){
+          recCache.set(key,{result:savedCurrent,expires:now+REC_TTL});
+          recommender.adoptBuffer(owner,reqMode,savedCurrent);
+          // Warm the next buffer silently if not already queued.
+          if(!buf[reqMode]?.next)scheduleNextBuffer(owner,reqMode,lang,tMode,filtered.movies.map(m=>m.id));
+          return filtered;
+        }
+      }
+      const pending=recInflight.get(key);
+      if(pending)return pending;
+    }else{
+      // On explicit "New suggestions", consume pre-prepared double-buffer if valid.
+      let candidate=nextCache.get(key)?.result || null;
+      if(!candidate && nextInflight.has(key)){
+        candidate=await nextInflight.get(key);
+      }
+      if(!candidate){
+        const buf=await readBuffer(owner);
+        const savedNext=buf[reqMode]?.next;
+        if(savedNext && savedNext.lang===lang && savedNext.titleMode===tMode && (now - (savedNext.savedAt || 0))<REC_TTL){
+          candidate=savedNext;
+        }
+      }
+      if(candidate){
+        const work=await store.read(owner);
+        const filtered=filterResultAgainstWork(candidate,work);
+        if(filtered && filtered.movies.length){
+          nextCache.delete(key);
+          const promoted={...filtered,lang,titleMode:tMode,savedAt:Date.now()};
+          recCache.set(key,{result:promoted,expires:Date.now()+REC_TTL});
+          recommender.adoptBuffer(owner,reqMode,promoted);
+          await recommender.recordHistory(owner,reqMode,promoted.movies.map(m=>m.id));
+          const buf=await readBuffer(owner);
+          buf[reqMode]={current:promoted,next:null};
+          await writeBuffer(owner,buf);
+          // Immediately prepare the following batch in the background.
+          scheduleNextBuffer(owner,reqMode,lang,tMode,promoted.movies.map(m=>m.id));
+          return promoted;
+        }
+      }
+    }
+    const engine=background ? bgRecommender : recommender;
+    const task=engine.recommend(owner,{mode:reqMode,lang,titleMode:tMode,refresh:forceRefresh,isCurrent:()=>true}).then(async result=>{
+      await saveCurrentBuffer(owner,reqMode,lang,tMode,result);
+      // After current picks are ready, silently prepare the next 24-film lookahead batch.
+      if(!result.unavailable)scheduleNextBuffer(owner,reqMode,lang,tMode,(result.movies || []).map(m=>m.id));
+      return result;
+    }).finally(()=>{
+      if(recInflight.get(key)===task)recInflight.delete(key);
+    });
+    if(!forceRefresh)recInflight.set(key,task);
+    return task;
+  }
+
+  function loadSocialData(kind,query,cursor,{background=false}={}){
+    const params=new URLSearchParams({view:kind,q:query});
+    if(cursor)params.set('cursor',cursor);
+    const key=params.toString();
+    const now=Date.now();
+    if(!cursor && !query){
+      const hit=socialCache.get(key);
+      if(hit && hit.expires>now)return Promise.resolve(hit.page);
+      const pending=socialInflight.get(key);
+      if(pending)return pending;
+    }
+    const client=background ? bgApi : api;
+    const task=client('social?'+params).then(raw=>{
+      const page=socialPage(raw,kind);
+      if(!cursor && !query)socialCache.set(key,{page,expires:Date.now()+SOCIAL_TTL});
+      return page;
+    }).finally(()=>{
+      if(socialInflight.get(key)===task)socialInflight.delete(key);
+    });
+    if(!cursor && !query)socialInflight.set(key,task);
+    return task;
+  }
+
+  function prewarm(target='all'){
+    if(typeof navigator!=='undefined' && !navigator.onLine)return Promise.resolve();
+    const owner=state.owner,lang=state.lang,tMode=currentTitleMode();
+    const tasks=[];
+    if(target==='social' || target==='all'){
+      tasks.push(loadSocialData('people','',null,{background:true}).catch(()=>{}));
+    }
+    if(target==='recommendations' || target==='all'){
+      const warmKey=cacheKeyFor(owner,mode,lang,tMode);
+      if(!warmedKeys.has(warmKey)){
+        warmedKeys.add(warmKey);
+        tasks.push(loadRecommendationsData(owner,mode,lang,tMode,false,()=>true,{background:true}).catch(()=>{
+          warmedKeys.delete(warmKey);
+        }));
+      }
+    }
+    return Promise.all(tasks);
+  }
 
   function recommendationCard(m,work,idx){
     const key='tmdb:'+m.id,entry=work.entries[key],saved=entry && !entry.data.deleted_at;
@@ -32,7 +224,7 @@ export function createCommunityPages({state,store,api,t,e,image,card,render,navi
           `<h3><button type="button" class="plain-title" data-movie="${m.id}">${e(title)}</button></h3>`+
           (genres ? `<div class="recommendation-tags">${genres}</div>` : '')+
           `<div class="rec-match-pill">✦ ${e(m.recommendation_highlight ? t('classicBadge') : reason)}</div>`+
-          (m.overview ? `<p class="rec-card-overview">${e(m.overview)}</p>` : `<p class="rec-card-overview">${e(reason)}</p>`)+
+          `<p class="rec-card-overview" data-rec-overview="${m.id}">${e(m.overview || '')}</p>`+
           `<div class="rec-primary-action">`+
             (saved
               ? `<button type="button" class="rec-cta-btn is-saved" data-movie="${m.id}">✓ ${e(t('saved'))}</button>`
@@ -70,14 +262,86 @@ export function createCommunityPages({state,store,api,t,e,image,card,render,navi
     `</section>`;
   }
 
+  async function hydrateCardOverviews(movies,isCurrent,owner,reqMode,lang,tMode){
+    if(typeof navigator!=='undefined' && !navigator.onLine)return;
+    const need=movies.filter(m=>{
+      if(!m?.id || m.overview_checked===lang)return false;
+      if(lang==='tr')return m.overview_lang!=='tr' || !m.overview;
+      return !m.overview;
+    });
+    if(!need.length)return;
+    const apiLang=lang==='tr' ? 'tr-TR' : 'en-US';
+    let updated=false;
+    for(let n=0;n<need.length;n+=4){
+      if(!isCurrent())return;
+      const batch=await Promise.allSettled(need.slice(n,n+4).map(async m=>{
+        let cached=await store.metadata(lang+':'+m.id);
+        let text=(cached?.overview || '').trim();
+        let backdrop=cached?.backdrop_path || m.backdrop_path || null;
+        const freshCached=lang==='tr' ? cached?.localized_language==='tr' : Boolean(text);
+        if(!freshCached){
+          const remote=await bgApi(`catalog/movie/${m.id}?language=${apiLang}`);
+          if(remote?.id===m.id){
+            const payload=lang==='tr' ? {...remote,localized_language:'tr'} : remote;
+            await store.cacheMetadata(lang+':'+m.id,payload);
+            text=(remote.overview || '').trim();
+            backdrop=remote.backdrop_path || backdrop;
+          }
+        }
+        const gotTurkish=lang==='tr' && Boolean(text);
+        if(!text && lang==='tr' && !m.overview){
+          const enCached=await store.metadata('en:'+m.id);
+          text=(enCached?.overview || '').trim();
+          if(!text){
+            const enRemote=await bgApi(`catalog/movie/${m.id}?language=en-US`);
+            if(enRemote?.id===m.id){
+              await store.cacheMetadata('en:'+m.id,enRemote);
+              text=(enRemote.overview || '').trim();
+              backdrop=enRemote.backdrop_path || backdrop;
+            }
+          }
+        }
+        return {m,text,backdrop,gotTurkish};
+      }));
+      if(!isCurrent())return;
+      for(const res of batch){
+        if(res.status!=='fulfilled')continue;
+        const {m,text,backdrop,gotTurkish}=res.value;
+        m.overview_checked=lang;
+        if(text && text!==m.overview){
+          m.overview=text;
+          m.overview_lang=gotTurkish ? 'tr' : 'en';
+          updated=true;
+          const el=document.querySelector(`[data-rec-overview="${m.id}"]`);
+          if(el)el.textContent=text;
+        }
+        if(backdrop && !m.backdrop_path){
+          m.backdrop_path=backdrop;
+          updated=true;
+        }
+      }
+    }
+    if(updated){
+      const key=cacheKeyFor(owner,reqMode,lang,tMode);
+      const hit=recCache.get(key);
+      if(hit)await saveCurrentBuffer(owner,reqMode,lang,tMode,hit.result);
+    }
+  }
+
   async function recommendations(view){
-    const owner=state.owner,number=++requestNumber;
+    const owner=state.owner,number=++requestNumber,tMode=currentTitleMode();
     const isCurrent=()=>state.view===view && owner===state.owner && number===requestNumber;
-    document.querySelector('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('recommendEyebrow')}</div><h1>${t('recommendTitle')}</h1><p>${t('recommendIntro')}</p></div>${tunerMarkup()}<div class="recommendation-toolbar"><p class="form-hint recommendation-mode-hint">${t('modeHint_'+mode)}</p><button class="button secondary small" data-refresh-recommendations>✦ ${t('newSuggestions')} ↻</button></div><section id="recommendation-results" aria-live="polite" aria-busy="true">${skeleton()}</section><div class="section"></div>`;
-    const refreshButton=document.querySelector('[data-refresh-recommendations]');refreshButton.disabled=true;
+    const requestedRefresh=refresh;refresh=false;
+    const cacheKey=cacheKeyFor(owner,mode,state.lang,tMode);
+    const hasWarm=!requestedRefresh && (recCache.get(cacheKey)?.expires || 0)>Date.now();
+    document.querySelector('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('recommendEyebrow')}</div><h1>${t('recommendTitle')}</h1><p>${t('recommendIntro')}</p></div>${tunerMarkup()}<div class="recommendation-toolbar"><p class="form-hint recommendation-mode-hint">${t('modeHint_'+mode)}</p><button class="button secondary small" data-refresh-recommendations>✦ ${t('newSuggestions')} ↻</button></div><section id="recommendation-results" aria-live="polite" aria-busy="${hasWarm?'false':'true'}">${hasWarm?'':skeleton()}</section><div class="section"></div>`;
+    const refreshButton=document.querySelector('[data-refresh-recommendations]');refreshButton.disabled=!hasWarm;
     try{
-      const requestedRefresh=refresh;refresh=false;
-      const result=await recommender.recommend(owner,{mode,lang:state.lang,refresh:requestedRefresh,isCurrent});
+      const minSpinMs=requestedRefresh ? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 150 : 550) : 0;
+      const [result]=await Promise.all([
+        loadRecommendationsData(owner,mode,state.lang,tMode,requestedRefresh,isCurrent),
+        minSpinMs ? new Promise(resolve=>setTimeout(resolve,minSpinMs)) : Promise.resolve(),
+      ]);
       if(!isCurrent())return;
       const work=await store.read(owner);
       const intro=!result.profile.ready?`<div class="recommendation-invitation"><strong>${t('recommendWarmup')}</strong><p>${t('recommendWarmupP')}</p><a class="text-link" href="/library" data-route>${t('openLibrary')} →</a></div>`:'';
@@ -97,7 +361,13 @@ export function createCommunityPages({state,store,api,t,e,image,card,render,navi
           node.animate([{opacity:0,transform:'translateY(16px) scale(0.96)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:400,delay:Math.min(i*45,320),easing:'cubic-bezier(0.22,1,0.36,1)',fill:'both'});
         });
       }
-      for(const m of result.movies)await store.cacheMetadata(state.lang+':'+m.id,{id:m.id,title:m.title,poster_path:m.poster_path,backdrop_path:m.backdrop_path,overview:m.overview,genre_ids:m.genre_ids,release_date:m.release_date,vote_average:m.vote_average});
+      for(const m of result.movies){
+        const metaKey=(state.lang==='tr' && m.overview_lang==='tr') ? 'tr:'+m.id : (state.lang==='en' ? 'en:'+m.id : null);
+        if(metaKey){
+          await store.cacheMetadata(metaKey,{id:m.id,title:m.title,poster_path:m.poster_path,backdrop_path:m.backdrop_path,overview:m.overview,genre_ids:m.genre_ids,release_date:m.release_date,vote_average:m.vote_average,...(metaKey.startsWith('tr:')?{localized_language:'tr'}:{})});
+        }
+      }
+      hydrateCardOverviews(result.movies,isCurrent,owner,mode,state.lang,tMode).catch(()=>{});
     }catch(error){
       if(isCurrent()){
         document.querySelector('#recommendation-results').innerHTML=`<div class="empty"><h2>${t('recommendEmpty')}</h2><p>${e(errorText(error))}</p><a class="button secondary" href="/library" data-route>${t('openLibrary')}</a></div>`;
@@ -111,11 +381,13 @@ export function createCommunityPages({state,store,api,t,e,image,card,render,navi
 
   async function social(view){
     const params=new URLSearchParams(location.search),kind=params.get('view')==='week'?'week':'people',query=socialQuery(params.get('q') || '');
+    const cursor=params.get('cursor') || null;
     const tabURL=tab=>'/social?'+new URLSearchParams({view:tab,q:query});
-    document.querySelector('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('socialEyebrow')}</div><h1>${t('socialTitle')}</h1><p>${t('socialIntro')}</p></div><div class="toolbar social-toolbar"><div class="tabs"><a class="tab ${kind==='people'?'selected':''}" href="${e(tabURL('people'))}" data-route ${kind==='people'?'aria-current="page"':''}>${t('socialPeople')}</a><a class="tab ${kind==='week'?'selected':''}" href="${e(tabURL('week'))}" data-route ${kind==='week'?'aria-current="page"':''}>${t('socialWeek')}</a></div><form id="social-search-form" class="search-box"><input name="query" value="${e(query)}" placeholder="${t('socialSearch')}" aria-label="${t('socialSearch')}" maxlength="60"><button aria-label="${t('searchButton')}">⌕</button></form></div><p class="form-hint social-privacy">${t('socialPrivacy')}</p><section id="social-results" aria-live="polite" aria-busy="true">${skeleton('socialLoading')}</section><div class="section"></div>`;
+    const cacheKey=new URLSearchParams({view:kind,q:query}).toString();
+    const hasWarm=!cursor && !query && (socialCache.get(cacheKey)?.expires || 0)>Date.now();
+    document.querySelector('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('socialEyebrow')}</div><h1>${t('socialTitle')}</h1><p>${t('socialIntro')}</p></div><div class="toolbar social-toolbar"><div class="tabs"><a class="tab ${kind==='people'?'selected':''}" href="${e(tabURL('people'))}" data-route ${kind==='people'?'aria-current="page"':''}>${t('socialPeople')}</a><a class="tab ${kind==='week'?'selected':''}" href="${e(tabURL('week'))}" data-route ${kind==='week'?'aria-current="page"':''}>${t('socialWeek')}</a></div><form id="social-search-form" class="search-box"><input name="query" value="${e(query)}" placeholder="${t('socialSearch')}" aria-label="${t('socialSearch')}" maxlength="60"><button aria-label="${t('searchButton')}">⌕</button></form></div><p class="form-hint social-privacy">${t('socialPrivacy')}</p><section id="social-results" aria-live="polite" aria-busy="${hasWarm?'false':'true'}">${hasWarm?'':skeleton('socialLoading')}</section><div class="section"></div>`;
     try{
-      const request=new URLSearchParams({view:kind,q:query});if(params.get('cursor'))request.set('cursor',params.get('cursor'));
-      const page=socialPage(await api('social?'+request),kind);if(view!==state.view)return;
+      const page=await loadSocialData(kind,query,cursor);if(view!==state.view)return;
       const next=page.next_cursor?`<div class="social-pagination"><a class="button secondary small" href="/social?${e(new URLSearchParams({view:kind,q:query,cursor:socialCursor(kind,query,page.next_cursor)}).toString())}" data-route>${t('nextPage')} →</a></div>`:'';
       const range=kind==='week'?`<p class="social-week-range">${e(date(page.week_start))} — ${e(date(page.week_end))}</p>`:'';
       const empty=`<div class="empty"><h2>${t(query?'socialNoMatches':kind==='people'?'socialEmptyPeople':'socialEmptyWeek')}</h2><p>${t(query?'socialTrySearch':kind==='people'?'socialEmptyPeopleP':'socialEmptyWeekP')}</p>${state.user&&!query?`<a class="text-link" href="/profile" data-route>${t('openProfile')} →</a>`:''}</div>`;
@@ -144,10 +416,10 @@ export function createCommunityPages({state,store,api,t,e,image,card,render,navi
     if(button.dataset.recommendationOwner && button.dataset.recommendationOwner!==state.owner)throw Error('account_changed');
     if(button.dataset.recommendationMode){mode=button.dataset.recommendationMode;await render();return true;}
     if(button.hasAttribute('data-refresh-recommendations')){refresh=true;await render();return true;}
-    if(button.dataset.hideRecommendation){await recommender.dismiss(state.owner,Number(button.dataset.hideRecommendation));toast(t('suggestionHidden'));await render();return true;}
-    if(button.dataset.restoreRecommendation){const id=Number(button.dataset.restoreRecommendation);await store.mutate(state.owner,w=>{if(w.recommendations)w.recommendations.dismissed=w.recommendations.dismissed.filter(v=>v!==id);});await render();return true;}
-    if(button.hasAttribute('data-restore-all-recommendations')){await store.mutate(state.owner,w=>{if(w.recommendations)w.recommendations.dismissed=[];});await render();return true;}
-    if(button.hasAttribute('data-retry-community')){await render();return true;}
+    if(button.dataset.hideRecommendation){await recommender.dismiss(state.owner,Number(button.dataset.hideRecommendation));invalidateRecommendations(state.owner);toast(t('suggestionHidden'));await render();return true;}
+    if(button.dataset.restoreRecommendation){const id=Number(button.dataset.restoreRecommendation);await store.mutate(state.owner,w=>{if(w.recommendations)w.recommendations.dismissed=w.recommendations.dismissed.filter(v=>v!==id);});invalidateRecommendations(state.owner,{clearCurrent:true});await render();return true;}
+    if(button.hasAttribute('data-restore-all-recommendations')){await store.mutate(state.owner,w=>{if(w.recommendations)w.recommendations.dismissed=[];});invalidateRecommendations(state.owner,{clearCurrent:true});await render();return true;}
+    if(button.hasAttribute('data-retry-community')){socialCache.clear();invalidateRecommendations(state.owner,{clearCurrent:true});await render();return true;}
     return false;
   }
 
@@ -156,5 +428,5 @@ export function createCommunityPages({state,store,api,t,e,image,card,render,navi
     const query=socialQuery(new FormData(form).get('query') || ''),kind=new URLSearchParams(location.search).get('view')==='week'?'week':'people';
     navigate('/social?'+new URLSearchParams({view:kind,q:query}));return true;
   }
-  return {recommendations,social,handleClick,handleSubmit};
+  return {recommendations,social,handleClick,handleSubmit,prewarm,invalidateRecommendations};
 }

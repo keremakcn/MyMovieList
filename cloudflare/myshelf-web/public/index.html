@@ -31,7 +31,7 @@
     <a href="/" data-route class="brand"><img src="/assets/logo.png" alt="" width="32" height="32"><span>MyMovie<b class="brand-accent">List</b><i class="brand-dot">.</i></span></a>
     <nav class="header-nav-pill" aria-label="Main navigation"><a href="/discover" data-route data-i18n="discover">Keşfet</a><a href="/library" data-route data-i18n="library">Kütüphanem</a><a href="/stats" data-route data-i18n="stats">İstatistikler</a><a href="/recommendations" data-route data-i18n="forYou">Sana özel</a><a href="/social" data-route data-i18n="social">Sosyal</a><a href="/updates" data-route data-i18n="updates">Yenilikler</a></nav>
     <div class="header-actions">
-      <button type="button" id="open-command" class="cmd-trigger-btn" aria-label="Command palette"><span data-i18n="cmdOpen">Ara</span> <kbd>⌘K</kbd></button>
+      <button type="button" id="open-command" class="cmd-trigger-btn" aria-label="Command palette"><svg class="cmd-search-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span data-i18n="cmdOpen">Ara</span> <kbd>⌘K</kbd></button>
       <button id="language" class="quiet lang-pill" aria-label="Change language">EN</button>
       <div id="account-actions"></div>
       <a href="https://github.com/keremakcn/MyMovieList/releases/latest" class="button small download" target="_blank" rel="noopener" data-i18n="download">Uygulamayı indir ↗</a>
@@ -39,11 +39,26 @@
   </header>
   <main id="main" tabindex="-1"><div class="initial"><span class="spinner"></span> MyMovieList</div></main>
   <nav class="mobile-bottom-dock" aria-label="Mobile navigation">
-    <a href="/library" data-route data-i18n="library">Kütüphanem</a>
-    <a href="/discover" data-route data-i18n="discover">Keşfet</a>
-    <a href="/recommendations" data-route data-i18n="forYou">Sana özel</a>
-    <a href="/stats" data-route data-i18n="stats">İstatistikler</a>
-    <a href="/social" data-route data-i18n="social">Sosyal</a>
+    <a href="/library" data-route>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h2v18H6a2 2 0 0 1-2-1.5Z"/><path d="M10 3h4v18h-4z"/><path d="m16 4 4 1-2.6 15.6-4-1Z"/></svg>
+      <span data-i18n="library">Kütüphanem</span>
+    </a>
+    <a href="/discover" data-route>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+      <span data-i18n="discover">Keşfet</span>
+    </a>
+    <a href="/recommendations" data-route>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7Z"/><path d="M5 3v4"/><path d="M3 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/></svg>
+      <span data-i18n="forYou">Sana özel</span>
+    </a>
+    <a href="/stats" data-route>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><rect x="6" y="12" width="3" height="8" rx="1"/><rect x="11" y="7" width="3" height="13" rx="1"/><rect x="16" y="4" width="3" height="16" rx="1"/></svg>
+      <span data-i18n="stats">İstatistikler</span>
+    </a>
+    <a href="/social" data-route>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span data-i18n="social">Sosyal</span>
+    </a>
   </nav>
   <footer><a class="brand" href="/" data-route><img src="/assets/logo.png" alt="" width="24" height="24"><span>MyMovieList</span></a><span data-i18n="footer">İzlediklerin, izleyeceklerin ve aklında kalanlar.</span><a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a><a href="https://github.com/keremakcn/MyMovieList" target="_blank" rel="noopener">GitHub ↗</a><a href="/credits" data-i18n="credits">Kaynaklar</a><a href="/terms" data-i18n="termsLink">Kullanım Şartları</a><a href="/privacy" data-i18n="privacyLink">Gizlilik &amp; Çerezler</a></footer>
   <dialog id="auth-dialog" aria-labelledby="auth-title"><div class="auth-top"><a class="brand" href="/" data-route><img src="/assets/logo.png" alt="" width="32" height="32"><span>MyMovieList</span></a><button class="icon" data-close="auth-dialog" aria-label="Close">×</button></div><div id="auth-content"></div></dialog>

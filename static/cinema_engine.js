@@ -1204,11 +1204,14 @@
     let activeNavController = null;
     let navSeq = 0;
 
+    const REC_WARM_KEY = 'mml-rec-warm-v1';
     function clearPrefetchCache() {
         prefetchCache.clear();
         liveViewCache.clear();
+        try { sessionStorage.removeItem(REC_WARM_KEY); } catch (_) {}
     }
     document.addEventListener('mml-invalidate-prefetch', clearPrefetchCache);
+    document.addEventListener('library-movie-added', clearPrefetchCache);
     document.addEventListener('submit', event => {
         const form = event.target;
         if (form instanceof HTMLFormElement && (form.method || 'get').toLowerCase() !== 'get') {
@@ -1260,25 +1263,88 @@
         });
     }
 
+    function scheduleBackgroundTask(fn) {
+        if (window.scheduler && typeof window.scheduler.postTask === 'function') {
+            window.scheduler.postTask(fn, {priority: 'background'}).catch(() => {});
+        } else {
+            setTimeout(fn, 0);
+        }
+    }
+
+    function afterInitialPaintAndLoad(fn) {
+        const afterFrames = () => {
+            requestAnimationFrame(() => requestAnimationFrame(() => scheduleBackgroundTask(fn)));
+        };
+        if (document.readyState === 'complete') {
+            afterFrames();
+        } else {
+            window.addEventListener('load', afterFrames, {once: true});
+        }
+    }
+
+    let recWarmStarted = false;
+    let serverPrewarmTriggered = false;
+    function warmRecommendationsInBackground() {
+        if (recWarmStarted || location.pathname === '/recommendations') return;
+        const scope = document.querySelector('meta[name="library-scope"]')?.content || '';
+        const lang = document.documentElement.lang || 'en';
+        try {
+            const raw = sessionStorage.getItem(REC_WARM_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.scope === scope && parsed.lang === lang && parsed.expires > Date.now()) {
+                    recWarmStarted = true;
+                    return;
+                }
+            }
+        } catch (_) {}
+        recWarmStarted = true;
+        const fetcher = window.MovieListHTTP ? window.MovieListHTTP.fetch : window.fetch;
+        fetcher('/api/recommendations', {headers: {Accept: 'application/json'}, priority: 'low'})
+            .then(r => (r.ok ? r.json() : null))
+            .then(data => {
+                if (data && typeof data.html === 'string') {
+                    try {
+                        sessionStorage.setItem(REC_WARM_KEY, JSON.stringify({
+                            scope,
+                            lang,
+                            html: data.html,
+                            expires: Date.now() + 180000
+                        }));
+                    } catch (_) {}
+                }
+            })
+            .catch(() => { recWarmStarted = false; });
+    }
+
+    function triggerServerPrewarm() {
+        if (serverPrewarmTriggered) return Promise.resolve();
+        serverPrewarmTriggered = true;
+        const fetcher = window.MovieListHTTP ? window.MovieListHTTP.fetch : window.fetch;
+        return fetcher('/api/prewarm', {headers: {Accept: 'application/json'}, priority: 'low'}).catch(() => {});
+    }
+
     function scheduleTwinPrefetch() {
-        const run = () => {
+        // Strictly prioritize the current page (Home/Library HTML + hero posters) first.
+        // Only after window `load` and two painted frames do we start staged background pre-warming.
+        afterInitialPaintAndLoad(async () => {
             const nextTargets = location.pathname === '/home'
                 ? ['/']
                 : location.pathname === '/'
                     ? ['/home']
                     : ['/home', '/'];
+            // Stage 1: Lightweight HTML prefetch for Library/Home twin tab
             for (const path of nextTargets) {
                 if (liveViewCache.has(path)) continue;
                 const cached = prefetchCache.get(path);
                 if (cached && cached.expires > Date.now()) continue;
-                fetchPageHtml(path).catch(() => {});
+                await fetchPageHtml(path, undefined, {lowPriority: true}).catch(() => {});
             }
-        };
-        if (typeof requestIdleCallback === 'function') {
-            requestIdleCallback(run, {timeout: 600});
-        } else {
-            setTimeout(run, 250);
-        }
+            // Stage 2: Ask Flask to pre-warm Explore rails, Cinema Stats, For You engine, and offline posters
+            await triggerServerPrewarm();
+            // Stage 3: Warm /api/recommendations HTML fragment into sessionStorage last
+            setTimeout(() => scheduleBackgroundTask(warmRecommendationsInBackground), 900);
+        });
     }
     scheduleTwinPrefetch();
 
@@ -1297,7 +1363,7 @@
         return url.pathname === location.pathname && url.search === location.search && Boolean(url.hash);
     }
 
-    function fetchPageHtml(urlString, signal) {
+    function fetchPageHtml(urlString, signal, {lowPriority = false} = {}) {
         const now = Date.now();
         const cached = prefetchCache.get(urlString);
         if (cached && cached.expires > now) {
@@ -1306,10 +1372,12 @@
         const existing = inflightPrefetch.get(urlString);
         if (existing) return existing;
         const fetcher = window.MovieListHTTP ? window.MovieListHTTP.fetch : window.fetch;
-        const promise = fetcher(urlString, {
+        const options = {
             signal,
             headers: {'Accept': 'text/html'}
-        }).then(async res => {
+        };
+        if (lowPriority) options.priority = 'low';
+        const promise = fetcher(urlString, options).then(async res => {
             const ctype = res.headers.get('Content-Type') || '';
             if (!res.ok || !ctype.includes('text/html')) {
                 return {fallback: true, finalUrl: res.url || urlString};
@@ -1336,7 +1404,7 @@
         const key = url.pathname + url.search;
         const cached = prefetchCache.get(key);
         if (cached && cached.expires > Date.now()) return;
-        fetchPageHtml(key).catch(() => {});
+        fetchPageHtml(key, undefined, {lowPriority: true}).catch(() => {});
     }
 
     document.addEventListener('pointerover', event => {

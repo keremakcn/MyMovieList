@@ -47,6 +47,9 @@ class Recommender:
         self.session_seed = secrets.token_hex(16)
         self.session_picks = {}
         self.session_profiles = {}
+        self.next_picks = {}
+        self._next_lock = Lock()
+        self._next_inflight = set()
         self.feature_retry = {}
         self.pool_fetched_at = 0
         self.session_lock = Lock()
@@ -103,6 +106,7 @@ class Recommender:
         with self.session_lock:
             self.session_picks.clear()
             self.session_profiles.clear()
+            self.next_picks.clear()
 
     def library(self):
         rows = self.db.query("""SELECT m.*, CASE WHEN l.movie_id IS NULL THEN 0 ELSE 1 END survey_liked
@@ -197,6 +201,56 @@ class Recommender:
                 choices.append(movie_summary(row))
         return choices, pages, errors
 
+    def prepare_next(self, mode="balanced"):
+        """Silently enrich the next 24-film candidate page and pre-rank the next batch."""
+        if mode not in MODES:
+            mode = "balanced"
+        with self._next_lock:
+            if mode in self._next_inflight:
+                return False
+            self._next_inflight.add(mode)
+        try:
+            library = self.library()
+            profile = build_profile(library)
+            fingerprint = profile_fingerprint(profile)
+            with self.session_lock:
+                existing = self.next_picks.get(mode)
+                if existing and existing[0] == fingerprint and len(existing[1]) >= 10:
+                    return True
+                previous = {mid for ids in self.previous.values() for mid in ids}
+                for picks in self.session_picks.values():
+                    previous.update(m["tmdb_id"] for m in picks[:10])
+            excluded = {
+                m["tmdb_id"]
+                for m in self.db.query(
+                    "SELECT tmdb_id FROM movies WHERE tmdb_id IS NOT NULL"
+                )
+            }
+            excluded.update(
+                row["tmdb_id"]
+                for row in self.db.query("SELECT tmdb_id FROM recommendation_dismissals")
+            )
+            candidates, errors = self.candidate_pool(refresh=True)
+            if errors or not candidates:
+                return False
+            ranked = rank_candidates(
+                list(candidates.values()),
+                profile,
+                excluded,
+                mode,
+                limit=min(SESSION_RESERVE, len(candidates)),
+                previous=previous,
+                seed=secrets.token_hex(16),
+            )
+            if not ranked:
+                return False
+            with self.session_lock:
+                self.next_picks[mode] = (fingerprint, ranked)
+            return True
+        finally:
+            with self._next_lock:
+                self._next_inflight.discard(mode)
+
     def recommend(self, mode="balanced", *, refresh=False):
         library = self.library()
         profile = build_profile(library)
@@ -215,23 +269,37 @@ class Recommender:
             cached = self.session_picks.get(mode)
             errors = []
             if cached is None or refresh:
-                previous = {mid for ids in self.previous.values() for mid in ids}
-                for picks in self.session_picks.values():
-                    previous.update(m["tmdb_id"] for m in picks[:10])
-                candidates, errors = self.candidate_pool(refresh=refresh)
-                ranked = rank_candidates(
-                    list(candidates.values()),
-                    profile,
-                    excluded,
-                    mode,
-                    limit=min(SESSION_RESERVE, len(candidates)),
-                    previous=previous,
-                    seed=secrets.token_hex(16) if refresh else self.session_seed,
-                )
-                cached = cached if refresh and errors and cached is not None else ranked
-                if ranked and not errors:
-                    self.session_picks[mode] = ranked
+                promoted = None
+                if refresh:
+                    buffered = self.next_picks.pop(mode, None)
+                    if buffered and buffered[0] == fingerprint:
+                        usable = [m for m in buffered[1] if m["tmdb_id"] not in excluded]
+                        if len(usable) >= 10 or (usable and len(self.public_pool) < 10):
+                            promoted = usable
+                if promoted is not None:
+                    cached = promoted
+                    self.session_picks[mode] = promoted
                     self.session_profiles[mode] = fingerprint
+                else:
+                    previous = {mid for ids in self.previous.values() for mid in ids}
+                    for picks in self.session_picks.values():
+                        previous.update(m["tmdb_id"] for m in picks[:10])
+                    candidates, errors = self.candidate_pool(refresh=refresh)
+                    ranked = rank_candidates(
+                        list(candidates.values()),
+                        profile,
+                        excluded,
+                        mode,
+                        limit=min(SESSION_RESERVE, len(candidates)),
+                        previous=previous,
+                        seed=secrets.token_hex(16) if refresh else self.session_seed,
+                    )
+                    cached = (
+                        cached if refresh and errors and cached is not None else ranked
+                    )
+                    if ranked and not errors:
+                        self.session_picks[mode] = ranked
+                        self.session_profiles[mode] = fingerprint
             results = [m for m in cached if m["tmdb_id"] not in excluded][:10]
             if cached and len(results) < 10 and not errors:
                 # Refill an exhausted reserve without moving visible cards or
