@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}{{ t('Social') }} · MyMovieList{% endblock %}
+{% block title %}{{ t('Feed') if view=='feed' else t('Social') }} · MyMovieList{% endblock %}
 {% block page_backdrop %}
     {% if social_backdrop %}
         <div class="page-cinema-backdrop is-library-ambient" aria-hidden="true">
@@ -16,11 +16,11 @@
             </div>
         {% endif %}
         <div class="social-hero-copy">
-            <p class="eyebrow">{{ t('A SHARED LOVE OF FILM') }}</p>
-            <h1>{{ t('Social') }}<span class="brand-dot">.</span></h1>
-            <p class="social-intro">{{ t('Find film lovers. Discover a little of their taste.') }}</p>
+            <p class="eyebrow">{{ ('TOPLULUK AKIŞI' if ui_language == 'tr' else 'COMMUNITY FEED') if view=='feed' else t('A SHARED LOVE OF FILM') }}</p>
+            <h1>{{ t('Feed') if view=='feed' else t('Social') }}<span class="brand-dot">.</span></h1>
+            <p class="social-intro">{{ ('Ne izlediğini seç, düşünceni doğrudan akışta paylaş ve diğer sinemaseverlerle sohbet et.' if ui_language == 'tr' else 'Pick a film, share your thoughts directly to the feed, and join the conversation.') if view=='feed' else t('Find film lovers. Discover a little of their taste.') }}</p>
             <div class="social-hero-pills">
-                <span class="profile-private">{{ icon('spark', 12) }} {{ t('Public showcases' if view=='people' else 'Watched this week') }}</span>
+                <span class="profile-private">{{ icon('spark', 12) }} {{ ('Topluluk akışı' if ui_language == 'tr' else 'Community feed') if view=='feed' else t('Public showcases' if view=='people' else 'Watched this week') }}</span>
                 <span class="profile-private">{{ icon('lock', 12) }} {{ t('Your notes stay private.') }}</span>
             </div>
         </div>
@@ -30,20 +30,29 @@
     </header>
     <div class="social-controls-dock">
         <nav class="profile-tabs social-tabs" aria-label="{{ t('Social sections') }}">
-            <a href="{{ url_for('social.page',q=query) }}" {% if view=='people' %}aria-current="page"{% endif %}>{{ icon('social',17) }} {{ t('People') }}</a>
-            <a href="{{ url_for('social.page',view='week',q=query) }}" {% if view=='week' %}aria-current="page"{% endif %}>{{ icon('clock',17) }} {{ t('This week') }}</a>
+            {% if view=='feed' %}
+                <a href="{{ url_for('social.feed',q=query) }}" aria-current="page">{{ icon('spark',17) }} {{ t('Feed') }}</a>
+                <a href="{{ url_for('social.page',q=query) }}">{{ icon('social',17) }} {{ t('People') }}</a>
+                <a href="{{ url_for('social.page',view='week',q=query) }}">{{ icon('clock',17) }} {{ t('This week') }}</a>
+            {% else %}
+                <a href="{{ url_for('social.page',q=query) }}" {% if view=='people' %}aria-current="page"{% endif %}>{{ icon('social',17) }} {{ t('People') }}</a>
+                <a href="{{ url_for('social.page',view='week',q=query) }}" {% if view=='week' %}aria-current="page"{% endif %}>{{ icon('clock',17) }} {{ t('This week') }}</a>
+                <a href="{{ url_for('social.feed',q=query) }}">{{ icon('spark',17) }} {{ t('Feed') }}</a>
+            {% endif %}
         </nav>
         <div class="social-toolbar">
-            <form class="social-search" action="{{ url_for('social.page') }}" method="get" role="search" data-loading="{{ t('Searching…') }}">
-                <input type="hidden" name="view" value="{{ view }}"><label class="sr-only" for="social-query">{{ t('Search public profiles') }}</label>
+            <form class="social-search" action="{{ url_for('social.feed') if is_feed_page else url_for('social.page') }}" method="get" role="search" data-loading="{{ t('Searching…') }}">
+                {% if not is_feed_page %}<input type="hidden" name="view" value="{{ view }}">{% endif %}<label class="sr-only" for="social-query">{{ t('Search public profiles') }}</label>
                 <div class="social-search-field">{{ icon('search',18) }}<input id="social-query" name="q" type="search" value="{{ query }}" maxlength="60" placeholder="{{ t('Name or @username') }}" autocomplete="off" aria-describedby="social-search-status"></div><button class="secondary-button" type="submit">{{ t('Search') }}</button><span id="social-search-status" class="sr-only" role="status"></span>
             </form>
-            <a class="social-refresh" href="{{ url_for('social.page',view=view,q=query) }}">{{ icon('refresh',16) }} {{ t('Refresh') }}</a>
+            <a class="social-refresh" href="{{ url_for('social.feed',q=query) if is_feed_page else url_for('social.page',view=view,q=query) }}">{{ icon('refresh',16) }} {{ t('Refresh') }}</a>
         </div>
     </div>
-    <div class="social-section-heading"><h2>{{ t('Public showcases' if view=='people' else 'Watched this week') }}</h2>{% if result and view=='week' %}<span>{{ result.week_start }} — {{ result.week_end }}</span>{% endif %}</div>
-    <p class="social-context">{{ t('Visit a profile to see the films they chose to showcase.' if view=='people' else 'Dated watches from public showcases. Only chosen films appear here.') }}</p>
-    {% if state %}
+    <div class="social-section-heading"><h2>{{ ('Topluluk akışı' if ui_language == 'tr' else 'Community feed') if view=='feed' else t('Public showcases' if view=='people' else 'Watched this week') }}</h2>{% if result and view=='week' %}<span>{{ result.week_start }} — {{ result.week_end }}</span>{% endif %}</div>
+    <p class="social-context">{{ ('Burada paylaşılan gönderiler yalnızca Akış’ta görünür; film detay yorumları ve özel notlarından ayrıdır.' if ui_language == 'tr' else 'Posts shared here appear only in Feed, separate from movie detail reviews and private notes.') if view=='feed' else t('Visit a profile to see the films they chose to showcase.' if view=='people' else 'Dated watches from public showcases. Only chosen films appear here.') }}</p>
+    {% if view=='feed' and not state %}
+        <div id="social-feed-mount" data-social-feed data-feed-base="{{ url_for('social.feed') if is_feed_page else url_for('social.page') }}" data-feed-query="{{ query }}" data-feed-cursor="{{ request.args.get('cursor', '') }}"></div>
+    {% elif state %}
         <div class="social-empty" role="status">{{ icon('social',36) }}<h2>{{ t('Social is being prepared.' if state=='setup' else 'Check your search and try again.' if state=='invalid' else 'Could not load Social.') }}</h2><p>{{ t('Your saved library is still available.') }}</p><a class="secondary-button" href="{{ url_for('social.page',view=view) }}">{{ t('Try again') }}</a></div>
     {% elif rows %}
         {% if view=='people' %}

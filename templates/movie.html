@@ -120,5 +120,8 @@
             </div>
         </div>
         {% include "_entities.html" %}
+        {% if movie.tmdb_id %}
+            <div class="movie-reviews-mount" data-movie-reviews="{{ movie.tmdb_id }}" data-initial-rating="{{ movie.rating or '' }}"></div>
+        {% endif %}
     </section>
 {% endblock %}

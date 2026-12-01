@@ -1,10 +1,14 @@
 /* Explicit profile picks with drag-and-drop podium ordering & keyboard accessibility. */
 (() => {
     'use strict';
-    const form = document.querySelector('[data-showcase-editor]');
-    if (!form) return;
-    const {t} = window.MovieListI18n;
-    const initial = JSON.parse(document.getElementById('showcase-data').textContent);
+    function init() {
+        const form = document.querySelector('[data-showcase-editor]');
+        if (!form || form.dataset.showcaseBound) return;
+        const dataEl = document.getElementById('showcase-data');
+        if (!dataEl) return;
+        form.dataset.showcaseBound = '1';
+        const {t} = window.MovieListI18n;
+        const initial = JSON.parse(dataEl.textContent);
     const field = form.elements.record_keys;
     let keys = JSON.parse(field.value);
     let data = initial.choices;
@@ -178,4 +182,7 @@
     retry.addEventListener('click', () => load(data.page));
     window.addEventListener('pagehide', () => { clearTimeout(timer); controller?.abort(); });
     update();
+    }
+    init();
+    window.MovieListShowcase = {init};
 })();

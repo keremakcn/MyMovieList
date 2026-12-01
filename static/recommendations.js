@@ -2,14 +2,17 @@
 (() => {
     'use strict';
     const {t} = window.MovieListI18n;
-    const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    const getCsrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
     async function read(response) {
         const data = await response.json().catch(() => ({error: t('Something went wrong. Please try again.')}));
         if (!response.ok) throw new Error(data.error || t('Could not complete the request. Please try again.'));
         return data;
     }
+    function initRecommendations() {
+    const csrf = getCsrf();
     const region = document.getElementById('recommendation-results');
-    if (region) {
+    if (region && !region.dataset.recBound) {
+        region.dataset.recBound = '1';
         const refreshButton = document.getElementById("refresh-recommendations");
         const refreshLabel = refreshButton.querySelector('span') || refreshButton;
         const refreshStatus = document.getElementById("recommendation-status");
@@ -172,7 +175,11 @@
         });
         load();
     }
-    const grid = document.getElementById('taste-grid'); if (!grid) return;
+    }
+    function initTaste() {
+    const csrf = getCsrf();
+    const grid = document.getElementById('taste-grid'); if (!grid || grid.dataset.tasteBound) return;
+    grid.dataset.tasteBound = '1';
     const status = document.getElementById('taste-status');
     const input = document.getElementById('taste-query');
     const selectedRegion = document.getElementById('taste-selected');
@@ -262,4 +269,11 @@
         } catch (error) { saveStatus.textContent = t('{error} Your selections are still here. Please try again.', {error: error.message}); saving = false; sync(); }
     });
     sync(); load('', 1);
+    }
+    function init() {
+        initRecommendations();
+        initTaste();
+    }
+    init();
+    window.MovieListRecommendations = {init};
 })();

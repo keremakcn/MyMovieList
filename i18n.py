@@ -171,6 +171,8 @@ CLIENT_MESSAGES = frozenset(
         "Constellation radar, heatmap & auteur podium",
         "Social",
         "Public showcases & watched this week",
+        "Feed",
+        "Community feed & film posts",
         "Favorite people",
         "Private actors & directors collection",
         "Import from Letterboxd or IMDb",

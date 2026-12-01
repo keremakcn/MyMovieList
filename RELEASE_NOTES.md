@@ -1,3 +1,71 @@
+# MyMovieList v4.3.0 — Community Reviews, Social Feed, Spoiler Curtain & UGC Safety
+
+## What's new
+
+- **Public Community Movie Reviews (Web, Desktop & Android):**
+  any signed-in member with a `@username` can publish **1 editable/deletable
+  review per film** directly below the movie details page (with an optional
+  **1–10 rating picker**, blurred **Contains spoilers** reveal curtain, **♡ likes**,
+  and 1-level replies). Your personal library note vault stays 100% private and
+  separate.
+- **Opt-In Social Feed (`Social → Feed`):**
+  check **“Also share to Social feed”** (off by default) to highlight a film
+  review on the new Social Feed tab. Each film can be shared to the feed at most
+  once (with a 5-different-films/day anti-spam limit). Feed post authors can
+  remove replies left under their feed post, while detail-page replies remain
+  deletable only by their own author.
+- **Google Play UGC-Compliant Moderation, Report & Block Controls (`011_community_reviews.sql`):**
+  - **Narrow red-line filter (TR/EN):** blocks hate speech, threats, severe
+    sexual/family abuse, external spam links, and repetition spam while leaving
+    normal film criticism and character-directed cinema slang untouched.
+  - **Smart community reporting:** reporting hides content for the reporter
+    immediately; **3 independent `unmarked_spoiler` reports** automatically blur
+    the post as a spoiler, while **3 abuse/hate/spam reports** automatically
+    hide it into the admin moderation queue.
+  - **Block & unblock users:** block any `@username` from any review or reply
+    menu (`⋯`) to hide all of their posts across every device, and manage
+    blocked accounts anytime in **Profile / Settings**.
+  - **First-post Community Guidelines consent** and updated Terms of Use.
+
+## Updating
+
+Release filenames for `4.3.0`:
+
+- **Windows:** `MyMovieList-v4.3.0-windows.zip`, containing
+  `MyMovieList-v4.3.0.exe`. Close the previous app before replacing it.
+- **Android:** `MyMovieList-4.3.0-android-beta.1.apk`, `versionCode 20`.
+  Install the signed update over the previous app without uninstalling.
+  The matching `.aab` is ready for Google Play submission.
+- **Web:** live at [https://myshelf.cloud](https://myshelf.cloud).
+- **Database migrations:** apply `supabase/migrations/011_community_reviews.sql`.
+
+## Türkçe (v4.3.0)
+
+- **Herkese Açık Film Yorumları (Web, Masaüstü ve Android):**
+  `@kullanıcı adı` almış herkes film detay sayfasının altında **film başına
+  düzenlenebilir/silinebilir 1 yorum** bırakabilir (isteğe bağlı **1–10 puan
+  seçici**, bulanık **Spoiler içerir** perdesi, **♡ beğeni** ve tek seviye alt
+  cevaplar). Kütüphanendeki özel not kasası tamamen ayrı ve gizli kalır.
+- **İsteğe Bağlı Sosyal Akış (`Sosyal → Akış`):**
+  Yorum yazarken **"Sosyal akışta da paylaş"** kutucuğu (varsayılan kapalı)
+  işaretlenirse paylaşım yeni Akış sekmesinde görünür. Aynı film akışa en fazla
+  1 kez paylaşılır (farklı filmler için günde max 5 film). Akış paylaşımlarının
+  altındaki yanıtları paylaşım sahibi de silebilir; film detay sayfasındaki
+  yanıtları yalnızca yanıtı yazan silebilir.
+- **Google Play UGC Uyumlu Moderasyon, Şikayet ve Engelleme (`011_community_reviews.sql`):**
+  - **Dar kırmızı çizgi filtresi (TR/EN):** nefret söylemi, tehdit, ağır
+    hakaret/istismar, dış reklam linkleri ve spam engellenir; sinema eleştirisi
+    ve kurgusal karakterlere yönelik sıradan argo serbest bırakılır.
+  - **Akıllı şikayet sistemi:** şikayet edilen içerik bildirene anında gizlenir;
+    **3 farklı işaretsiz spoiler bildiriminde** yorum otomatik bulanıklaştırılır,
+    **3 farklı nefret/hakaret/spam bildiriminde** otomatik gizlenip moderasyon
+    kuyruğuna alınır.
+  - **Kullanıcı engelleme:** her yorum/yanıttaki `⋯` menüsünden kullanıcı
+    engellenebilir, **Profil / Ayarlar** altından engel kaldırılabilir.
+  - İlk paylaşımda Topluluk Kuralları onayı ve güncellenen Kullanım Şartları.
+
+---
+
 # MyMovieList v4.2.2 — Home-First Pre-Warming, Double-Buffered For You & Mobile Polish
 
 ## What's new

@@ -5,7 +5,7 @@
             <img class="page-cinema-backdrop-img"
                  src="{{ library_backdrop.url }}"
                  alt=""
-                 loading="eager"
+                 fetchpriority="low"
                  decoding="async">
         </div>
     {% endif %}
@@ -153,19 +153,23 @@
         <p id="library-search-empty" class="library-search-empty" hidden>{{ t("No movies match your search.") }}</p>
 
         <div class="movie-list{{ ' view-shelf' if library_view|default('cards') == 'shelf' else (' view-posters' if library_view|default('cards') == 'posters' else '') }}" id="movie-list" data-active-shelf="{{ active_shelf_id or '' }}">
+            {% set is_shelf_view = library_view|default('cards') == 'shelf' %}
+            {% set is_posters_view = library_view|default('cards') == 'posters' %}
+            {% set is_cards_view = not is_shelf_view and not is_posters_view %}
             {% for movie in movies %}
                 {% set note_excerpt = (movie.note or '').split()|join(' ') %}
                 {% set shelf_backdrop = movie.backdrop_url or movie.poster_path %}
                 {% set shelf_aura = movie.poster_path or movie.backdrop_url %}
-                {% set img_loading = 'eager' if loop.index <= 18 else 'lazy' %}
-                <article class="movie-card{{ ' has-shelf-backdrop' if shelf_backdrop }}{{ ' is-shelf-extra' if movie.shelf_extra }}"
+                {% set is_above_fold = loop.index <= 12 %}
+                {% set is_lcp_poster = loop.index <= 2 %}
+                <article class="movie-card{{ ' has-shelf-backdrop' if shelf_backdrop }}{{ ' is-shelf-extra' if movie.shelf_extra }}{{ ' is-deferred-card' if not is_above_fold }}"
                          data-movie-id="{{ movie.id }}"
                          data-shelf-extra="{{ 1 if movie.shelf_extra else 0 }}"
                          data-metadata-pending="{{ 1 if movie.metadata_pending else 0 }}"
                          data-title="{{ movie.search_title }}">
                     {% if shelf_aura %}
                         <div class="shelf-color-aura" aria-hidden="true">
-                            <img src="{{ shelf_aura }}" alt="" loading="{{ img_loading }}" decoding="async">
+                            <img src="{{ shelf_aura }}" alt="" loading="lazy" fetchpriority="low" decoding="async">
                         </div>
                     {% endif %}
                     {% if shelf_backdrop %}
@@ -173,7 +177,7 @@
                             <img class="shelf-card-backdrop-img{{ ' is-poster-fallback' if not movie.backdrop_url }}"
                                  src="{{ shelf_backdrop }}"
                                  alt=""
-                                 loading="{{ img_loading }}"
+                                 {% if is_cards_view and is_lcp_poster %}fetchpriority="high"{% elif is_cards_view and is_above_fold %}{% elif is_cards_view %}loading="lazy"{% else %}loading="lazy" fetchpriority="low"{% endif %}
                                  decoding="async">
                         </div>
                     {% endif %}
@@ -182,7 +186,7 @@
                             <img class="shelf-spine-art"
                                  src="{{ movie.poster_path }}"
                                  alt=""
-                                 loading="{{ img_loading }}"
+                                 {% if is_shelf_view and is_lcp_poster %}fetchpriority="high"{% elif is_shelf_view and is_above_fold %}{% elif is_shelf_view %}loading="lazy"{% else %}loading="lazy" fetchpriority="low"{% endif %}
                                  decoding="async">
                         {% endif %}
                         <span class="shelf-spine-num">#{{ "%03d"|format(loop.index + (page - 1) * 36) }}</span>
@@ -201,7 +205,7 @@
                                      alt="{{ t("Poster for {title}", title=movie.title) }}"
                                      width="96"
                                      height="144"
-                                     loading="lazy"
+                                     {% if is_posters_view and is_lcp_poster %}fetchpriority="high"{% elif is_posters_view and is_above_fold %}{% elif is_posters_view %}loading="lazy"{% else %}loading="lazy" fetchpriority="low"{% endif %}
                                      decoding="async">
                             {% else %}
                                 <span class="poster-placeholder">◈</span>

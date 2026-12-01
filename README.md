@@ -8,25 +8,25 @@
 
 **English** | [Türkçe](README.tr.md)
 
-**Version 4.2.2 — Home-First Pre-Warming, Double-Buffered For You & Mobile Polish:** Home loads first with priority hero artwork before silently pre-warming Library, Explore, Cinema Stats, Social and For You in the background; **For You** opens instantaneously (`0 ms`) from a persistent double-buffer while preparing the next 24-film candidate batch off-screen, skips redundant `tr-TR` title fetches in Original Title mode, and shows full synopses on Web; plus a refreshed compact `52px` single-row mobile header & 5-icon bottom dock, dynamic Home search dropdown, instant Turkish filmography/studio overviews, direct **Google Sign-In**, up to **5 Custom 3D Shelves**, and shareable **3D Profile Showcases** (`myshelf.cloud/u/<username>`).
+**Version 4.3.0 — Community Movie Reviews, Social Feed, Spoiler Curtain & UGC Safety:** leave public movie reviews (1 editable/deletable review per film with optional 1–10 rating, blurred **Contains spoilers** curtain, **♡ likes**, and 1-level replies) right below every film's details while keeping your personal library vault 100% private; optionally share reviews to the new **Social → Feed** tab (opt-in, off by default, max 1 share per film & anti-spam daily cap); protected by red-line hate-speech/link/spam moderation, in-app **Report** (3 spoiler reports auto-blur; 3 abuse/spam reports auto-hide), and **Block user** controls (manageable in Settings/Profile) across Web, Windows, and Android.
 
 ## Get started
 
-Windows and Android `4.2.2` release packages build directly from this source. macOS packages build from the same shared `4.2.2` source.
+Windows and Android `4.3.0` release packages build directly from this source. macOS packages build from the same shared `4.3.0` source.
 
-**Windows — v4.2.2**
+**Windows — v4.3.0**
 
-1. Download `MyMovieList-v4.2.2-windows.zip` from the release’s **Assets**.
-2. Extract it and open `MyMovieList-v4.2.2.exe`. No Python installation is needed.
+1. Download `MyMovieList-v4.3.0-windows.zip` from the release’s **Assets**.
+2. Extract it and open `MyMovieList-v4.3.0.exe`. No Python installation is needed.
 3. Search for a film and add it to your library. Discovery is ready without setup.
 
-**Android — 4.2.2 beta.1**
+**Android — 4.3.0 beta.1**
 
-Download `MyMovieList-4.2.2-android-beta.1.apk` (`versionCode 19`) from the release’s **Assets** (or upload the matching `.aab` to Google Play) and open it on your phone. Android 7.0 or newer, a 64-bit ARM device and a current Android System WebView are required. The Android app runs independently, keeps your library on the phone, caches artwork offline, and syncs privately with Windows and Web when you sign in with Google or email. Accounts remain optional. See [Android details](ANDROID.md).
+Download `MyMovieList-4.3.0-android-beta.1.apk` (`versionCode 20`) from the release’s **Assets** (or upload the matching `.aab` to Google Play) and open it on your phone. Android 7.0 or newer, a 64-bit ARM device and a current Android System WebView are required. The Android app runs independently, keeps your library on the phone, caches artwork offline, and syncs privately with Windows and Web when you sign in with Google or email. Accounts remain optional. See [Android details](ANDROID.md).
 
-**macOS — v4.2.2 beta**
+**macOS — v4.3.0 beta**
 
-Requires macOS 15 or later. Choose the `arm64` DMG for Apple Silicon (M-series) or `x86_64` for Intel, open it and drag MyMovieList to **Applications**. Version `4.2.2` includes Home-first background pre-warming, double-buffered For You recommendations, dynamic Home search, the Cinema Spotlight Home page, Custom 3D Shelves, direct `myshelf.cloud` Google Sign-In, shared 3D profile showcases, interactive Cinema Stats, Letterboxd/IMDb import, automatic note auto-save, time-aware sync and packaged HTTPS certificates. Its DMGs build through the macOS workflow from this release source. These betas are not notarized by Apple. See [Mac build and installation details](MACOS.md).
+Requires macOS 15 or later. Choose the `arm64` DMG for Apple Silicon (M-series) or `x86_64` for Intel, open it and drag MyMovieList to **Applications**. Version `4.3.0` includes Community Movie Reviews & Social Feed (`011_community_reviews.sql`), Home-first background pre-warming, double-buffered For You recommendations, dynamic Home search, the Cinema Spotlight Home page, Custom 3D Shelves, direct `myshelf.cloud` Google Sign-In, shared 3D profile showcases, interactive Cinema Stats, Letterboxd/IMDb import, automatic note auto-save, time-aware sync and packaged HTTPS certificates. Its DMGs build through the macOS workflow from this release source. These betas are not notarized by Apple. See [Mac build and installation details](MACOS.md).
 
 ## Web
 

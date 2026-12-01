@@ -2,7 +2,7 @@
 (() => {
     'use strict';
     const googleButtons = () => Array.from(document.querySelectorAll('[data-google-signin]'));
-    if (googleButtons().length) {
+    {
         let timer;
         let busy = false;
         const setMessage = text => {
@@ -73,124 +73,149 @@
         window.addEventListener('pageshow', schedule);
         schedule();
     }
-    document.querySelectorAll('[data-password-toggle]').forEach(button => {
-        button.addEventListener('click', () => {
-            const input = document.getElementById(button.dataset.passwordToggle);
-            const visible = input.type === 'password';
-            input.type = visible ? 'text' : 'password';
-            button.setAttribute('aria-pressed', String(visible));
-            button.textContent = visible ? button.dataset.hide : button.dataset.show;
-        });
-    });
-    const code = document.querySelector('.auth-code');
-    code?.addEventListener('input', () => { code.value = code.value.replace(/[\s-]/g, ''); });
-    document.querySelector('[data-auth-error]')?.focus();
-    document.querySelectorAll('.account-form').forEach(form => {
-        const password = form.querySelector('[name="password"], [name="new_password"]');
-        const confirmation = form.querySelector('[name="confirm_password"]');
-        if (password && confirmation) {
-            const validate = () => confirmation.setCustomValidity(
-                confirmation.value && confirmation.value !== password.value ? form.dataset.mismatch : ''
-            );
-            password.addEventListener('input', validate);
-            confirmation.addEventListener('input', validate);
-        }
-        form.addEventListener('submit', event => {
-            if (form.dataset.pending) { event.preventDefault(); return; }
-            if (!form.checkValidity()) return;
-            form.dataset.pending = '1';
-            const button = form.querySelector('button[type="submit"]');
-            const label = button.querySelector('[data-submit-label]') || button;
-            form.dataset.buttonLabel = label.textContent;
-            button.disabled = true;
-            label.textContent = form.dataset.loading;
-            form.setAttribute('aria-busy', 'true');
-        });
-    });
-    window.addEventListener('pageshow', () => {
-        document.querySelectorAll('.account-form[data-pending]').forEach(form => {
-            const button = form.querySelector('button[type="submit"]');
-            button.disabled = false;
-            const label = button.querySelector('[data-submit-label]') || button;
-            label.textContent = form.dataset.buttonLabel;
-            delete form.dataset.pending;
-            form.removeAttribute('aria-busy');
-        });
-    });
     const menu = document.querySelector('.account-menu');
-    const sharing = document.querySelector('[data-profile-sharing]');
-    if (sharing) {
-        const copy = sharing.querySelector('[data-copy-share]');
-        copy.addEventListener('click', async () => {
-            const field = sharing.querySelector('[data-sharing-url]');
-            try {
-                await navigator.clipboard.writeText(field.value);
-                copy.textContent = copy.dataset.copied;
-                setTimeout(() => { copy.textContent = copy.dataset.copy; }, 2000);
-            } catch (_) { field.focus(); field.select(); }
-        });
-    }
     document.addEventListener('click', event => {
         if (menu?.open && !menu.contains(event.target)) menu.open = false;
     });
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && menu?.open) {
             menu.open = false;
-            menu.querySelector('summary').focus();
+            menu.querySelector('summary')?.focus();
         }
     });
-    document.querySelectorAll('.avatar-option input').forEach(input => {
-        input.addEventListener('change', () => {
-            const image = input.nextElementSibling;
-            const preview = document.querySelector('[data-profile-preview]');
-            if (preview) preview.src = image.src;
+    window.addEventListener('pageshow', () => {
+        document.querySelectorAll('.account-form[data-pending]').forEach(form => {
+            const button = form.querySelector('button[type="submit"]');
+            if (button) {
+                button.disabled = false;
+                const label = button.querySelector('[data-submit-label]') || button;
+                if (form.dataset.buttonLabel) label.textContent = form.dataset.buttonLabel;
+            }
+            delete form.dataset.pending;
+            form.removeAttribute('aria-busy');
         });
     });
-    const editor = document.querySelector('[data-profile-editor], [data-showcase-editor]');
-    const usernameInput = document.querySelector('[data-username-input]');
-    usernameInput?.addEventListener('input', () => {
-        const preview = document.querySelector('[data-username-preview]');
-        if (preview) preview.textContent = usernameInput.value.trim().toLowerCase() || preview.dataset.placeholder || '';
+
+    let activeEditorDirtyCheck = null;
+    window.addEventListener('beforeunload', event => {
+        if (!activeEditorDirtyCheck?.()) return;
+        event.preventDefault();
+        event.returnValue = '';
     });
-    if (editor) {
-        const snapshot = () => JSON.stringify([...new FormData(editor)]
-            .filter(([name]) => name !== 'csrf_token'));
-        const initial = snapshot();
-        let leaving = false;
-        const dirty = () => !leaving && !editor.dataset.pending && snapshot() !== initial;
-        window.addEventListener('beforeunload', event => {
-            if (!dirty()) return;
-            event.preventDefault();
-            event.returnValue = '';
+    document.addEventListener('click', event => {
+        if (!activeEditorDirtyCheck) return;
+        const link = event.target.closest('a[href]');
+        if (!link || event.defaultPrevented || event.button !== 0 ||
+            event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+            link.target === '_blank') return;
+        const editor = document.querySelector('[data-profile-editor], [data-showcase-editor]');
+        if (!editor || !activeEditorDirtyCheck()) return;
+        if (!window.confirm(editor.dataset.discard)) event.preventDefault();
+        else editor.dataset.leaving = '1';
+    });
+
+    let resendTimer = null;
+    function initPage() {
+        document.querySelectorAll('[data-password-toggle]').forEach(button => {
+            if (button.dataset.accBound) return;
+            button.dataset.accBound = '1';
+            button.addEventListener('click', () => {
+                const input = document.getElementById(button.dataset.passwordToggle);
+                if (!input) return;
+                const visible = input.type === 'password';
+                input.type = visible ? 'text' : 'password';
+                button.setAttribute('aria-pressed', String(visible));
+                button.textContent = visible ? button.dataset.hide : button.dataset.show;
+            });
         });
-        document.addEventListener('click', event => {
-            const link = event.target.closest('a[href]');
-            if (!link || event.defaultPrevented || event.button !== 0 ||
-                event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
-                link.target === '_blank' || !dirty()) return;
-            if (!window.confirm(editor.dataset.discard)) event.preventDefault();
-            else leaving = true;
+        const code = document.querySelector('.auth-code');
+        if (code && !code.dataset.accBound) {
+            code.dataset.accBound = '1';
+            code.addEventListener('input', () => { code.value = code.value.replace(/[\s-]/g, ''); });
+        }
+        document.querySelector('[data-auth-error]')?.focus();
+        document.querySelectorAll('.account-form').forEach(form => {
+            if (form.dataset.accBound) return;
+            form.dataset.accBound = '1';
+            const password = form.querySelector('[name="password"], [name="new_password"]');
+            const confirmation = form.querySelector('[name="confirm_password"]');
+            if (password && confirmation) {
+                const validate = () => confirmation.setCustomValidity(
+                    confirmation.value && confirmation.value !== password.value ? form.dataset.mismatch : ''
+                );
+                password.addEventListener('input', validate);
+                confirmation.addEventListener('input', validate);
+            }
+            form.addEventListener('submit', event => {
+                if (form.dataset.pending) { event.preventDefault(); return; }
+                if (!form.checkValidity()) return;
+                form.dataset.pending = '1';
+                const button = form.querySelector('button[type="submit"]');
+                if (button) {
+                    const label = button.querySelector('[data-submit-label]') || button;
+                    form.dataset.buttonLabel = label.textContent;
+                    button.disabled = true;
+                    label.textContent = form.dataset.loading;
+                }
+                form.setAttribute('aria-busy', 'true');
+            });
         });
-    }
-    const resend = document.querySelector('[data-resend]');
-    if (resend) {
-        const until = Date.now() + Number(resend.dataset.seconds) * 1000;
-        const tick = () => {
-            const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
-            resend.disabled = seconds > 0;
-            resend.textContent = seconds ? resend.dataset.countdown.replace('{seconds}', seconds) : resend.dataset.ready;
-            if (!seconds) clearInterval(timer);
-        };
-        let timer;
-        const start = () => {
-            clearInterval(timer);
-            timer = setInterval(tick, 1000);
+        const sharing = document.querySelector('[data-profile-sharing]');
+        if (sharing && !sharing.dataset.accBound) {
+            sharing.dataset.accBound = '1';
+            const copy = sharing.querySelector('[data-copy-share]');
+            copy?.addEventListener('click', async () => {
+                const field = sharing.querySelector('[data-sharing-url]');
+                try {
+                    await navigator.clipboard.writeText(field.value);
+                    copy.textContent = copy.dataset.copied;
+                    setTimeout(() => { copy.textContent = copy.dataset.copy; }, 2000);
+                } catch (_) { field.focus(); field.select(); }
+            });
+        }
+        document.querySelectorAll('.avatar-option input').forEach(input => {
+            if (input.dataset.accBound) return;
+            input.dataset.accBound = '1';
+            input.addEventListener('change', () => {
+                const image = input.nextElementSibling;
+                const preview = document.querySelector('[data-profile-preview]');
+                if (preview && image) preview.src = image.src;
+            });
+        });
+        const usernameInput = document.querySelector('[data-username-input]');
+        if (usernameInput && !usernameInput.dataset.accBound) {
+            usernameInput.dataset.accBound = '1';
+            usernameInput.addEventListener('input', () => {
+                const preview = document.querySelector('[data-username-preview]');
+                if (preview) preview.textContent = usernameInput.value.trim().toLowerCase() || preview.dataset.placeholder || '';
+            });
+        }
+        const editor = document.querySelector('[data-profile-editor], [data-showcase-editor]');
+        if (editor) {
+            const snapshot = () => JSON.stringify([...new FormData(editor)].filter(([name]) => name !== 'csrf_token'));
+            if (!editor.dataset.initialSnapshot) editor.dataset.initialSnapshot = snapshot();
+            delete editor.dataset.leaving;
+            activeEditorDirtyCheck = () => editor.isConnected && editor.dataset.leaving !== '1' && !editor.dataset.pending && snapshot() !== editor.dataset.initialSnapshot;
+        } else {
+            activeEditorDirtyCheck = null;
+        }
+        clearInterval(resendTimer);
+        const resend = document.querySelector('[data-resend]');
+        if (resend) {
+            const until = Date.now() + Number(resend.dataset.seconds) * 1000;
+            const tick = () => {
+                if (!resend.isConnected) { clearInterval(resendTimer); return; }
+                const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+                resend.disabled = seconds > 0;
+                resend.textContent = seconds ? resend.dataset.countdown.replace('{seconds}', seconds) : resend.dataset.ready;
+                if (!seconds) clearInterval(resendTimer);
+            };
+            resendTimer = setInterval(tick, 1000);
             tick();
-        };
-        start();
-        window.addEventListener('pagehide', () => clearInterval(timer));
-        window.addEventListener('pageshow', start);
+        }
     }
+    initPage();
+    window.MovieListAccount = {init: initPage};
     // Status checks are local. The backend owns synchronization and retry limits.
     // Anonymous browsing requires no polling or hosted requests.
     if (!menu && !document.querySelector('.profile-form')) return;
@@ -244,6 +269,7 @@
                         Boolean(handle.username) || !handle.ready || !handle.checked || Boolean(handle.error) || Boolean(form.dataset.pending);
                 }
             }
+            const sharing = document.querySelector('[data-profile-sharing]');
             if (sharing && status.sharing) {
                 const value = status.sharing;
                 sharing.querySelector('[data-sharing-label]').textContent = value.label;

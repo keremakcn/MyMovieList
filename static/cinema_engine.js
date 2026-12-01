@@ -359,8 +359,38 @@
     /* ----------------------------------------------------------------------
        5. Sliding Pill Filter Capsule Indicator
        ---------------------------------------------------------------------- */
-    function updateSlidingPill() {
-        const group = document.querySelector('.filter-group');
+    let pillRaf = 0;
+    function positionSlidingPillNow(group, pill, active, createdNow) {
+        if (!group?.isConnected || !pill?.isConnected) return;
+        if (!active) {
+            pill.style.setProperty('opacity', '0');
+            delete pill.dataset.positionedFor;
+            if (createdNow) {
+                void pill.offsetWidth;
+                pill.style.transition = '';
+            }
+            return;
+        }
+        group.classList.add('has-sliding-pill');
+        const gRect = group.getBoundingClientRect();
+        const aRect = active.getBoundingClientRect();
+        if (!aRect.width || !aRect.height) return;
+        const x = aRect.left - gRect.left - 5;
+        const y = aRect.top - gRect.top - 5;
+        pill.style.setProperty('width', `${aRect.width}px`);
+        pill.style.setProperty('height', `${aRect.height}px`);
+        pill.style.setProperty('transform', `translate(${x}px, ${y}px)`);
+        pill.style.setProperty('opacity', '1');
+        pill.dataset.positionedFor = `${active.getAttribute('href') || '1'}|${window.innerWidth}`;
+        if (createdNow) {
+            void pill.offsetWidth;
+            pill.style.transition = '';
+        }
+    }
+
+    function updateSlidingPill(root = document, {sync = false, force = false} = {}) {
+        const scope = root && typeof root.querySelector === 'function' ? root : document;
+        const group = scope.querySelector('.filter-group');
         if (!group) return;
         let pill = group.querySelector('.filter-pill-indicator');
         const createdNow = !pill;
@@ -372,30 +402,22 @@
             group.prepend(pill);
         }
         const active = group.querySelector('.active-filter');
-        if (!active) {
-            pill.style.setProperty('opacity', '0');
-            if (createdNow) {
-                void pill.offsetWidth;
-                pill.style.transition = '';
-            }
+        const targetKey = active ? `${active.getAttribute('href') || '1'}|${window.innerWidth}` : '';
+        if (!force && !createdNow && active && pill.dataset.positionedFor === targetKey && pill.style.opacity === '1') {
             return;
         }
-        group.classList.add('has-sliding-pill');
-        const gRect = group.getBoundingClientRect();
-        const aRect = active.getBoundingClientRect();
-        const x = aRect.left - gRect.left - 5;
-        const y = aRect.top - gRect.top - 5;
-        pill.style.setProperty('width', `${aRect.width}px`);
-        pill.style.setProperty('height', `${aRect.height}px`);
-        pill.style.setProperty('transform', `translate(${x}px, ${y}px)`);
-        pill.style.setProperty('opacity', '1');
-        if (createdNow) {
-            void pill.offsetWidth;
-            pill.style.transition = '';
+        if (sync) {
+            positionSlidingPillNow(group, pill, active, createdNow);
+            return;
         }
+        if (pillRaf) cancelAnimationFrame(pillRaf);
+        pillRaf = requestAnimationFrame(() => {
+            pillRaf = 0;
+            positionSlidingPillNow(group, pill, active, createdNow);
+        });
     }
-    updateSlidingPill();
-    window.addEventListener('resize', updateSlidingPill, {passive: true});
+    updateSlidingPill(document, {sync: false});
+    window.addEventListener('resize', () => updateSlidingPill(document, {sync: false, force: true}), {passive: true});
 
     /* ----------------------------------------------------------------------
        6. Micro-Particle Heart Burst on Person / Movie Favorite Toggle
@@ -488,8 +510,10 @@
     /* ----------------------------------------------------------------------
        8. Discovery Dial ("Keşif Kadranı") Interactive Station Controller
        ---------------------------------------------------------------------- */
-    const tuner = document.querySelector('[data-discovery-tuner]');
-    if (tuner) {
+    function initDiscoveryTuner() {
+        const tuner = document.querySelector('[data-discovery-tuner]');
+        if (!tuner || tuner.dataset.cinemaBound === '1') return;
+        tuner.dataset.cinemaBound = '1';
         const modeSelect = document.getElementById('discovery-mode');
         const modeForm = modeSelect?.closest('form');
         tuner.addEventListener('click', event => {
@@ -506,129 +530,138 @@
             }
         });
     }
+    initDiscoveryTuner();
 
     /* ----------------------------------------------------------------------
        9. Explore Cinema Lobby — Live Hero Showcase & Hide-Library Switch
        ---------------------------------------------------------------------- */
-    const lobbyHero = document.querySelector('[data-lobby-hero]');
-    if (lobbyHero) {
-        let heroItems = [];
-        let heroIdx = 0;
-        let heroTimer = 0;
+    let activeLobbyHeroTimer = 0;
+    function applyLobbyHideCurrent() {
+        const toggle = document.querySelector('[data-lobby-hide-library]');
+        if (!toggle) return;
+        const hide = toggle.checked;
+        document.querySelectorAll('.discovery-home .discovery-card').forEach(card => {
+            const inLib = Boolean(card.querySelector('.in-library, .discovery-library-badge'));
+            card.classList.toggle('is-hidden-by-toggle', hide && inLib);
+        });
+    }
+    document.addEventListener('library-movie-added', () => setTimeout(applyLobbyHideCurrent, 40));
 
-        function renderHeroSlide(idx) {
-            if (!heroItems.length) return;
-            heroIdx = (idx + heroItems.length) % heroItems.length;
-            const item = heroItems[heroIdx];
-            const titleEl = lobbyHero.querySelector('[data-hero-title]');
-            const metaEl = lobbyHero.querySelector('[data-hero-meta]');
-            const linkEl = lobbyHero.querySelector('[data-hero-open]');
-            const posterLinkEl = lobbyHero.querySelector('[data-hero-poster-link]');
-            const posterImgEl = lobbyHero.querySelector('[data-hero-poster]');
-            const bgImgEl = lobbyHero.querySelector('[data-hero-bg]');
-            if (titleEl) titleEl.textContent = item.title;
-            if (metaEl) metaEl.textContent = item.meta;
-            if (linkEl) linkEl.href = item.href;
-            if (posterLinkEl) posterLinkEl.href = item.href;
-            if (posterImgEl) {
-                if (item.posterSrc) {
-                    posterImgEl.src = item.posterSrc;
-                    posterImgEl.alt = item.title;
-                    posterImgEl.hidden = false;
-                } else {
-                    posterImgEl.hidden = true;
-                }
-            }
-            if (bgImgEl) {
-                if (item.posterSrc) {
-                    bgImgEl.src = item.posterSrc;
-                    bgImgEl.hidden = false;
-                } else {
-                    bgImgEl.hidden = true;
-                }
-            }
-            if (item.posterSrc) {
-                const img = lobbyHero.querySelector(`[data-hero-slide="${heroIdx}"] img`);
-                const [p1, p2] = extractImagePalette(img, item.title);
-                setAmbientTarget(p1, p2);
-            }
-            lobbyHero.querySelectorAll('[data-hero-slide]').forEach((btn, i) => {
-                btn.classList.toggle('is-active', i === heroIdx);
-                btn.setAttribute('aria-pressed', String(i === heroIdx));
-            });
-        }
+    function initExploreLobby() {
+        clearInterval(activeLobbyHeroTimer);
+        const lobbyHero = document.querySelector('[data-lobby-hero]');
+        if (lobbyHero && lobbyHero.dataset.cinemaBound !== '1') {
+            lobbyHero.dataset.cinemaBound = '1';
+            let heroItems = [];
+            let heroIdx = 0;
 
-        function hydrateHeroFromTrending() {
-            const cards = [...document.querySelectorAll('#discovery-trending .discovery-card')].slice(0, 5);
-            if (!cards.length) return;
-            heroItems = cards.map(card => {
-                const titleLink = card.querySelector('h3 a');
-                const img = card.querySelector('.discovery-poster img');
-                const meta = card.querySelector('.discovery-card-meta')?.textContent.replace(/\s+/g, ' ').trim() || '';
-                return {
-                    title: titleLink?.textContent.trim() || '',
-                    href: titleLink?.getAttribute('href') || '/search',
-                    posterSrc: img?.getAttribute('src') || '',
-                    meta
-                };
-            }).filter(x => x.title);
-            if (!heroItems.length) return;
-            const thumbsWrap = lobbyHero.querySelector('[data-hero-thumbs]');
-            if (thumbsWrap) {
-                thumbsWrap.replaceChildren(...heroItems.map((item, idx) => {
-                    const btn = document.createElement('button');
-                    btn.type = 'button';
-                    btn.className = 'lobby-hero-thumb' + (idx === 0 ? ' is-active' : '');
-                    btn.dataset.heroSlide = String(idx);
-                    btn.setAttribute('aria-label', item.title);
-                    btn.setAttribute('aria-pressed', String(idx === 0));
+            function renderHeroSlide(idx) {
+                if (!heroItems.length || !lobbyHero.isConnected) return;
+                heroIdx = (idx + heroItems.length) % heroItems.length;
+                const item = heroItems[heroIdx];
+                const titleEl = lobbyHero.querySelector('[data-hero-title]');
+                const metaEl = lobbyHero.querySelector('[data-hero-meta]');
+                const linkEl = lobbyHero.querySelector('[data-hero-open]');
+                const posterLinkEl = lobbyHero.querySelector('[data-hero-poster-link]');
+                const posterImgEl = lobbyHero.querySelector('[data-hero-poster]');
+                const bgImgEl = lobbyHero.querySelector('[data-hero-bg]');
+                if (titleEl) titleEl.textContent = item.title;
+                if (metaEl) metaEl.textContent = item.meta;
+                if (linkEl) linkEl.href = item.href;
+                if (posterLinkEl) posterLinkEl.href = item.href;
+                if (posterImgEl) {
                     if (item.posterSrc) {
-                        const im = document.createElement('img');
-                        im.src = item.posterSrc;
-                        im.alt = '';
-                        im.loading = 'lazy';
-                        btn.append(im);
+                        posterImgEl.src = item.posterSrc;
+                        posterImgEl.alt = item.title;
+                        posterImgEl.hidden = false;
                     } else {
-                        btn.textContent = '◈';
+                        posterImgEl.hidden = true;
                     }
-                    btn.addEventListener('click', () => {
-                        clearInterval(heroTimer);
-                        renderHeroSlide(idx);
-                    });
-                    return btn;
-                }));
+                }
+                if (bgImgEl) {
+                    if (item.posterSrc) {
+                        bgImgEl.src = item.posterSrc;
+                        bgImgEl.hidden = false;
+                    } else {
+                        bgImgEl.hidden = true;
+                    }
+                }
+                if (item.posterSrc) {
+                    const img = lobbyHero.querySelector(`[data-hero-slide="${heroIdx}"] img`);
+                    const [p1, p2] = extractImagePalette(img, item.title);
+                    setAmbientTarget(p1, p2);
+                }
+                lobbyHero.querySelectorAll('[data-hero-slide]').forEach((btn, i) => {
+                    btn.classList.toggle('is-active', i === heroIdx);
+                    btn.setAttribute('aria-pressed', String(i === heroIdx));
+                });
             }
-            lobbyHero.hidden = false;
-            renderHeroSlide(0);
-            clearInterval(heroTimer);
-            if (!reduceMotion) {
-                heroTimer = setInterval(() => {
-                    if (!document.hidden) renderHeroSlide(heroIdx + 1);
-                }, 6500);
+
+            function hydrateHeroFromTrending() {
+                const cards = [...document.querySelectorAll('#discovery-trending .discovery-card')].slice(0, 5);
+                if (!cards.length) return;
+                heroItems = cards.map(card => {
+                    const titleLink = card.querySelector('h3 a');
+                    const img = card.querySelector('.discovery-poster img');
+                    const meta = card.querySelector('.discovery-card-meta')?.textContent.replace(/\s+/g, ' ').trim() || '';
+                    return {
+                        title: titleLink?.textContent.trim() || '',
+                        href: titleLink?.getAttribute('href') || '/search',
+                        posterSrc: img?.getAttribute('src') || '',
+                        meta
+                    };
+                }).filter(x => x.title);
+                if (!heroItems.length) return;
+                const thumbsWrap = lobbyHero.querySelector('[data-hero-thumbs]');
+                if (thumbsWrap) {
+                    thumbsWrap.replaceChildren(...heroItems.map((item, idx) => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'lobby-hero-thumb' + (idx === 0 ? ' is-active' : '');
+                        btn.dataset.heroSlide = String(idx);
+                        btn.setAttribute('aria-label', item.title);
+                        btn.setAttribute('aria-pressed', String(idx === 0));
+                        if (item.posterSrc) {
+                            const im = document.createElement('img');
+                            im.src = item.posterSrc;
+                            im.alt = '';
+                            im.loading = 'lazy';
+                            btn.append(im);
+                        } else {
+                            btn.textContent = '◈';
+                        }
+                        btn.addEventListener('click', () => {
+                            clearInterval(activeLobbyHeroTimer);
+                            renderHeroSlide(idx);
+                        });
+                        return btn;
+                    }));
+                }
+                lobbyHero.hidden = false;
+                renderHeroSlide(0);
+                clearInterval(activeLobbyHeroTimer);
+                if (!reduceMotion) {
+                    activeLobbyHeroTimer = setInterval(() => {
+                        if (!document.hidden && lobbyHero.isConnected) renderHeroSlide(heroIdx + 1);
+                    }, 6500);
+                }
+            }
+
+            const trendingFeed = document.querySelector('#discovery-trending [data-discovery-feed]');
+            if (trendingFeed) {
+                const mo = new MutationObserver(() => hydrateHeroFromTrending());
+                mo.observe(trendingFeed, {childList: true});
+                hydrateHeroFromTrending();
             }
         }
 
-        const trendingFeed = document.querySelector('#discovery-trending [data-discovery-feed]');
-        if (trendingFeed) {
-            const mo = new MutationObserver(() => hydrateHeroFromTrending());
-            mo.observe(trendingFeed, {childList: true});
-            hydrateHeroFromTrending();
+        const lobbyHideToggle = document.querySelector('[data-lobby-hide-library]');
+        if (lobbyHideToggle && lobbyHideToggle.dataset.cinemaBound !== '1') {
+            lobbyHideToggle.dataset.cinemaBound = '1';
+            lobbyHideToggle.addEventListener('change', applyLobbyHideCurrent);
         }
     }
-
-    // Live "Hide films in my library" switch on Explore Lobby
-    const lobbyHideToggle = document.querySelector('[data-lobby-hide-library]');
-    if (lobbyHideToggle) {
-        const applyLobbyHide = () => {
-            const hide = lobbyHideToggle.checked;
-            document.querySelectorAll('.discovery-home .discovery-card').forEach(card => {
-                const inLib = Boolean(card.querySelector('.in-library, .discovery-library-badge'));
-                card.classList.toggle('is-hidden-by-toggle', hide && inLib);
-            });
-        };
-        lobbyHideToggle.addEventListener('change', applyLobbyHide);
-        document.addEventListener('library-movie-added', () => setTimeout(applyLobbyHide, 40));
-    }
+    initExploreLobby();
 
     /* ----------------------------------------------------------------------
        9b. Home Cinema Spotlight Switcher
@@ -885,28 +918,35 @@
                     title: t('Explore'),
                     subtitle: t('Trending, top rated & genre portals'),
                     badge: 'G E',
-                    run: () => location.assign('/search')
+                    run: () => { dialog.close(); softNavigate('/search'); }
                 },
                 {
                     group: t('Navigate'),
                     title: t('For you'),
                     subtitle: t('3-mode personal discovery frequency dial'),
                     badge: 'G R',
-                    run: () => location.assign('/recommendations')
+                    run: () => { dialog.close(); softNavigate('/recommendations'); }
                 },
                 {
                     group: t('Navigate'),
                     title: t('Cinema stats'),
                     subtitle: t('Constellation radar, heatmap & auteur podium'),
                     badge: 'G S',
-                    run: () => location.assign('/stats')
+                    run: () => { dialog.close(); softNavigate('/stats'); }
                 },
                 {
                     group: t('Navigate'),
                     title: t('Social'),
                     subtitle: t('Public showcases & watched this week'),
                     badge: 'G C',
-                    run: () => location.assign('/social')
+                    run: () => { dialog.close(); softNavigate('/social'); }
+                },
+                {
+                    group: t('Navigate'),
+                    title: t('Feed'),
+                    subtitle: t('Community feed & film posts'),
+                    badge: 'G F',
+                    run: () => { dialog.close(); softNavigate('/feed'); }
                 },
                 {
                     group: t('Navigate'),
@@ -1192,20 +1232,29 @@
     }
 
     /* ----------------------------------------------------------------------
-       12. Instant SPA Soft Navigation & Hover Prefetch (Home <-> Library <-> Details <-> Settings)
+       12. Full 8-Tab Instant SPA Soft Navigation, Live-DOM Cache & Pre-Warm
        ---------------------------------------------------------------------- */
-    const CORE_SCRIPT_NAMES = new Set(['i18n.js', 'script.js', 'account.js', 'cinema_engine.js']);
-    const SOFT_NAV_EXCLUDED = /^\/(?:api|static|posters|account|social|u|stats|recommendations|search|discover|logout|export)(?:\/|$)/;
-    const PREFETCH_TTL_MS = 60000;
-    const LIVE_VIEW_TTL_MS = 120000;
+    const CORE_SCRIPT_NAMES = new Set(['i18n.js', 'script.js', 'account.js', 'cinema_engine.js', 'reviews.js']);
+    const SOFT_NAV_SCRIPTS = new Set(['discovery.js', 'recommendations.js', 'stats_card.js', 'social.js', 'showcase.js']);
+    const SOFT_NAV_EXCLUDED = /^\/(?:api|static|posters|u|logout|export|account\/google)(?:\/|$)/;
+    const CORE_TAB_PATHS = ['/home', '/', '/search', '/recommendations', '/stats', '/social', '/feed', '/account', '/settings'];
+    const PREFETCH_TTL_MS = 120000;
+    const LIVE_VIEW_TTL_MS = 180000;
     const prefetchCache = new Map();
     const liveViewCache = new Map();
     const inflightPrefetch = new Map();
+    const loadedScriptPaths = new Set(
+        [...document.querySelectorAll('script[src]')].map(s => new URL(s.getAttribute('src') || '', location.origin).pathname)
+    );
+    const loadingScriptPromises = new Map();
     let activeNavController = null;
     let navSeq = 0;
 
     const REC_WARM_KEY = 'mml-rec-warm-v1';
+    let prebuildEpoch = 0;
     function clearPrefetchCache() {
+        ++prebuildEpoch;
+        cancelBackgroundWarmTasks();
         prefetchCache.clear();
         liveViewCache.clear();
         try { sessionStorage.removeItem(REC_WARM_KEY); } catch (_) {}
@@ -1220,7 +1269,9 @@
     }, true);
 
     function canKeepLiveView(pathname, search) {
-        return pathname === '/home' || (pathname === '/' && !search) || pathname === '/settings';
+        if (!search && CORE_TAB_PATHS.includes(pathname)) return true;
+        if (pathname === '/social' && (!search || /^\?view=(?:people|week|feed)$/.test(search))) return true;
+        return false;
     }
 
     function stashCurrentLiveView() {
@@ -1230,7 +1281,7 @@
         if (!curMain) return;
         const curBackdrop = document.querySelector('.page-cinema-backdrop');
         const activeHrefs = [...document.querySelectorAll('.app-nav a[aria-current="page"]')].map(a => a.getAttribute('href'));
-        if (liveViewCache.size >= 4 && !liveViewCache.has(curKey)) {
+        if (liveViewCache.size >= 10 && !liveViewCache.has(curKey)) {
             liveViewCache.delete(liveViewCache.keys().next().value);
         }
         liveViewCache.set(curKey, {
@@ -1254,6 +1305,10 @@
             if (anchor) anchor.after(nextBackdrop);
             else document.body.prepend(nextBackdrop);
         }
+        const hasBackdrop = Boolean(nextBackdrop);
+        const isLibAmbient = Boolean(nextBackdrop?.classList?.contains('is-library-ambient'));
+        document.body.classList.toggle('has-cinema-backdrop', hasBackdrop);
+        document.body.classList.toggle('has-library-backdrop', isLibAmbient);
     }
 
     function syncSidebarActiveHrefs(activeHrefSet) {
@@ -1263,11 +1318,53 @@
         });
     }
 
-    function scheduleBackgroundTask(fn) {
-        if (window.scheduler && typeof window.scheduler.postTask === 'function') {
-            window.scheduler.postTask(fn, {priority: 'background'}).catch(() => {});
+    let bgTaskController = null;
+    function cancelBackgroundWarmTasks() {
+        if (bgTaskController) {
+            try { bgTaskController.abort(); } catch (_) {}
+            bgTaskController = null;
+        }
+    }
+
+    function createBackgroundController() {
+        cancelBackgroundWarmTasks();
+        if (typeof window.TaskController === 'function') {
+            bgTaskController = new window.TaskController({priority: 'background'});
+        } else if (typeof window.AbortController === 'function') {
+            bgTaskController = new window.AbortController();
         } else {
-            setTimeout(fn, 0);
+            bgTaskController = {signal: {aborted: false}, abort() { this.signal.aborted = true; }};
+        }
+        return bgTaskController;
+    }
+
+    function scheduleBackgroundTask(fn, signal) {
+        if (signal?.aborted) return;
+        if (window.scheduler && typeof window.scheduler.postTask === 'function') {
+            // Omit explicit `priority` when passing a TaskSignal so TaskController controls priority/abort
+            const opts = signal && typeof window.TaskSignal === 'function' && signal instanceof window.TaskSignal
+                ? {signal}
+                : signal
+                    ? {priority: 'background', signal}
+                    : {priority: 'background'};
+            window.scheduler.postTask(() => {
+                if (!signal?.aborted) return fn();
+            }, opts).catch(() => {});
+        } else {
+            setTimeout(() => {
+                if (!signal?.aborted) fn();
+            }, 0);
+        }
+    }
+
+    function afterFirstPaint(fn, delayMs = 120) {
+        const run = () => {
+            requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => scheduleBackgroundTask(fn), delayMs)));
+        };
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', run, {once: true});
+        } else {
+            run();
         }
     }
 
@@ -1281,6 +1378,48 @@
             window.addEventListener('load', afterFrames, {once: true});
         }
     }
+
+    function getVisibleLibraryImageSelector(list, {deferredOnly = false} = {}) {
+        const cardSel = deferredOnly ? '.movie-card.is-deferred-card' : '.movie-card:not(.is-deferred-card)';
+        if (list.classList.contains('view-shelf')) return `${cardSel} .shelf-spine-art`;
+        if (list.classList.contains('view-posters')) return `${cardSel} .movie-card-poster`;
+        return `${cardSel} .shelf-card-backdrop-img`;
+    }
+
+    // Silently warm below-the-fold Library images for the active view in gentle 4-card waves
+    // after the frontmost 12 cards paint, so scrolling feels instant with zero pop-in.
+    let libraryWarmEpoch = 0;
+    function warmDeferredLibraryPosters() {
+        const list = document.getElementById('movie-list');
+        if (!list) return;
+        const epoch = ++libraryWarmEpoch;
+        const selector = getVisibleLibraryImageSelector(list, {deferredOnly: true});
+        const urls = [...new Set(
+            [...list.querySelectorAll(selector)]
+                .filter(img => !img.complete && img.getAttribute('src'))
+                .map(img => img.getAttribute('src'))
+        )].slice(0, 24);
+        if (!urls.length) return;
+        let idx = 0;
+        function nextWave() {
+            if (epoch !== libraryWarmEpoch || !list.isConnected || document.hidden || idx >= urls.length) return;
+            const batch = urls.slice(idx, idx + 4);
+            idx += 4;
+            Promise.allSettled(batch.map(src => new Promise(resolve => {
+                const pre = new Image();
+                pre.decoding = 'async';
+                pre.fetchPriority = 'low';
+                pre.onload = pre.onerror = () => resolve();
+                pre.src = src;
+            }))).then(() => {
+                if (epoch === libraryWarmEpoch && idx < urls.length && list.isConnected) {
+                    setTimeout(() => scheduleBackgroundTask(nextWave), 90);
+                }
+            });
+        }
+        afterFirstPaint(nextWave, 220);
+    }
+    warmDeferredLibraryPosters();
 
     let recWarmStarted = false;
     let serverPrewarmTriggered = false;
@@ -1324,26 +1463,187 @@
         return fetcher('/api/prewarm', {headers: {Accept: 'application/json'}, priority: 'low'}).catch(() => {});
     }
 
+    function warmLibraryImagesFromNode(rootEl, backdropEl, epoch) {
+        const list = rootEl?.querySelector?.('#movie-list, [data-mml-parked-id="movie-list"]');
+        if (!list) return;
+        const primarySel = getVisibleLibraryImageSelector(list, {deferredOnly: false});
+        const urls = [];
+        const bgSrc = backdropEl?.querySelector?.('img')?.getAttribute('src');
+        if (bgSrc) urls.push(bgSrc);
+        for (const img of list.querySelectorAll(primarySel)) {
+            const src = img.getAttribute('src');
+            if (src) urls.push(src);
+        }
+        const uniqueUrls = [...new Set(urls)].slice(0, 14);
+        if (!uniqueUrls.length) return;
+        let idx = 0;
+        function wave() {
+            if (epoch !== prebuildEpoch || document.hidden || idx >= uniqueUrls.length) return;
+            const batch = uniqueUrls.slice(idx, idx + 4);
+            idx += 4;
+            Promise.allSettled(batch.map(src => new Promise(resolve => {
+                const im = new Image();
+                im.decoding = 'async';
+                im.fetchPriority = 'low';
+                im.onload = im.onerror = () => {
+                    if (typeof im.decode === 'function') im.decode().catch(() => {}).finally(resolve);
+                    else resolve();
+                };
+                im.src = src;
+            }))).then(() => {
+                if (epoch === prebuildEpoch && idx < uniqueUrls.length) {
+                    setTimeout(() => scheduleBackgroundTask(wave), 45);
+                }
+            });
+        }
+        scheduleBackgroundTask(wave);
+    }
+
+    function parkNodeIds(root) {
+        const parked = [];
+        if (root.id) {
+            root.dataset.mmlParkedId = root.id;
+            root.removeAttribute('id');
+            parked.push(root);
+        }
+        root.querySelectorAll('[id]').forEach(el => {
+            el.dataset.mmlParkedId = el.id;
+            el.removeAttribute('id');
+            parked.push(el);
+        });
+        return parked;
+    }
+
+    function restoreParkedIds(parked) {
+        for (const el of parked) {
+            const orig = el.dataset.mmlParkedId;
+            if (orig) {
+                el.id = orig;
+                delete el.dataset.mmlParkedId;
+            }
+        }
+    }
+
+    // Mount adopted <main> into an invisible inert warmup stage for 2 idle frames so Blink
+    // primes DirectWrite font shaping, form controls, 3D shelf rows, and sliding pill geometry
+    // in the background before the user clicks Library. Zero duplicate IDs remain in document.
+    async function warmMainInHiddenStage(mainEl, path, epoch) {
+        if (!mainEl || document.hidden) return;
+        const stage = document.createElement('div');
+        stage.className = 'mml-prewarm-stage';
+        stage.setAttribute('aria-hidden', 'true');
+        stage.setAttribute('inert', '');
+        const parked = parkNodeIds(mainEl);
+        try {
+            stage.appendChild(mainEl);
+            document.body.appendChild(stage);
+            window.MovieListScript?.prepareView?.(mainEl);
+            updateSlidingPill(mainEl, {sync: true, force: true});
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            if (epoch !== prebuildEpoch || path === (location.pathname + location.search)) {
+                return;
+            }
+        } finally {
+            mainEl.remove();
+            stage.remove();
+            restoreParkedIds(parked);
+        }
+    }
+
+    const inflightPrebuild = new Map();
+    async function prebuildLiveView(path, {warmImages = false, warmLayout = false} = {}) {
+        const curKey = location.pathname + location.search;
+        if (path === curKey) return;
+        const existingLive = liveViewCache.get(path);
+        if (existingLive && existingLive.expires > Date.now()) return;
+        if (inflightPrebuild.has(path)) return inflightPrebuild.get(path);
+        const task = (async () => {
+            const epoch = prebuildEpoch;
+            const result = await fetchPageHtml(path, undefined, {lowPriority: true}).catch(() => null);
+            if (!result || result.fallback || typeof result.text !== 'string') return;
+            if (epoch !== prebuildEpoch || path === (location.pathname + location.search)) return;
+            const doc = new DOMParser().parseFromString(result.text, 'text/html');
+            if (docNeedsFullReload(doc)) return;
+            await ensureDocScripts(doc).catch(() => {});
+            if (epoch !== prebuildEpoch || path === (location.pathname + location.search)) return;
+            const nextMain = doc.getElementById('main');
+            if (!nextMain) return;
+            nextMain.querySelectorAll('script[src]').forEach(s => s.remove());
+            const nextBackdrop = doc.querySelector('.page-cinema-backdrop') || null;
+            const activeHrefs = [...doc.querySelectorAll('.app-nav a[aria-current="page"]')].map(a => a.getAttribute('href'));
+            const adoptedMain = document.adoptNode(nextMain);
+            const adoptedBackdrop = nextBackdrop ? document.adoptNode(nextBackdrop) : null;
+            if (warmLayout && path === '/') {
+                await warmMainInHiddenStage(adoptedMain, path, epoch);
+                if (epoch !== prebuildEpoch || path === (location.pathname + location.search)) return;
+            }
+            if (liveViewCache.size >= 10 && !liveViewCache.has(path)) {
+                liveViewCache.delete(liveViewCache.keys().next().value);
+            }
+            liveViewCache.set(path, {
+                mainEl: adoptedMain,
+                backdropEl: adoptedBackdrop,
+                title: doc.title || '',
+                activeHrefs,
+                scrollY: 0,
+                expires: Date.now() + LIVE_VIEW_TTL_MS
+            });
+            if (warmImages && path === '/') {
+                warmLibraryImagesFromNode(adoptedMain, adoptedBackdrop, epoch);
+            }
+        })().finally(() => {
+            inflightPrebuild.delete(path);
+        });
+        inflightPrebuild.set(path, task);
+        return task;
+    }
+
+    let coreTabsWarmed = false;
     function scheduleTwinPrefetch() {
-        // Strictly prioritize the current page (Home/Library HTML + hero posters) first.
-        // Only after window `load` and two painted frames do we start staged background pre-warming.
-        afterInitialPaintAndLoad(async () => {
-            const nextTargets = location.pathname === '/home'
-                ? ['/']
-                : location.pathname === '/'
-                    ? ['/home']
-                    : ['/home', '/'];
-            // Stage 1: Lightweight HTML prefetch for Library/Home twin tab
+        const curPath = location.pathname;
+        const nextTargets = curPath === '/home'
+            ? ['/']
+            : curPath === '/'
+                ? ['/home']
+                : ['/home', '/'];
+        // Stage 1: Right after first paint (~120ms), fetch & pre-warm Library/Home live DOM
+        // (including hidden-stage Blink layout, 3D shelf packing, sliding pill & active-view images)
+        // so the very first click to Library swaps cleanly in a single frame.
+        afterFirstPaint(async () => {
             for (const path of nextTargets) {
                 if (liveViewCache.has(path)) continue;
-                const cached = prefetchCache.get(path);
-                if (cached && cached.expires > Date.now()) continue;
-                await fetchPageHtml(path, undefined, {lowPriority: true}).catch(() => {});
+                await prebuildLiveView(path, {warmImages: path === '/', warmLayout: path === '/'}).catch(() => {});
             }
-            // Stage 2: Ask Flask to pre-warm Explore rails, Cinema Stats, For You engine, and offline posters
+        }, 120);
+        // Stages 2-4: After full load & two painted frames, pre-warm server caches & remaining core tabs.
+        afterInitialPaintAndLoad(async () => {
+            // Stage 2: Ask Flask to pre-warm Explore rails, Cinema Stats, For You, Social & Feed
             await triggerServerPrewarm();
-            // Stage 3: Warm /api/recommendations HTML fragment into sessionStorage last
-            setTimeout(() => scheduleBackgroundTask(warmRecommendationsInBackground), 900);
+            // Stage 3: Warm /api/recommendations HTML fragment into sessionStorage
+            setTimeout(() => scheduleBackgroundTask(warmRecommendationsInBackground), 600);
+            // Stage 4: Gently background-prebuild remaining tabs under a cancellable background TaskController
+            if (!coreTabsWarmed) {
+                coreTabsWarmed = true;
+                setTimeout(() => {
+                    const controller = createBackgroundController();
+                    const signal = controller.signal;
+                    scheduleBackgroundTask(async () => {
+                        const prebuildTabs = new Set(['/search', '/stats', '/settings']);
+                        const rest = CORE_TAB_PATHS.filter(p => p !== location.pathname && !nextTargets.includes(p));
+                        for (const path of rest) {
+                            if (signal.aborted || document.hidden) return;
+                            if (liveViewCache.has(path)) continue;
+                            if (prebuildTabs.has(path)) {
+                                await prebuildLiveView(path).catch(() => {});
+                            } else {
+                                const cached = prefetchCache.get(path);
+                                if (cached && cached.expires > Date.now()) continue;
+                                await fetchPageHtml(path, undefined, {lowPriority: true}).catch(() => {});
+                            }
+                        }
+                    }, signal);
+                }, 1800);
+            }
         });
     }
     scheduleTwinPrefetch();
@@ -1384,7 +1684,7 @@
             }
             const text = await res.text();
             const entry = {text, finalUrl: res.url || urlString, expires: Date.now() + PREFETCH_TTL_MS};
-            if (prefetchCache.size > 12) prefetchCache.delete(prefetchCache.keys().next().value);
+            if (prefetchCache.size > 18) prefetchCache.delete(prefetchCache.keys().next().value);
             prefetchCache.set(urlString, entry);
             return entry;
         }).finally(() => {
@@ -1419,6 +1719,42 @@
         if (a) prefetchLink(a);
     }, {passive: true});
 
+    function loadScriptOnce(srcUrl) {
+        const pathname = new URL(srcUrl, location.origin).pathname;
+        if (loadedScriptPaths.has(pathname)) return Promise.resolve();
+        if (loadingScriptPromises.has(pathname)) return loadingScriptPromises.get(pathname);
+        const promise = new Promise((resolve, reject) => {
+            const sc = document.createElement('script');
+            sc.src = srcUrl;
+            sc.async = false;
+            sc.onload = () => {
+                loadedScriptPaths.add(pathname);
+                loadingScriptPromises.delete(pathname);
+                resolve();
+            };
+            sc.onerror = () => {
+                loadingScriptPromises.delete(pathname);
+                reject(new Error('Script load failed: ' + pathname));
+            };
+            document.head.appendChild(sc);
+        });
+        loadingScriptPromises.set(pathname, promise);
+        return promise;
+    }
+
+    async function ensureDocScripts(doc) {
+        const tasks = [];
+        for (const sc of doc.querySelectorAll('script[src]')) {
+            const raw = sc.getAttribute('src') || '';
+            const p = new URL(raw, location.origin).pathname;
+            const file = p.split('/').pop();
+            if (file && SOFT_NAV_SCRIPTS.has(file) && !loadedScriptPaths.has(p)) {
+                tasks.push(loadScriptOnce(raw));
+            }
+        }
+        if (tasks.length) await Promise.all(tasks);
+    }
+
     function docNeedsFullReload(doc) {
         const curScope = document.querySelector('meta[name="library-scope"]')?.content;
         const nextScope = doc.querySelector('meta[name="library-scope"]')?.content;
@@ -1434,9 +1770,21 @@
         for (const sc of doc.querySelectorAll('script[src]')) {
             const p = new URL(sc.getAttribute('src') || '', location.origin).pathname;
             const file = p.split('/').pop();
-            if (file && !CORE_SCRIPT_NAMES.has(file)) return true;
+            if (file && !CORE_SCRIPT_NAMES.has(file) && !SOFT_NAV_SCRIPTS.has(file)) return true;
         }
         return false;
+    }
+
+    function runAllPageInits() {
+        window.MovieListScript?.initPage?.();
+        initCinemaPage();
+        window.MovieListDiscovery?.init?.();
+        window.MovieListRecommendations?.init?.();
+        window.MovieListStatsCard?.init?.();
+        window.MovieListShowcase?.init?.();
+        window.MovieListSocial?.init?.();
+        window.MovieListAccount?.init?.();
+        window.MyMovieListReviews?.scan?.();
     }
 
     function initCinemaPage() {
@@ -1450,10 +1798,13 @@
         seedDetailAmbient();
         updateSlidingPill();
         animateCounters();
+        initDiscoveryTuner();
+        initExploreLobby();
         initHomeSpotlight();
         initImportBooth();
         initPublicProfileShelves();
         playFlipPoster();
+        warmDeferredLibraryPosters();
     }
 
     async function softNavigate(rawUrl, {push = true} = {}) {
@@ -1463,6 +1814,7 @@
             return;
         }
         const seq = ++navSeq;
+        cancelBackgroundWarmTasks();
         if (document.activeElement?.matches?.('textarea[data-autosave-url]')) {
             document.activeElement.blur();
         }
@@ -1470,7 +1822,7 @@
         activeNavController = new AbortController();
         const key = target.pathname + target.search;
 
-        // Instant 0ms Live-DOM swap when switching back to a recently visited core tab (/home, /, /settings)
+        // Instant Live-DOM swap when switching to a pre-warmed or recently visited core tab
         const liveHit = liveViewCache.get(key);
         if (liveHit && liveHit.expires > Date.now() && key !== (location.pathname + location.search)) {
             const cmdDialog = document.getElementById('command-palette');
@@ -1486,18 +1838,14 @@
 
             const curMain = document.getElementById('main');
             if (curMain && liveHit.mainEl) {
+                liveHit.mainEl.classList.remove('is-soft-entering');
                 curMain.replaceWith(liveHit.mainEl);
                 if (push) {
                     const fullHref = target.pathname + target.search + (target.hash || '');
                     history.pushState({softNav: true}, '', fullHref);
                 }
-                // Sync library view only if mode changed while away (0.05ms no-op if unchanged)
-                window.MovieListScript?.initPage?.();
-                initCinemaPage();
-                if (!reduceMotion) {
-                    liveHit.mainEl.classList.add('is-soft-entering');
-                    liveHit.mainEl.addEventListener('animationend', () => liveHit.mainEl.classList.remove('is-soft-entering'), {once: true});
-                }
+                // Sync page handlers cleanly without forcing synchronous full-document layout
+                runAllPageInits();
                 if (target.hash && target.hash.length > 1) {
                     const anchorEl = document.getElementById(decodeURIComponent(target.hash.slice(1)));
                     if (anchorEl) anchorEl.scrollIntoView({behavior: 'auto'});
@@ -1526,6 +1874,8 @@
                 location.assign(finalUrl.href);
                 return;
             }
+            await ensureDocScripts(doc);
+            if (seq !== navSeq) return;
 
             // Close any open command dialog / account dropdown before swapping
             const cmdDialog = document.getElementById('command-palette');
@@ -1558,13 +1908,14 @@
             );
             syncSidebarActiveHrefs(activeHrefs);
 
-            // Swap <main>
+            // Swap <main> (strip <script src> tags inside incoming main since ensureDocScripts loaded them once)
             const curMain = document.getElementById('main');
             const nextMain = doc.getElementById('main');
             if (!curMain || !nextMain) {
                 location.assign(finalUrl.href);
                 return;
             }
+            nextMain.querySelectorAll('script[src]').forEach(s => s.remove());
             curMain.replaceWith(nextMain);
 
             if (push) {
@@ -1573,8 +1924,7 @@
             }
 
             // Synchronously rebuild 3D shelf rows & page handlers BEFORE first paint (zero FOUC)
-            window.MovieListScript?.initPage?.();
-            initCinemaPage();
+            runAllPageInits();
 
             if (!reduceMotion) {
                 nextMain.classList.add('is-soft-entering');
@@ -1622,7 +1972,7 @@
 
     // Expose refresh & soft navigation hooks
     window.MovieListCinema = Object.freeze({
-        refreshSlidingPill: updateSlidingPill,
+        refreshSlidingPill: () => updateSlidingPill(document, {sync: false, force: true}),
         softNavigate
     });
 })();

@@ -196,6 +196,7 @@ def create_app(config=None):
         BASE_DIR / "static/showcase.js",
         BASE_DIR / "static/stats_card.js",
         BASE_DIR / "static/cinema_engine.js",
+        BASE_DIR / "static/reviews.js",
         BASE_DIR / "static/locales/tr.json",
     )
     _asset_cache = {"value": None, "expires": 0.0}
@@ -507,6 +508,20 @@ def create_app(config=None):
                         target_rec.prepare_next(mode)
                     except Exception:
                         pass
+
+                # 4. Pre-warm Social directory & Community Feed
+                try:
+                    prewarm_social = app.extensions.get("prewarm_social")
+                    if callable(prewarm_social):
+                        prewarm_social()
+                except Exception:
+                    pass
+                try:
+                    prewarm_feed = app.extensions.get("prewarm_feed")
+                    if callable(prewarm_feed):
+                        prewarm_feed(locale=locale, title_language=t_lang)
+                except Exception:
+                    pass
             finally:
                 with _prewarm_lock:
                     _prewarm_inflight.discard(key)
@@ -948,7 +963,7 @@ def create_app(config=None):
             pool = db.query(
                 "SELECT id,title,year,tmdb_id,poster_path FROM movies "
                 "WHERE deleted_at IS NULL AND (favorite=1 OR rating>=8) "
-                "ORDER BY favorite DESC, COALESCE(rating,0) DESC, id DESC LIMIT 80"
+                "ORDER BY favorite DESC, COALESCE(rating,0) DESC, id DESC LIMIT 16"
             )
         all_ids = [
             m.get("tmdb_id")
@@ -2313,6 +2328,9 @@ def create_app(config=None):
     from social_routes import register_social
 
     register_social(app, cloud)
+    from review_routes import register_reviews
+
+    register_reviews(app, cloud, tmdb=tmdb)
     return app
 
 

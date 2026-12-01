@@ -15,17 +15,22 @@
         <link rel="icon" href="{{ url_for('static', filename='branding/mymovielist.ico') }}" sizes="any">
         <link rel="stylesheet"
               href="{{ url_for('static', filename='style.css', v=asset_version) }}">
-        {% if request.blueprint in ['social','public_profiles'] %}<link rel="stylesheet" href="{{ url_for('static',filename='social.css',v=asset_version) }}">{% endif %}
+        <link rel="stylesheet"
+              href="{{ url_for('static', filename='social.css', v=asset_version) }}">
         {% if request.blueprint == 'social' %}<script defer src="{{ url_for('static',filename='social.js',v=asset_version) }}"></script>{% endif %}
         <script id="ui-translations" type="application/json">{{ ui_messages|tojson }}</script>
         <script defer src="{{ url_for('static', filename='i18n.js', v=asset_version) }}"></script>
         <script defer src="{{ url_for('static', filename='script.js', v=asset_version) }}"></script>
         <script defer src="{{ url_for('static', filename='account.js', v=asset_version) }}"></script>
         <script defer src="{{ url_for('static', filename='cinema_engine.js', v=asset_version) }}"></script>
+        <script defer src="{{ url_for('static', filename='reviews.js', v=asset_version) }}"></script>
     </head>
-    <body>
+    {% set _page_backdrop_html %}{% block page_backdrop %}{% endblock %}{% endset %}
+    {% set _has_cinema_backdrop = 'page-cinema-backdrop' in _page_backdrop_html %}
+    {% set _has_library_backdrop = 'is-library-ambient' in _page_backdrop_html %}
+    <body data-signed-in="{{ '1' if (account_status and account_status.signed_in) else '0' }}"{% if _has_cinema_backdrop %} class="has-cinema-backdrop{{ ' has-library-backdrop' if _has_library_backdrop }}"{% endif %}>
         <canvas id="ambient-canvas" class="ambient-canvas" aria-hidden="true"></canvas>
-        {% block page_backdrop %}{% endblock %}
+        {{ _page_backdrop_html|safe }}
         <canvas id="particle-canvas" class="particle-canvas" aria-hidden="true"></canvas>
         <a class="skip-link" href="#main">{{ t("Skip to content") }}</a>
         <aside class="sidebar">
@@ -48,7 +53,8 @@
                 <a href="/search"{% if request.endpoint in ['search', 'entity', 'catalog_movie'] or request.blueprint == 'discovery' %} aria-current="page"{% endif %}>{{ icon('explore') }}<span>{{ t("Explore") }}</span></a>
                 <a href="/recommendations"{% if request.blueprint == 'recommendations' %} aria-current="page"{% endif %}>{{ icon('dial') }}<span>{{ t("For you") }}</span></a>
                 <a href="/stats"{% if request.endpoint == 'stats' %} aria-current="page"{% endif %}>{{ icon('stats') }}<span>{{ t("Stats") }}</span></a>
-                <a href="{{ url_for('social.page') }}"{% if request.blueprint in ['social','public_profiles'] %} aria-current="page"{% endif %}>{{ icon('social') }}<span>{{ t("Social") }}</span></a>
+                <a href="{{ url_for('social.page') }}"{% if (request.blueprint == 'social' and request.endpoint != 'social.feed' and request.args.get('view') != 'feed') or request.blueprint == 'public_profiles' %} aria-current="page"{% endif %}>{{ icon('social') }}<span>{{ t("Social") }}</span></a>
+                <a href="{{ url_for('social.feed') }}"{% if request.endpoint == 'social.feed' or (request.endpoint == 'social.page' and request.args.get('view') == 'feed') %} aria-current="page"{% endif %}>{{ icon('spark') }}<span>{{ t("Feed") }}</span></a>
                 <a href="{{ url_for('accounts.account') }}" class="profile-nav"{% if (request.blueprint == 'accounts' and request.endpoint != 'accounts.settings' and flow != 'settings') or request.blueprint == 'people' %} aria-current="page"{% endif %}>{{ icon('profile') }}<span>{{ t("Profile") }}</span></a>
                 <a href="/settings"{% if request.endpoint in ['settings','accounts.settings'] or (request.blueprint == 'accounts' and flow == 'settings') %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>{{ t("Settings") }}</span></a>
             </nav>
@@ -185,6 +191,13 @@
                     </div>
                     <span>{{ icon('lock', 12) }} {{ t("Your notes stay private.") }}</span>
                 </div>
+            </div>
+        </dialog>
+
+        <dialog id="report-dialog" class="report-dialog" closedby="any" aria-labelledby="report-dialog-title">
+            <div class="report-dialog-shell">
+                <button type="button" class="report-dialog-close" data-close-report aria-label="{{ t('Close') }}">×</button>
+                <div id="report-dialog-body"></div>
             </div>
         </dialog>
     </body>

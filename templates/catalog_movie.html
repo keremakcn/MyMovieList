@@ -48,5 +48,8 @@
         </div>
         {% include "_tmdb_info.html" %}
         {% include "_entities.html" %}
+        {% if movie.tmdb_id %}
+            <div class="movie-reviews-mount" data-movie-reviews="{{ movie.tmdb_id }}" data-initial-rating="{{ movie.library.rating if (movie.library and movie.library.rating) else '' }}"></div>
+        {% endif %}
     </section>
 {% endblock %}

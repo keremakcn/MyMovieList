@@ -382,6 +382,7 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
       {group:'nav',title:t('forYou'),sub:'/recommendations',kbd:'G R',run:()=>navigate('/recommendations')},
       {group:'nav',title:t('stats'),sub:'/stats',kbd:'G S',run:()=>navigate('/stats')},
       {group:'nav',title:t('social'),sub:'/social',kbd:'G C',run:()=>navigate('/social')},
+      {group:'nav',title:t('socialFeed'),sub:'/feed',kbd:'G A',run:()=>navigate('/feed')},
       {group:'nav',title:t('favoritePeople'),sub:'/people',kbd:'G P',run:()=>navigate('/people')},
     ].filter(c=>!qFold || foldTitle(c.title).includes(qFold) || foldTitle(c.sub).includes(qFold));
 

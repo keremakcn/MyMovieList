@@ -4,11 +4,46 @@
 (() => {
     'use strict';
 
+    let activeOpenDrilldown = null;
+    document.addEventListener('click', event => {
+        if (!activeOpenDrilldown) return;
+        const node = event.target?.closest?.('[data-drill-group][data-drill-key]');
+        if (!node) return;
+        const group = node.getAttribute('data-drill-group');
+        const key = node.getAttribute('data-drill-key');
+        const title = node.getAttribute('data-drill-title') || key;
+        if (group && key !== null) {
+            activeOpenDrilldown(group, key, title);
+            node.blur?.();
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (!activeOpenDrilldown || (event.key !== 'Enter' && event.key !== ' ')) return;
+        const node = event.target?.closest?.('[data-drill-group][data-drill-key]');
+        if (!node || node.tagName === 'BUTTON' || node.tagName === 'A') return;
+        const group = node.getAttribute('data-drill-group');
+        const key = node.getAttribute('data-drill-key');
+        const title = node.getAttribute('data-drill-title') || key;
+        if (group && key !== null) {
+            event.preventDefault();
+            activeOpenDrilldown(group, key, title);
+        }
+    });
+
+    function init() {
     const statsEl = document.getElementById('cinema-stats-data');
     const canvas = document.getElementById('stats-card-canvas');
     const dialog = document.getElementById('stats-card-dialog');
     const openBtn = document.getElementById('open-stats-card');
-    if (!statsEl || !canvas || !dialog || !openBtn) return;
+    if (!statsEl || !canvas || !dialog || !openBtn) {
+        activeOpenDrilldown = null;
+        return;
+    }
+    if (openBtn.dataset.statsBound === '1') {
+        activeOpenDrilldown = openBtn._openDrilldown || null;
+        return;
+    }
+    openBtn.dataset.statsBound = '1';
 
     const {t} = window.MovieListI18n;
     const isTr = document.documentElement.lang === 'tr';
@@ -802,7 +837,7 @@
         }
     });
 
-    renderCinemaPassport();
+    // Render the 1080x1350 Cinema Passport lazily on click rather than blocking page paint.
 
     /* Interactive Stats Drilldown Modal & Live Heatmap Preview (CSP-safe, zero innerHTML/inline styles) */
     const drilldownEl = document.getElementById('cinema-stats-drilldown');
@@ -915,33 +950,8 @@
     });
 
     if (drilldown) {
-        const triggerDrill = target => {
-            const node = target.closest?.('[data-drill-group][data-drill-key]');
-            if (!node) return false;
-            const group = node.getAttribute('data-drill-group');
-            const key = node.getAttribute('data-drill-key');
-            const title = node.getAttribute('data-drill-title') || key;
-            if (group && key !== null) {
-                openDrilldown(group, key, title);
-                return true;
-            }
-            return false;
-        };
-
-        document.addEventListener('click', event => {
-            const node = event.target?.closest?.('[data-drill-group][data-drill-key]');
-            if (node && triggerDrill(node)) {
-                node.blur?.();
-            }
-        });
-
-        document.addEventListener('keydown', event => {
-            if (event.key !== 'Enter' && event.key !== ' ') return;
-            const node = event.target?.closest?.('[data-drill-group][data-drill-key]');
-            if (!node || node.tagName === 'BUTTON' || node.tagName === 'A') return;
-            event.preventDefault();
-            triggerDrill(node);
-        });
+        openBtn._openDrilldown = openDrilldown;
+        activeOpenDrilldown = openDrilldown;
 
         if (heatmapPreview) {
             const previewText = heatmapPreview.querySelector('.heatmap-preview-text');
@@ -965,5 +975,11 @@
                 cell.addEventListener('blur', resetPreview);
             });
         }
+    } else {
+        openBtn._openDrilldown = null;
+        activeOpenDrilldown = null;
     }
+    }
+    init();
+    window.MovieListStatsCard = {init};
 })();

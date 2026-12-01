@@ -96,32 +96,47 @@
         }
     }
 
-    for (const shelf of document.querySelectorAll('[data-discovery-shelf]')) {
-        shelf.addEventListener('click', event => {
-            const period = event.target.closest('[data-trending-window]');
-            if (period) {
-                const state = states.get(shelf) || {sequence: 0, window: 'week', loaded: false};
-                states.set(shelf, state);
-                if (state.window === period.dataset.trendingWindow && state.loaded) return;
-                state.window = period.dataset.trendingWindow;
-                for (const button of shelf.querySelectorAll('[data-trending-window]')) button.setAttribute('aria-pressed', String(button === period));
-                observer?.unobserve(shelf);
-                load(shelf);
-            }
-            const scroll = event.target.closest('[data-scroll]');
-            if (scroll && scroll.getAttribute('aria-disabled') !== 'true') {
-                const rail = shelf.querySelector('.discovery-rail');
-                rail?.scrollBy({left: Number(scroll.dataset.scroll) * Math.max(rail.clientWidth * 0.8, 180), behavior: reduceMotion ? 'instant' : 'smooth'});
-            }
-        });
-        if ('ResizeObserver' in window) new ResizeObserver(() => updateScrollButtons(shelf)).observe(shelf);
+    function init() {
+        for (const shelf of document.querySelectorAll('[data-discovery-shelf]')) {
+            if (shelf.dataset.discBound) continue;
+            shelf.dataset.discBound = '1';
+            shelf.addEventListener('click', event => {
+                const period = event.target.closest('[data-trending-window]');
+                if (period) {
+                    const state = states.get(shelf) || {sequence: 0, window: 'week', loaded: false};
+                    states.set(shelf, state);
+                    if (state.window === period.dataset.trendingWindow && state.loaded) return;
+                    state.window = period.dataset.trendingWindow;
+                    for (const button of shelf.querySelectorAll('[data-trending-window]')) button.setAttribute('aria-pressed', String(button === period));
+                    observer?.unobserve(shelf);
+                    load(shelf);
+                }
+                const scroll = event.target.closest('[data-scroll]');
+                if (scroll && scroll.getAttribute('aria-disabled') !== 'true') {
+                    const rail = shelf.querySelector('.discovery-rail');
+                    rail?.scrollBy({left: Number(scroll.dataset.scroll) * Math.max(rail.clientWidth * 0.8, 180), behavior: reduceMotion ? 'instant' : 'smooth'});
+                }
+            });
+            if ('ResizeObserver' in window) new ResizeObserver(() => updateScrollButtons(shelf)).observe(shelf);
+            if (observer) observer.observe(shelf);
+            else load(shelf);
+        }
+        const filter = document.querySelector('[data-discovery-filter]');
+        if (filter && !filter.dataset.discBound) {
+            filter.dataset.discBound = '1';
+            const submit = filter.querySelector('button[type="submit"]');
+            if (submit) submit.hidden = true;
+            filter.addEventListener('change', () => filter.requestSubmit());
+        }
     }
+
     if ('IntersectionObserver' in window) {
         observer = new IntersectionObserver(entries => {
             for (const entry of entries) if (entry.isIntersecting) { observer.unobserve(entry.target); load(entry.target); }
         }, {rootMargin: '180px'});
-        document.querySelectorAll('[data-discovery-shelf]').forEach(shelf => observer.observe(shelf));
-    } else document.querySelectorAll('[data-discovery-shelf]').forEach(load);
+    }
+    init();
+    window.MovieListDiscovery = {init};
     addEventListener('pagehide', () => document.querySelectorAll('[data-discovery-shelf]').forEach(shelf => states.get(shelf)?.controller?.abort()));
     // Back/forward can restore a document without running its scripts again.
     // Refresh local membership even when provider results are still cached.
@@ -134,11 +149,6 @@
         }
     });
 
-    const filter = document.querySelector('[data-discovery-filter]');
-    if (filter) {
-        filter.querySelector('button[type="submit"]').hidden = true;
-        filter.addEventListener('change', () => filter.requestSubmit());
-    }
     document.addEventListener('library-movie-added', event => {
         addedMovies.set(String(event.detail.tmdbId), event.detail);
         const cards = [...document.querySelectorAll(`[data-discovery-movie="${event.detail.tmdbId}"]`)];

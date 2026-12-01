@@ -5,7 +5,7 @@ import {displayMovieTitle} from './library-model.mjs';
 const trGenres={28:'Aksiyon',12:'Macera',16:'Animasyon',35:'Komedi',80:'Suç',99:'Belgesel',18:'Dram',10751:'Aile',14:'Fantastik',36:'Tarih',27:'Korku',10402:'Müzik',9648:'Gizem',10749:'Romantik',878:'Bilim-Kurgu',10770:'TV Filmi',53:'Gerilim',10752:'Savaş',37:'Western'};
 const freqByMode={familiar:'88.4 MHz',balanced:'96.2 MHz',explore:'104.8 MHz'};
 
-export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,render,navigate,errorText,toast}){
+export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,render,navigate,errorText,toast,reviewsUi,catalog}){
   const recommender=createRecommender(store,api);
   const bgRecommender=bgApi===api ? recommender : createRecommender(store,bgApi);
   let mode='balanced',refresh=false,requestNumber=0;
@@ -380,12 +380,18 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
   const activityCard=(row,m)=>`<article class="activity-card"><a class="activity-person" href="/u/${e(row.username)}"><img class="medallion-avatar" src="/assets/avatars/${e(row.avatar_id)}.svg" alt="" width="36" height="36"><div><strong>${e(row.display_name || row.username)}</strong><span>@${e(row.username)}</span></div></a><a class="activity-film" href="/movie/${row.tmdb_id}" data-route>${image(m.poster_path)?`<img src="${image(m.poster_path)}" alt="" width="72" height="108" loading="lazy">`:`<span class="activity-placeholder">${row.tmdb_id}</span>`}<div><span class="activity-watched">${t('watched')}</span><h3>${e(displayMovieTitle(m,'TMDB #'+row.tmdb_id,{mode:state.titleMode || 'original'}))}</h3><p>${e(date(row.watched_date))}${row.rating?` <span class="card-rating">· ★ ${row.rating}/10</span>`:''}</p></div></a></article>`;
 
   async function social(view){
-    const params=new URLSearchParams(location.search),kind=params.get('view')==='week'?'week':'people',query=socialQuery(params.get('q') || '');
+    const params=new URLSearchParams(location.search),rawView=params.get('view');
+    const kind=rawView==='week'?'week':rawView==='feed'?'feed':'people';
+    const query=socialQuery(params.get('q') || '');
     const cursor=params.get('cursor') || null;
-    const tabURL=tab=>'/social?'+new URLSearchParams({view:tab,q:query});
+    const tabURL=tab=>tab==='feed' ? ('/feed'+(query?'?'+new URLSearchParams({q:query}):'')) : ('/social?'+new URLSearchParams({view:tab,q:query}));
     const cacheKey=new URLSearchParams({view:kind,q:query}).toString();
-    const hasWarm=!cursor && !query && (socialCache.get(cacheKey)?.expires || 0)>Date.now();
-    document.querySelector('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('socialEyebrow')}</div><h1>${t('socialTitle')}</h1><p>${t('socialIntro')}</p></div><div class="toolbar social-toolbar"><div class="tabs"><a class="tab ${kind==='people'?'selected':''}" href="${e(tabURL('people'))}" data-route ${kind==='people'?'aria-current="page"':''}>${t('socialPeople')}</a><a class="tab ${kind==='week'?'selected':''}" href="${e(tabURL('week'))}" data-route ${kind==='week'?'aria-current="page"':''}>${t('socialWeek')}</a></div><form id="social-search-form" class="search-box"><input name="query" value="${e(query)}" placeholder="${t('socialSearch')}" aria-label="${t('socialSearch')}" maxlength="60"><button aria-label="${t('searchButton')}">⌕</button></form></div><p class="form-hint social-privacy">${t('socialPrivacy')}</p><section id="social-results" aria-live="polite" aria-busy="${hasWarm?'false':'true'}">${hasWarm?'':skeleton('socialLoading')}</section><div class="section"></div>`;
+    const hasWarm=kind!=='feed' && !cursor && !query && (socialCache.get(cacheKey)?.expires || 0)>Date.now();
+    document.querySelector('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('socialEyebrow')}</div><h1>${t('socialTitle')}</h1><p>${t('socialIntro')}</p></div><div class="toolbar social-toolbar"><div class="tabs"><a class="tab ${kind==='people'?'selected':''}" href="${e(tabURL('people'))}" data-route ${kind==='people'?'aria-current="page"':''}>${t('socialPeople')}</a><a class="tab ${kind==='week'?'selected':''}" href="${e(tabURL('week'))}" data-route ${kind==='week'?'aria-current="page"':''}>${t('socialWeek')}</a><a class="tab ${kind==='feed'?'selected':''}" href="${e(tabURL('feed'))}" data-route ${kind==='feed'?'aria-current="page"':''}>${t('socialFeed')}</a></div><form id="social-search-form" class="search-box"><input name="query" value="${e(query)}" placeholder="${t('socialSearch')}" aria-label="${t('socialSearch')}" maxlength="60"><button aria-label="${t('searchButton')}">⌕</button></form></div><p class="form-hint social-privacy">${t('socialPrivacy')}</p><section id="social-results" aria-live="polite" aria-busy="${hasWarm?'false':'true'}">${hasWarm?'':skeleton('socialLoading')}</section><div class="section"></div>`;
+    if(kind==='feed' && reviewsUi){
+      await reviewsUi.renderReviewFeed(document.querySelector('#social-results'),{query,cursor,view,catalogFn:catalog,basePath:'/social'});
+      return;
+    }
     try{
       const page=await loadSocialData(kind,query,cursor);if(view!==state.view)return;
       const next=page.next_cursor?`<div class="social-pagination"><a class="button secondary small" href="/social?${e(new URLSearchParams({view:kind,q:query,cursor:socialCursor(kind,query,page.next_cursor)}).toString())}" data-route>${t('nextPage')} →</a></div>`:'';
@@ -412,6 +418,16 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
     }catch(error){if(view===state.view){document.querySelector('#social-results').innerHTML=`<div class="empty"><h2>${t('socialUnavailable')}</h2><p>${e(errorText(error))}</p><button class="button secondary small" data-retry-community>${t('retry')}</button></div>`;document.querySelector('#social-results').setAttribute('aria-busy','false');}}
   }
 
+  async function feed(view){
+    const params=new URLSearchParams(location.search);
+    const query=socialQuery(params.get('q') || '');
+    const cursor=params.get('cursor') || null;
+    document.querySelector('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('feedEyebrow')}</div><h1>${t('feedTitle')}</h1><p>${t('feedIntro')}</p></div><div class="toolbar social-toolbar"><div class="tabs"><a class="tab selected" href="/feed" data-route aria-current="page">${t('socialFeed')}</a><a class="tab" href="/social?view=people" data-route>${t('socialPeople')}</a><a class="tab" href="/social?view=week" data-route>${t('socialWeek')}</a></div><form id="feed-search-form" class="search-box"><input name="query" value="${e(query)}" placeholder="${t('socialSearch')}" aria-label="${t('socialSearch')}" maxlength="60"><button aria-label="${t('searchButton')}">⌕</button></form></div><p class="form-hint social-privacy">${t('feedPrivacy')}</p><section id="feed-results" aria-live="polite" aria-busy="true">${skeleton('loadingReviews')}</section><div class="section"></div>`;
+    if(reviewsUi){
+      await reviewsUi.renderReviewFeed(document.querySelector('#feed-results'),{query,cursor,view,catalogFn:catalog,basePath:'/feed'});
+    }
+  }
+
   async function handleClick(button){
     if(button.dataset.recommendationOwner && button.dataset.recommendationOwner!==state.owner)throw Error('account_changed');
     if(button.dataset.recommendationMode){mode=button.dataset.recommendationMode;await render();return true;}
@@ -424,9 +440,15 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
   }
 
   async function handleSubmit(form){
+    if(form.id==='feed-search-form'){
+      const query=socialQuery(new FormData(form).get('query') || '');
+      navigate('/feed'+(query ? '?'+new URLSearchParams({q:query}) : ''));
+      return true;
+    }
     if(form.id!=='social-search-form')return false;
-    const query=socialQuery(new FormData(form).get('query') || ''),kind=new URLSearchParams(location.search).get('view')==='week'?'week':'people';
+    const rawView=new URLSearchParams(location.search).get('view');
+    const query=socialQuery(new FormData(form).get('query') || ''),kind=rawView==='week'?'week':rawView==='feed'?'feed':'people';
     navigate('/social?'+new URLSearchParams({view:kind,q:query}));return true;
   }
-  return {recommendations,social,handleClick,handleSubmit,prewarm,invalidateRecommendations};
+  return {recommendations,social,feed,handleClick,handleSubmit,prewarm,invalidateRecommendations};
 }

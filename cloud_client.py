@@ -96,7 +96,31 @@ class SupabaseClient:
                     else None
                 )
             except (ValueError, UnicodeError):
+                payload = None
                 code = None
+            msg_code = payload.get("message") if isinstance(payload, dict) else None
+            if isinstance(msg_code, str) and msg_code in (
+                "empty_review",
+                "too_long",
+                "links_not_allowed",
+                "spam_not_allowed",
+                "moderation_blocked",
+                "ugc_consent_required",
+                "choose_username",
+                "comment_banned",
+                "review_removed",
+                "daily_review_limit",
+                "daily_feed_limit",
+                "daily_same_film_feed",
+                "daily_reply_limit",
+                "temporarily_limited",
+                "blocked_user",
+                "cannot_report_own",
+                "cannot_block_self",
+                "forbidden",
+                "not_found",
+            ):
+                raise CloudError(msg_code, "community") from None
             # Never display raw provider errors: they can contain submitted data.
             if code == "22023" and path == "/rest/v1/rpc/mml_claim_username":
                 raise CloudError(
@@ -532,4 +556,133 @@ class SupabaseClient:
             else "/rest/v1/rpc/mml_pull_changes",
             {"p_cursor": cursor, "p_limit": 25},
             token=token,
+        )
+
+    def movie_reviews(self, tmdb_id, cursor=None, token=None):
+        return self.request(
+            "/rest/v1/rpc/mml_movie_reviews",
+            {"p_tmdb_id": int(tmdb_id), "p_cursor": cursor},
+            token=token,
+        )
+
+    def review_feed(self, query="", cursor=None, token=None):
+        return self.request(
+            "/rest/v1/rpc/mml_review_feed",
+            {"p_query": normalize_query(query), "p_cursor": cursor},
+            token=token,
+        )
+
+    def upsert_movie_review(
+        self,
+        token,
+        tmdb_id,
+        body,
+        *,
+        is_spoiler=False,
+        rating=None,
+        share_to_feed=False,
+        accept_ugc=False,
+    ):
+        return self.request(
+            "/rest/v1/rpc/mml_upsert_movie_review",
+            {
+                "p_tmdb_id": int(tmdb_id),
+                "p_body": body,
+                "p_is_spoiler": bool(is_spoiler),
+                "p_rating": rating,
+                "p_share_to_feed": bool(share_to_feed),
+                "p_accept_ugc": bool(accept_ugc),
+            },
+            token=token,
+        )
+
+    def create_feed_post(
+        self,
+        token,
+        tmdb_id,
+        body,
+        *,
+        is_spoiler=False,
+        rating=None,
+        accept_ugc=False,
+    ):
+        return self.request(
+            "/rest/v1/rpc/mml_create_feed_post",
+            {
+                "p_tmdb_id": int(tmdb_id),
+                "p_body": body,
+                "p_is_spoiler": bool(is_spoiler),
+                "p_rating": rating,
+                "p_accept_ugc": bool(accept_ugc),
+            },
+            token=token,
+        )
+
+    def delete_movie_review(self, token, review_id):
+        return self.request(
+            "/rest/v1/rpc/mml_delete_movie_review",
+            {"p_review_id": str(UUID(str(review_id)))},
+            token=token,
+        )
+
+    def create_review_reply(
+        self,
+        token,
+        review_id,
+        body,
+        *,
+        is_spoiler=False,
+        origin="detail",
+        accept_ugc=False,
+    ):
+        return self.request(
+            "/rest/v1/rpc/mml_create_review_reply",
+            {
+                "p_review_id": str(UUID(str(review_id))),
+                "p_body": body,
+                "p_is_spoiler": bool(is_spoiler),
+                "p_origin": "feed" if origin == "feed" else "detail",
+                "p_accept_ugc": bool(accept_ugc),
+            },
+            token=token,
+        )
+
+    def delete_review_reply(self, token, reply_id):
+        return self.request(
+            "/rest/v1/rpc/mml_delete_review_reply",
+            {"p_reply_id": str(UUID(str(reply_id)))},
+            token=token,
+        )
+
+    def toggle_review_like(self, token, review_id):
+        return self.request(
+            "/rest/v1/rpc/mml_toggle_review_like",
+            {"p_review_id": str(UUID(str(review_id)))},
+            token=token,
+        )
+
+    def report_community_content(
+        self, token, target_type, target_id, reason, details=""
+    ):
+        return self.request(
+            "/rest/v1/rpc/mml_report_community_content",
+            {
+                "p_target_type": target_type,
+                "p_target_id": str(UUID(str(target_id))),
+                "p_reason": reason,
+                "p_details": details,
+            },
+            token=token,
+        )
+
+    def set_user_block(self, token, username, blocked=True):
+        return self.request(
+            "/rest/v1/rpc/mml_set_user_block",
+            {"p_username": normalize_username(username), "p_blocked": bool(blocked)},
+            token=token,
+        )
+
+    def list_blocked_users(self, token):
+        return self.request(
+            "/rest/v1/rpc/mml_list_blocked_users", {}, token=token
         )

@@ -2,6 +2,7 @@ import {validatePerson} from './public/people-model.mjs';
 import {upstreamURL} from '../watchlist-api/worker.js';
 import {validateRecord, versions} from './public/sync-model.mjs';
 import {nameAllowed} from './public/name-policy.mjs';
+import {checkReviewText} from './public/content-policy.mjs';
 import {socialQuery,decodeSocialCursor,socialPage} from './public/social-model.mjs';
 
 const RELEASES='https://github.com/keremakcn/MyMovieList/releases/latest';
@@ -143,6 +144,14 @@ function validNativeCallback(raw) {
 function configured(env) {
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(env.SUPABASE_URL || '') || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.SUPABASE_PUBLISHABLE_KEY || '')) throw new Failure('setup_required',503);
 }
+const COMMUNITY_CODES=new Set([
+  'empty_review','too_long','links_not_allowed','spam_not_allowed','moderation_blocked',
+  'ugc_consent_required','choose_username','comment_banned','review_removed',
+  'daily_review_limit','daily_feed_limit','daily_same_film_feed','daily_reply_limit','temporarily_limited',
+  'blocked_user','cannot_report_own','cannot_block_self','forbidden','not_found',
+]);
+const COMMUNITY_LIMIT_CODES=new Set(['temporarily_limited','daily_review_limit','daily_feed_limit','daily_same_film_feed','daily_reply_limit']);
+const COMMUNITY_FORBIDDEN_CODES=new Set(['comment_banned','forbidden','blocked_user','review_removed']);
 async function upstream(env,path,body,token,method='POST') {
   configured(env);
   let response;
@@ -154,6 +163,11 @@ async function upstream(env,path,body,token,method='POST') {
   let value; try{value=raw ? JSON.parse(raw) : {};}catch{throw new Failure('invalid_response',502);}
   if(!response.ok) {
     if(response.status===429 || response.status===402) throw new Failure('temporarily_limited',429);
+    if(typeof value.message==='string' && COMMUNITY_CODES.has(value.message)) {
+      const code=value.message;
+      const st=COMMUNITY_LIMIT_CODES.has(code) ? 429 : COMMUNITY_FORBIDDEN_CODES.has(code) ? 403 : code==='not_found' ? 404 : 422;
+      throw new Failure(code,st);
+    }
     if(value.code==='22023') throw new Failure('invalid_fields',422);
     if(value.code==='PGRST202' || response.status===404) throw new Failure('setup_required',503);
     if(value.code==='otp_expired' || value.error_code==='otp_expired') throw new Failure('invalid_code',422);
@@ -356,13 +370,50 @@ async function limit(request,env,auth) {
   if(!binding && env.DEVELOPMENT!=='true') throw new Failure('setup_required',503);
   if(binding && !(await binding.limit({key:request.headers.get('CF-Connecting-IP') || 'unknown'})).success) throw new Failure('temporarily_limited',429);
 }
+function parseCommunityCursor(raw,field) {
+  if(!raw)return null;
+  if(typeof raw!=='string' || raw.length>240)throw new Failure('invalid_request',400);
+  let parsed;
+  try{parsed=JSON.parse(decoder.decode(unb64(raw)));}catch{throw new Failure('invalid_request',400);}
+  if(!parsed || typeof parsed!=='object' || typeof parsed[field]!=='string' || !uuid.test(parsed.id || ''))throw new Failure('invalid_request',400);
+  return {[field]:parsed[field],id:parsed.id};
+}
+async function optionalAccessToken(request,env,cookies) {
+  try {
+    const s=await open(request,env,'session');
+    if(!s)return undefined;
+    const live=await active(request,env,cookies,false);
+    return live.access;
+  } catch {return undefined;}
+}
 async function api(request,env,url,cookies) {
   const path=url.pathname.slice(5);
   if(!['GET','POST'].includes(request.method)) throw new Failure('method_not_allowed',405);
-  const readPath=path==='session' || path==='status' || path==='releases' || path==='social' || path.startsWith('catalog/');
+  const readPath=path==='session' || path==='status' || path==='releases' || path==='social' || path==='reviews/movie' || path==='reviews/feed' || path==='blocks' || path.startsWith('catalog/');
   if(request.method!==(readPath ? 'GET' : 'POST'))throw new Failure('method_not_allowed',405);
   if(request.method==='POST' && (request.headers.get('Origin')!==url.origin || request.headers.get('X-MyShelf-Client')!=='web-v1')) throw new Failure('invalid_origin',403);
   await limit(request,env,path.startsWith('auth/'));
+  if(path==='reviews/movie'){
+    const rawId=url.searchParams.get('tmdb_id') || '';
+    if(!/^[1-9]\d{0,9}$/.test(rawId))throw new Failure('invalid_request',400);
+    const cursor=parseCommunityCursor(url.searchParams.get('cursor'),'created_at');
+    const token=await optionalAccessToken(request,env,cookies);
+    const data=await upstream(env,'/rest/v1/rpc/mml_movie_reviews',{p_tmdb_id:Number(rawId),p_cursor:cursor},token);
+    return json(data,200,cookies);
+  }
+  if(path==='reviews/feed'){
+    let query;
+    try{query=socialQuery(url.searchParams.get('q') || '');}catch{throw new Failure('invalid_request',400);}
+    const cursor=parseCommunityCursor(url.searchParams.get('cursor'),'shared_at');
+    const token=await optionalAccessToken(request,env,cookies);
+    const data=await upstream(env,'/rest/v1/rpc/mml_review_feed',{p_query:query,p_cursor:cursor},token);
+    return json(data,200,cookies);
+  }
+  if(path==='blocks'){
+    const s=await active(request,env,cookies,false);
+    const data=await upstream(env,'/rest/v1/rpc/mml_list_blocked_users',{},s.access);
+    return json(data,200,cookies);
+  }
   if(path==='social'){
     let view,query,cursor;
     try{
@@ -490,6 +541,56 @@ async function api(request,env,url,cookies) {
   else if(path==='profile/share') {
     if(!uuid.test(input.operation_id) || !Number.isSafeInteger(input.expected_revision) || input.expected_revision<0 || !['publish','update','unpublish'].includes(input.action))throw new Failure('invalid_request');
     value=await upstream(env,'/rest/v1/rpc/mml_write_showcase',{p_operation_id:input.operation_id,p_expected_revision:input.expected_revision,p_action:input.action,p_payload:input.payload},s.access);
+  } else if(path==='reviews/upsert') {
+    const tmdbId=Number(input.tmdb_id);
+    if(!Number.isSafeInteger(tmdbId) || tmdbId<1 || tmdbId>9999999999)throw new Failure('invalid_request');
+    const rating=input.rating===null || input.rating===undefined || input.rating==='' ? null : Number(input.rating);
+    if(rating!==null && (!Number.isInteger(rating) || rating<1 || rating>10))throw new Failure('invalid_fields',422);
+    const verdict=checkReviewText(input.body,{maxLength:1000});
+    if(!verdict.ok)throw new Failure(verdict.code,422);
+    value=await upstream(env,'/rest/v1/rpc/mml_upsert_movie_review',{
+      p_tmdb_id:tmdbId,p_body:verdict.cleaned,p_is_spoiler:Boolean(input.is_spoiler),
+      p_rating:rating,p_share_to_feed:Boolean(input.share_to_feed),p_accept_ugc:Boolean(input.accept_ugc),
+    },s.access);
+  } else if(path==='reviews/feed-post') {
+    const tmdbId=Number(input.tmdb_id);
+    if(!Number.isSafeInteger(tmdbId) || tmdbId<1 || tmdbId>9999999999)throw new Failure('invalid_request');
+    const rating=input.rating===null || input.rating===undefined || input.rating==='' ? null : Number(input.rating);
+    if(rating!==null && (!Number.isInteger(rating) || rating<1 || rating>10))throw new Failure('invalid_fields',422);
+    const verdict=checkReviewText(input.body,{maxLength:1000});
+    if(!verdict.ok)throw new Failure(verdict.code,422);
+    value=await upstream(env,'/rest/v1/rpc/mml_create_feed_post',{
+      p_tmdb_id:tmdbId,p_body:verdict.cleaned,p_is_spoiler:Boolean(input.is_spoiler),
+      p_rating:rating,p_accept_ugc:Boolean(input.accept_ugc),
+    },s.access);
+  } else if(path==='reviews/delete') {
+    if(!uuid.test(input.review_id || ''))throw new Failure('invalid_request');
+    value=await upstream(env,'/rest/v1/rpc/mml_delete_movie_review',{p_review_id:input.review_id},s.access);
+  } else if(path==='reviews/reply') {
+    if(!uuid.test(input.review_id || ''))throw new Failure('invalid_request');
+    const origin=input.origin==='feed' ? 'feed' : 'detail';
+    const verdict=checkReviewText(input.body,{maxLength:500});
+    if(!verdict.ok)throw new Failure(verdict.code,422);
+    value=await upstream(env,'/rest/v1/rpc/mml_create_review_reply',{
+      p_review_id:input.review_id,p_body:verdict.cleaned,p_is_spoiler:Boolean(input.is_spoiler),
+      p_origin:origin,p_accept_ugc:Boolean(input.accept_ugc),
+    },s.access);
+  } else if(path==='reviews/reply-delete') {
+    if(!uuid.test(input.reply_id || ''))throw new Failure('invalid_request');
+    value=await upstream(env,'/rest/v1/rpc/mml_delete_review_reply',{p_reply_id:input.reply_id},s.access);
+  } else if(path==='reviews/like') {
+    if(!uuid.test(input.review_id || ''))throw new Failure('invalid_request');
+    value=await upstream(env,'/rest/v1/rpc/mml_toggle_review_like',{p_review_id:input.review_id},s.access);
+  } else if(path==='reviews/report') {
+    if(!['review','reply'].includes(input.target_type) || !uuid.test(input.target_id || '') || !['unmarked_spoiler','hate_speech','profanity','spam','other'].includes(input.reason))throw new Failure('invalid_request');
+    const details=typeof input.details==='string' ? input.details.replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,300) : '';
+    value=await upstream(env,'/rest/v1/rpc/mml_report_community_content',{
+      p_target_type:input.target_type,p_target_id:input.target_id,p_reason:input.reason,p_details:details,
+    },s.access);
+  } else if(path==='blocks/set') {
+    const uname=typeof input.username==='string' ? input.username.trim().toLowerCase() : '';
+    if(!/^[a-z][a-z0-9_]{2,23}$/.test(uname))throw new Failure('invalid_username',422);
+    value=await upstream(env,'/rest/v1/rpc/mml_set_user_block',{p_username:uname,p_blocked:input.blocked!==false},s.access);
   } else throw new Failure('not_found',404);
   return json(value,200,cookies);
 }
@@ -504,7 +605,7 @@ export default {
       if(url.pathname.startsWith('/api/'))return await api(request,env,url,cookies);
       if(request.method!=='GET' && request.method!=='HEAD')throw new Failure('method_not_allowed',405);
       if(url.pathname.startsWith('/u/'))return fetch(new Request('https://profiles.myshelf.cloud'+url.pathname+url.search,{method:request.method}));
-      const appRoute=/^\/(?:discover|library|stats|account|updates|profile|people|recommendations|social|(?:movie|person)\/[1-9]\d{0,9})?\/?$/.test(url.pathname);
+      const appRoute=/^\/(?:discover|library|stats|account|feed|profile|people|recommendations|social|(?:movie|person)\/[1-9]\d{0,9})?\/?$/.test(url.pathname);
       const target=new URL(request.url);if(appRoute)target.pathname='/index.html';if(url.pathname==='/credits')target.pathname='/credits.html';if(url.pathname==='/terms')target.pathname='/terms.html';if(url.pathname==='/privacy')target.pathname='/privacy.html';
       const result=await env.ASSETS.fetch(new Request(target,{method:request.method}));
       const enriched=appRoute ? await enrichEntityHtml(request,url,result) : result;

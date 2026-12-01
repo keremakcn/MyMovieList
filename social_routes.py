@@ -1,32 +1,65 @@
 """Member directory and a read-only feed of consented showcase films."""
 
+import time
+from threading import Lock
+
 from flask import Blueprint, render_template, request, url_for
 
 from cloud_client import CloudError
 from public_catalog import present_public_movies
 from social import decode_cursor, encode_cursor, normalize_query
 
+_SOCIAL_CACHE_TTL = 120.0
+
 
 def register_social(app, cloud):
     bp = Blueprint("social", __name__)
+    _cache_lock = Lock()
+    _cache = {}
 
-    @bp.get("/social")
-    def page():
-        view = request.args.get("view", "people")
+    def _fetch_social_cached(view, query, cursor):
+        use_cache = cursor is None and not query and not app.config.get("TESTING")
+        if use_cache:
+            now = time.monotonic()
+            with _cache_lock:
+                hit = _cache.get(view)
+                if hit and hit[0] > now:
+                    return hit[1]
+        result = cloud.client.social_page(view, query, cursor)
+        if use_cache:
+            with _cache_lock:
+                _cache[view] = (time.monotonic() + _SOCIAL_CACHE_TTL, result)
+        return result
+
+    def _prewarm_social():
+        if not cloud.public_ready or not hasattr(cloud.client, "social_page"):
+            return
+        try:
+            _fetch_social_cached("people", "", None)
+        except Exception:
+            pass
+
+    app.extensions["prewarm_social"] = _prewarm_social
+
+    def _render_social(view, *, is_feed_page=False):
         query, rows, result, next_url, state = "", [], None, None, None
-        if view not in ("people", "week"):
+        if view not in ("people", "week", "feed"):
             view, state = "people", "invalid"
         try:
             query = normalize_query(request.args.get("q", ""))
-            cursor = decode_cursor(request.args.get("cursor", ""), view, query)
+            cursor = (
+                None
+                if view == "feed"
+                else decode_cursor(request.args.get("cursor", ""), view, query)
+            )
         except (ValueError, TypeError, KeyError):
             state = "invalid"
-        if state is None:
+        if state is None and view != "feed":
             try:
                 if not cloud.public_ready or not hasattr(cloud.client, "social_page"):
                     state = "setup"
                 else:
-                    result = cloud.client.social_page(view, query, cursor)
+                    result = _fetch_social_cached(view, query, cursor)
                     rows = result["rows"]
                     if view == "week" and rows:
                         library = cloud.current()
@@ -85,6 +118,7 @@ def register_social(app, cloud):
         return render_template(
             "social.html",
             view=view,
+            is_feed_page=is_feed_page,
             query=query,
             rows=rows if state is None else [],
             result=result,
@@ -92,5 +126,13 @@ def register_social(app, cloud):
             state=state,
             social_backdrop=social_backdrop,
         ), status
+
+    @bp.get("/social")
+    def page():
+        return _render_social(request.args.get("view", "people"), is_feed_page=False)
+
+    @bp.get("/feed")
+    def feed():
+        return _render_social("feed", is_feed_page=True)
 
     app.register_blueprint(bp)

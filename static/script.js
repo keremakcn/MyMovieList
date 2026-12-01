@@ -270,8 +270,8 @@
         list.replaceChildren(frag);
     }
 
-    function readCustomShelves() {
-        const el = document.getElementById('custom-shelves-data');
+    function readCustomShelves(root = document) {
+        const el = root.querySelector('#custom-shelves-data, [data-mml-parked-id="custom-shelves-data"]');
         if (!el) return [];
         try {
             const parsed = JSON.parse(el.textContent || '[]');
@@ -299,10 +299,41 @@
         return frag;
     }
 
-    function layoutDesktopShelfRows(list) {
+    function currentViewportWidthKey() {
+        return `${window.innerWidth}|${document.body.classList.contains('sidebar-collapsed') ? '1' : '0'}`;
+    }
+
+    function attachShelfResizeObserver(list) {
+        if (typeof ResizeObserver !== 'undefined' && observedShelfList !== list) {
+            shelfResizeObserver?.disconnect();
+            observedShelfList = list;
+            shelfResizeObserver = new ResizeObserver(() => {
+                if (shelfLayoutRaf) cancelAnimationFrame(shelfLayoutRaf);
+                shelfLayoutRaf = requestAnimationFrame(() => {
+                    shelfLayoutRaf = 0;
+                    if (observedShelfList?.isConnected && observedShelfList.classList.contains('view-shelf')) {
+                        layoutDesktopShelfRows(observedShelfList);
+                    }
+                });
+            });
+            shelfResizeObserver.observe(list);
+        }
+    }
+
+    function layoutDesktopShelfRows(list, root = document, {observe = true, allowCachedWidth = false} = {}) {
         if (!list) return;
         if (!list.classList.contains('view-shelf')) {
             unwrapDesktopShelfRows(list);
+            return;
+        }
+        const vpKey = currentViewportWidthKey();
+        if (
+            allowCachedWidth
+            && list.dataset.shelfLayoutSig
+            && list.dataset.shelfViewportKey === vpKey
+            && list.querySelector(':scope > .shelf-row, :scope > .shelf-tier')
+        ) {
+            if (observe) attachShelfResizeObserver(list);
             return;
         }
         const cards = [...list.querySelectorAll('.movie-card')].filter(c => c.dataset.shelfClone !== '1');
@@ -322,7 +353,7 @@
         const gap = narrow ? 6 : 8;
         const perRow = Math.max(1, Math.floor((available + gap) / (collapsed + gap)));
 
-        const customShelves = readCustomShelves();
+        const customShelves = readCustomShelves(root);
         const activeShelf = (list.dataset.activeShelf || '').trim();
         let tiers = [];
         if (!activeShelf && !hidden.length && customShelves.length && visible.length) {
@@ -360,9 +391,12 @@
 
         const layoutSig = `${perRow}|${visible.length}|${hidden.length}|${tiers.map(x => `${x.shelf ? x.shelf.id : 'other'}:${x.cards.length}`).join(',')}`;
         if (list.dataset.shelfLayoutSig === layoutSig && list.querySelector(':scope > .shelf-row, :scope > .shelf-tier')) {
+            list.dataset.shelfViewportKey = vpKey;
+            if (observe) attachShelfResizeObserver(list);
             return;
         }
         list.dataset.shelfLayoutSig = layoutSig;
+        list.dataset.shelfViewportKey = vpKey;
 
         const frag = document.createDocumentFragment();
         if (tiers.length) {
@@ -403,20 +437,7 @@
         for (const h of hidden) frag.appendChild(h);
         list.replaceChildren(frag);
 
-        if (typeof ResizeObserver !== 'undefined' && observedShelfList !== list) {
-            shelfResizeObserver?.disconnect();
-            observedShelfList = list;
-            shelfResizeObserver = new ResizeObserver(() => {
-                if (shelfLayoutRaf) cancelAnimationFrame(shelfLayoutRaf);
-                shelfLayoutRaf = requestAnimationFrame(() => {
-                    shelfLayoutRaf = 0;
-                    if (observedShelfList?.isConnected && observedShelfList.classList.contains('view-shelf')) {
-                        layoutDesktopShelfRows(observedShelfList);
-                    }
-                });
-            });
-            shelfResizeObserver.observe(list);
-        }
+        if (observe) attachShelfResizeObserver(list);
     }
 
     function syncViewCookie(view) {
@@ -425,21 +446,24 @@
         } catch (_) {}
     }
 
-    function applyLibraryView(mode) {
+    function applyLibraryView(mode, root = document, {prewarm = false} = {}) {
         let active = mode;
         if (!active) {
             try { active = localStorage.getItem('mml-library-view') || 'cards'; } catch (_) { active = 'cards'; }
         }
         if (!VALID_VIEWS.has(active)) active = 'cards';
-        syncViewCookie(active);
-        const list = document.getElementById('movie-list');
+        if (!prewarm) syncViewCookie(active);
+        const list = root.querySelector('#movie-list, [data-mml-parked-id="movie-list"]');
         if (list) {
             list.classList.toggle('view-posters', active === 'posters');
             list.classList.toggle('view-shelf', active === 'shelf');
-            if (active === 'shelf') layoutDesktopShelfRows(list);
-            else unwrapDesktopShelfRows(list);
+            if (active === 'shelf') {
+                layoutDesktopShelfRows(list, root, {observe: !prewarm, allowCachedWidth: !prewarm && !mode});
+            } else {
+                unwrapDesktopShelfRows(list);
+            }
         }
-        document.querySelectorAll('[data-library-view]').forEach(btn => {
+        root.querySelectorAll('[data-library-view]').forEach(btn => {
             btn.setAttribute('aria-pressed', String(btn.dataset.libraryView === active));
         });
     }
@@ -1872,6 +1896,10 @@
             bindAutosaveTextareas();
             bindHomeSearch();
             hydrateMetadata();
+        },
+        prepareView(root) {
+            if (!root) return;
+            applyLibraryView(undefined, root, {prewarm: true});
         },
         refreshLibrary
     });
