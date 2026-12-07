@@ -23,9 +23,17 @@ from flask import (
 
 from account_profile import AVATARS, showcase_settings, validate_showcase
 from account_username import normalize_username
+from achievements import (
+    compute_achievements,
+    load_showcase_badge_ids,
+    resolve_showcase_badges,
+)
 from auth_flows import AuthFlows
 from cinema_stats import compute_cinema_stats
 from cloud_client import CloudError
+from content_policy import require_clean_bio
+from country_flags import normalize_country_code
+from i18n import get_locale_meta
 from name_policy import require_allowed_name
 from personal_data import from_movie
 from profile_sharing import sharing_badge, sharing_label
@@ -44,8 +52,13 @@ def register_accounts(app, cloud):
             parsed = date.fromisoformat(value)
         except (TypeError, ValueError):
             return value or ""
-        if app.extensions["i18n"]["language"]() == "tr":
+        lang = app.extensions["i18n"]["language"]()
+        if lang in ("tr", "de"):
             return parsed.strftime("%d.%m.%Y")
+        if lang in ("es", "pt", "fr", "it"):
+            return parsed.strftime("%d/%m/%Y")
+        if lang == "sv":
+            return parsed.strftime("%Y-%m-%d")
         return parsed.strftime("%d %b %Y")
 
     def ready():
@@ -84,7 +97,7 @@ def register_accounts(app, cloud):
                 try:
                     details = cloud.tmdb.get(
                         f"person/{person['id']}",
-                        language="tr-TR" if locale == "tr" else "en-US",
+                        language=get_locale_meta(locale)["tmdb"],
                     )
                     if isinstance(details, dict) and details.get("id") == person["id"]:
                         store.cache(person["id"], details, locale)
@@ -236,7 +249,7 @@ def register_accounts(app, cloud):
                 )
         shelves = None
         req_view = request.args.get("view", "showcase")
-        view = req_view if req_view in ("personal", "people") else "showcase"
+        view = req_view if req_view in ("personal", "people", "follows") else "showcase"
         selection = showcase_settings(status["profile"])
         library = cloud.current()
         locale = app.extensions["i18n"]["language"]()
@@ -245,26 +258,48 @@ def register_accounts(app, cloud):
         profile_backdrop = ""
         profile_shared_shelves = []
         profile_studios = []
+        profile_achievements = None
+        profile_showcase_badges = []
         if flow == "profile":
-            if view != "people":
+            profile_achievements = compute_achievements(
+                library.db,
+                social_stats=cloud.social_badge_stats() if hasattr(cloud, "social_badge_stats") else None,
+            )
+            profile_showcase_badges = resolve_showcase_badges(
+                profile_achievements,
+                load_showcase_badge_ids(library.db),
+            )
+            if view not in ("people", "follows"):
                 shelves = (
                     library.db.profile_films()
                     if view == "personal"
                     else {"showcase": library.db.showcase_films(selection["record_keys"])}
                 )
+                poster_locale = locale if (locale != "en" and title_lang == "localized") else None
                 for key in ("favorites", "recent") if view == "personal" else ("showcase",):
                     raw_items = shelves[key]
                     cached_meta = library.catalog.cached(
                         [m.get("tmdb_id") for m in raw_items if m.get("tmdb_id")]
                     )
-                    for m in raw_items:
-                        mid = m.get("tmdb_id")
-                        meta = cached_meta.get(mid) if mid else None
-                        if meta and "poster_url" not in (meta.get("tr") or {}) and (
-                            meta["details"].get("original_language") == "tr"
-                            or (locale == "tr" and title_lang == "localized")
-                        ):
-                            library.catalog.turkish_poster(mid)
+                    library.catalog.schedule(
+                        raw_items,
+                        preloaded=cached_meta,
+                        poster_locale=poster_locale,
+                    )
+                    if locale != "en" and library.catalog.background:
+                        for m in raw_items:
+                            mid = m.get("tmdb_id")
+                            meta = cached_meta.get(mid) if mid else None
+                            loc_meta = (
+                                (meta.get("locales") or {}).get(locale)
+                                or (meta.get("tr") if locale == "tr" else None)
+                                or {}
+                            ) if meta else {}
+                            if meta and "poster_url" not in loc_meta and (
+                                meta["details"].get("original_language") == locale
+                                or title_lang == "localized"
+                            ):
+                                library.catalog.localized_poster(mid, locale)
                     shelves[key] = library.catalog.present(
                         raw_items, locale, title_language=title_lang
                     )
@@ -293,14 +328,26 @@ def register_accounts(app, cloud):
                         cached_sh = library.catalog.cached(
                             [m.get("tmdb_id") for m in raw_rows if m.get("tmdb_id")]
                         )
-                        for m in raw_rows:
-                            mid = m.get("tmdb_id")
-                            meta = cached_sh.get(mid) if mid else None
-                            if meta and "poster_url" not in (meta.get("tr") or {}) and (
-                                meta["details"].get("original_language") == "tr"
-                                or (locale == "tr" and title_lang == "localized")
-                            ):
-                                library.catalog.turkish_poster(mid)
+                        poster_locale = locale if (locale != "en" and title_lang == "localized") else None
+                        library.catalog.schedule(
+                            raw_rows,
+                            preloaded=cached_sh,
+                            poster_locale=poster_locale,
+                        )
+                        if locale != "en" and library.catalog.background:
+                            for m in raw_rows:
+                                mid = m.get("tmdb_id")
+                                meta = cached_sh.get(mid) if mid else None
+                                loc_meta = (
+                                    (meta.get("locales") or {}).get(locale)
+                                    or (meta.get("tr") if locale == "tr" else None)
+                                    or {}
+                                ) if meta else {}
+                                if meta and "poster_url" not in loc_meta and (
+                                    meta["details"].get("original_language") == locale
+                                    or title_lang == "localized"
+                                ):
+                                    library.catalog.localized_poster(mid, locale)
                         for m in library.catalog.present(
                             raw_rows, locale, title_language=title_lang
                         ):
@@ -392,6 +439,14 @@ def register_accounts(app, cloud):
             avatar = request.form.get("avatar_id")
             if avatar in dict(AVATARS):
                 draft["avatar_id"] = avatar
+            try:
+                draft["country_code"] = normalize_country_code(
+                    request.form.get("country_code", draft.get("country_code", ""))
+                )
+            except ValueError:
+                pass
+            if "bio" in request.form:
+                draft["bio"] = request.form.get("bio", "")[:160]
         return render_template(
             "account.html",
             cloud_status=status,
@@ -412,6 +467,8 @@ def register_accounts(app, cloud):
             profile_people=profile_people,
             profile_shared_shelves=profile_shared_shelves,
             profile_studios=profile_studios,
+            profile_achievements=profile_achievements,
+            profile_showcase_badges=profile_showcase_badges,
             profile_backdrop=profile_backdrop,
             profile_view=view,
             showcase=selection,
@@ -443,11 +500,15 @@ def register_accounts(app, cloud):
         status = cloud.status()
         if not status["signed_in"] or not library.owner:
             abort(403)
+        from_settings = request.form.get("next") == "/settings"
         action = request.form.get("action")
         if action not in ("publish", "unpublish"):
             return page("Choose a valid sharing action.", flow="profile"), 422
         view = library.sharing.view()
         if not view["ready"]:
+            if from_settings:
+                flash("Public profiles are being prepared. Your showcase stays private.")
+                return redirect("/settings#settings-privacy", code=303)
             return page(
                 "Public profiles are being prepared. Your showcase stays private.",
                 flow="profile",
@@ -459,18 +520,75 @@ def register_accounts(app, cloud):
                     flow="profile",
                 ), 422
             if not status["enabled"]:
+                if from_settings:
+                    flash("Resume cloud sync before publishing your showcase.")
+                    return redirect("/settings#settings-account", code=303)
                 return page(
                     "Resume cloud sync before publishing your showcase.", flow="profile"
                 ), 422
+            if not view["checked"]:
+                cloud.sync_sharing(library, force=True, read_only=True)
+                view = library.sharing.view()
             if not view["checked"] or view["error"]:
+                if from_settings:
+                    flash("Wait for sharing to be checked, then try again.")
+                    return redirect("/settings#settings-privacy", code=303)
                 return page(
                     "Wait for sharing to be checked, then try again.", flow="profile"
                 ), 503
         # Persist consent/revocation first. The single sync worker serializes
         # network operations and retries; an interrupted request loses no intent.
         library.sharing.queue(action, status["profile"])
+        if from_settings:
+            cloud.sync_sharing(library, force=True)
         cloud.wake.set()
+        if from_settings:
+            return redirect("/settings#settings-privacy", code=303)
         return redirect(url_for("accounts.account") + "#profile-sharing", code=303)
+
+    @bp.post("/api/account/first-post-ack")
+    def api_first_post_ack():
+        session.pop("first_post_pending", None)
+        return jsonify(ok=True)
+
+    @bp.post("/api/account/publish-profile")
+    def api_publish_profile():
+        library = cloud.current()
+        status = cloud.status()
+        if not status["signed_in"] or not library.owner:
+            return jsonify(error="sign_in_required"), 401
+        payload = request.get_json(silent=True) if request.is_json else None
+        consent = (
+            str(payload.get("consent", ""))
+            if isinstance(payload, dict)
+            else request.form.get("consent", "")
+        )
+        if consent != "1":
+            return jsonify(error="consent_required"), 422
+        view = library.sharing.view()
+        if not view["ready"]:
+            return jsonify(error="setup_required"), 503
+        if not status["enabled"]:
+            return jsonify(error="sync_paused"), 422
+        if not view["checked"]:
+            cloud.sync_sharing(library, force=True, read_only=True)
+            view = library.sharing.view()
+            if not view["checked"] or view["error"]:
+                return jsonify(error="cloud_unavailable"), 503
+        if view["is_public"]:
+            return jsonify(ok=True, is_public=True, sharing=view)
+        library.sharing.queue("publish", status["profile"])
+        cloud.sync_sharing(library, force=True)
+        updated = library.sharing.view()
+        if not updated["is_public"]:
+            cloud.wake.set()
+            err_code = (
+                "temporarily_limited"
+                if updated.get("error") == "limited"
+                else "cloud_unavailable"
+            )
+            return jsonify(error=err_code, is_public=False, sharing=updated), 503
+        return jsonify(ok=True, is_public=True, sharing=updated)
 
     def showcase_input():
         raw = request.form.get("record_keys", "[]")
@@ -558,8 +676,11 @@ def register_accounts(app, cloud):
             ready()
             flows.discard(session.pop("google_flow", None))
             key, challenge = flows.start_google(cloud.scope())
-            port = urlsplit(request.host_url).port or 80
-            callback = f"http://127.0.0.1:{port}" + url_for("accounts.google_callback", key=key)
+            if app.config.get("ANDROID_APP") and getattr(cloud.client, "google_relay_url", None):
+                callback = f"{cloud.client.google_relay_url}/auth/app-callback/{key}"
+            else:
+                port = urlsplit(request.host_url).port or 80
+                callback = f"http://127.0.0.1:{port}" + url_for("accounts.google_callback", key=key)
             address = cloud.client.google_authorize_url(callback, challenge)
             session["google_flow"] = key
             if app.config.get("ANDROID_APP"):
@@ -655,6 +776,9 @@ def register_accounts(app, cloud):
             )
             if avatar_id not in dict(AVATARS):
                 avatar_id = status["profile"]["avatar_id"]
+            country_code = normalize_country_code(
+                request.form.get("country_code", "")
+            )
             chosen = library.username.view()["username"]
             if not chosen:
                 if not library.username.ready:
@@ -674,7 +798,11 @@ def register_accounts(app, cloud):
                 library.username.receive({"username": reply["username"]})
                 library.username.next_attempt = 0
             saved = library.profile.save(
-                {"display_name": display_name, "avatar_id": avatar_id}
+                {
+                    "display_name": display_name,
+                    "avatar_id": avatar_id,
+                    "country_code": country_code,
+                }
             )
             snap = library.profile.snapshot()
             updater = getattr(cloud.client, "update_profile", None)
@@ -686,8 +814,13 @@ def register_accounts(app, cloud):
                     pass
             cloud.wake.set()
             session.pop("google_setup_pending", None)
+            if not chosen:
+                session["first_post_pending"] = True
             flash("Your profile is ready. Welcome to MyMovieList!")
-            return redirect(url_for("accounts.account"), code=303)
+            return redirect(
+                url_for("social.feed") if not chosen else url_for("accounts.account"),
+                code=303,
+            )
         except CloudError as error:
             if error.kind == "validation":
                 return page(str(error), flow="google-setup"), 422
@@ -699,6 +832,9 @@ def register_accounts(app, cloud):
             return page(message, flow="google-setup"), 503
         except (ValueError, TypeError) as error:
             return page(str(error), flow="google-setup"), 422
+
+    def wants_json():
+        return request.headers.get("X-Auth-Modal") == "1"
 
     @bp.post("/account/signin")
     def signin():
@@ -712,12 +848,20 @@ def register_accounts(app, cloud):
             session.pop("csrf_token", None)
             session.pop("csrf_scope", None)
             flash("Signed in. Your account library is open on this device.")
-            return redirect(url_for("accounts.account"), code=303)
+            dest = url_for("accounts.account")
+            if wants_json():
+                return jsonify(ok=True, next=dest)
+            return redirect(dest, code=303)
         except (CloudError, ValueError, OSError) as error:
-            return page(
-                error
+            msg = (
+                str(error)
                 if not isinstance(error, OSError)
-                else "Could not protect the account session. Your library is unchanged.",
+                else "Could not protect the account session. Your library is unchanged."
+            )
+            if wants_json():
+                return jsonify(ok=False, error=t(msg)), 422
+            return page(
+                error if not isinstance(error, OSError) else msg,
                 flow="signin",
             ), 422
 
@@ -753,9 +897,22 @@ def register_accounts(app, cloud):
                 raise ValueError(
                     "Please accept the Terms of Use and Privacy Policy to create an account."
                 )
+            country_code = normalize_country_code(
+                request.form.get("country_code", "")
+            )
             new_flow("signup", email())
-            return redirect(url_for("accounts.account", flow="verify"), code=303)
+            if country_code:
+                with flows.use(
+                    session.get("auth_flow"), cloud.scope(), "signup", "code"
+                ) as step:
+                    step["country_code"] = country_code
+            dest = url_for("accounts.account", flow="verify")
+            if wants_json():
+                return jsonify(ok=True, next=dest)
+            return redirect(dest, code=303)
         except (CloudError, ValueError) as error:
+            if wants_json():
+                return jsonify(ok=False, error=t(str(error))), 422
             return page(error, flow="signup"), 422
 
     @bp.post("/account/verify")
@@ -827,6 +984,7 @@ def register_accounts(app, cloud):
             with flows.use(key, cloud.scope(), "signup", "password") as step:
                 name = step["username"]
                 value = step["credentials"]
+                signup_country = step.get("country_code", "")
                 try:
                     cloud.prepare_signup_library(value)
                 except (sqlite3.Error, OSError):
@@ -842,11 +1000,25 @@ def register_accounts(app, cloud):
                     cloud.accept_session(value)
                     # The request is still bound to the guest library. Cache
                     # this confirmed handle in the newly accepted account only.
-                    cloud.active().username.receive({"username": name})
+                    active_lib = cloud.active()
+                    active_lib.username.receive({"username": name})
+                    if signup_country:
+                        saved = active_lib.profile.save({"country_code": signup_country})
+                        snap = active_lib.profile.snapshot()
+                        updater = getattr(cloud.client, "update_profile", None)
+                        if callable(updater):
+                            try:
+                                cloud.authenticated_call(active_lib.owner, updater, saved)
+                                active_lib.profile.receive(
+                                    saved, generation=snap["generation"]
+                                )
+                            except CloudError:
+                                pass
                 flows.discard(key)
             session.pop("auth_flow", None)
             session.pop("csrf_token", None)
             session.pop("csrf_scope", None)
+            session["first_post_pending"] = True
             flash("Your account is ready. Your library syncs automatically.")
             if cloud.guest.library_stats()["total"]:
                 flash(
@@ -867,8 +1039,13 @@ def register_accounts(app, cloud):
             ready()
             new_flow("recovery", email())
             flash("If an account exists, a password reset code has been sent.")
-            return redirect(url_for("accounts.account", flow="reset-code"), code=303)
+            dest = url_for("accounts.account", flow="reset-code")
+            if wants_json():
+                return jsonify(ok=True, next=dest)
+            return redirect(dest, code=303)
         except (CloudError, ValueError) as error:
+            if wants_json():
+                return jsonify(ok=False, error=t(str(error))), 422
             return page(error, flow="recover"), 422
 
     @bp.post("/account/verify-reset")
@@ -943,10 +1120,16 @@ def register_accounts(app, cloud):
             abort(403)
         try:
             require_allowed_name(request.form.get("display_name", ""))
+            country_code = normalize_country_code(
+                request.form.get("country_code", "")
+            )
+            bio = require_clean_bio(request.form.get("bio", ""))
             cloud.current().profile.save(
                 {
                     "display_name": request.form.get("display_name", ""),
                     "avatar_id": request.form.get("avatar_id", ""),
+                    "country_code": country_code,
+                    "bio": bio,
                 }
             )
             flash(
@@ -954,6 +1137,8 @@ def register_accounts(app, cloud):
                 if cloud.enabled(cloud.current())
                 else "Profile saved on this device. Sync is paused."
             )
+            if request.form.get("from_flow") == "personalize" or session.get("first_post_pending"):
+                return redirect(url_for("social.feed"), code=303)
             return redirect(url_for("accounts.account"), code=303)
         except ValueError as error:
             return page(error, flow="edit-profile"), 422
@@ -999,6 +1184,77 @@ def register_accounts(app, cloud):
         except (ValueError, TypeError) as error:
             return page(str(error), flow="settings"), 422
 
+    @bp.get("/account/delete")
+    @bp.get("/delete-account")
+    def delete_account_page():
+        status = cloud.status()
+        library = cloud.current()
+        deletion = {"scheduled": False, "requested_at": None, "scheduled_for": None, "days_remaining": 0}
+        deletion_error = None
+        if status["signed_in"] and library.owner and hasattr(cloud.client, "account_deletion_status"):
+            try:
+                res = cloud.authenticated_call(
+                    library.owner, cloud.client.account_deletion_status
+                )
+                if isinstance(res, dict):
+                    deletion = res
+            except CloudError as err:
+                if err.kind != "setup":
+                    deletion_error = str(err)
+        just_frozen_until = session.pop("deleted_account_until", "")
+        return render_template(
+            "delete_account.html",
+            cloud_status=status,
+            deletion=deletion,
+            deletion_error=deletion_error,
+            just_frozen_until=just_frozen_until,
+        )
+
+    @bp.post("/account/delete/request")
+    def request_account_deletion():
+        status = cloud.status()
+        library = cloud.current()
+        if not status["signed_in"] or not library.owner:
+            return redirect(url_for("accounts.account", flow="signin"), code=303)
+        if request.form.get("confirm") != "1":
+            flash("Please confirm that you understand your account will be frozen and permanently deleted after 30 days.")
+            return redirect(url_for("accounts.delete_account_page"), code=303)
+        reason = request.form.get("reason", "").strip()[:200]
+        try:
+            ready()
+            res = cloud.authenticated_call(
+                library.owner, cloud.client.request_account_deletion, reason
+            )
+            scheduled_for = str((res or {}).get("scheduled_for") or "")[:10]
+            flows.discard(session.get("auth_flow"))
+            cloud.sign_out()
+            session.clear()
+            if scheduled_for:
+                session["deleted_account_until"] = scheduled_for
+            flash("Your account is now frozen and scheduled for permanent deletion in 30 days.")
+            return redirect(url_for("accounts.delete_account_page"), code=303)
+        except CloudError as error:
+            flash(str(error))
+            return redirect(url_for("accounts.delete_account_page"), code=303)
+
+    @bp.post("/account/delete/cancel")
+    def cancel_account_deletion():
+        status = cloud.status()
+        library = cloud.current()
+        if not status["signed_in"] or not library.owner:
+            return redirect(url_for("accounts.account", flow="signin"), code=303)
+        try:
+            ready()
+            cloud.authenticated_call(
+                library.owner, cloud.client.cancel_account_deletion
+            )
+            cloud.wake.set()
+            flash("Account deletion canceled. Your account is active again.")
+            return redirect(url_for("accounts.account"), code=303)
+        except CloudError as error:
+            flash(str(error))
+            return redirect(url_for("accounts.delete_account_page"), code=303)
+
     @bp.post("/account/signout")
     def signout():
         flows.discard(session.get("auth_flow"))
@@ -1028,6 +1284,8 @@ def register_accounts(app, cloud):
             if value == "1"
             else "Cloud sync paused. Your library stays on this device."
         )
+        if request.form.get("next") == "/settings":
+            return redirect("/settings#settings-account", code=303)
         return redirect(url_for("accounts.settings"), code=303)
 
     @bp.post("/account/sync")

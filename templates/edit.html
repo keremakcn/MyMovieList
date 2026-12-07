@@ -64,11 +64,32 @@
                        min="1"
                        max="10"
                        value="{{ movie.rating or '' }}">
-                <label for="watched_date">{{ t("Watched date") }}</label>
-                <input id="watched_date"
-                       name="watched_date"
-                       type="date"
-                       value="{{ movie.watched_date or '' }}">
+                <label for="watched_date_btn">{{ t("Watched date") }}</label>
+                <div class="cinema-date-field" data-cinema-date-field>
+                    <input id="watched_date"
+                           name="watched_date"
+                           type="hidden"
+                           value="{{ movie.watched_date or '' }}"
+                           data-cinema-date-input>
+                    <button type="button"
+                            id="watched_date_btn"
+                            class="cinema-date-trigger{{ ' has-value' if movie.watched_date }}"
+                            data-cinema-date-open
+                            aria-haspopup="dialog"
+                            aria-controls="cinema-date-dialog">
+                        <span class="cinema-date-ico" aria-hidden="true">{{ icon('calendar', 16) }}</span>
+                        <span class="cinema-date-text"
+                              data-cinema-date-label
+                              data-placeholder="{{ t('Choose date…') }}">{{ movie.watched_date or (t('Choose date…')) }}</span>
+                        <span class="cinema-date-caret" aria-hidden="true">▾</span>
+                    </button>
+                    <button type="button"
+                            class="cinema-date-clear-btn"
+                            data-cinema-date-clear
+                            aria-label="{{ t('Clear date') }}"
+                            title="{{ t('Clear date') }}"
+                            {{ 'hidden' if not movie.watched_date }}>×</button>
+                </div>
                 <label for="note">{{ t("Your note") }}</label>
                 <textarea id="note"
                           class="ticket-textarea"

@@ -45,6 +45,16 @@ export function validateProfile(v) {
     if (typeof v.username!=='string' || !USERNAME.test(v.username)) throw Error('Invalid username');
     fields.push('username');
   }
+  if (Object.hasOwn(v,'country_code')) {
+    if (typeof v.country_code!=='string' || !/^[A-Z]{2}$/.test(v.country_code)) throw Error('Invalid country_code');
+    fields.push('country_code');
+  }
+  if (Object.hasOwn(v,'bio')) {
+    if (typeof v.bio!=='string' || /[\u0000-\u001f\u007f]/.test(v.bio)) throw Error('Invalid bio');
+    const cleanBio=v.bio.trim();
+    if (!cleanBio || [...cleanBio].length>160) throw Error('Invalid bio');
+    fields.push('bio');
+  }
   if (Object.hasOwn(v,'counts')) fields.push('counts');
   for (const key of OPTIONAL_ID_LISTS) {
     if (Object.hasOwn(v,key)) {
@@ -162,6 +172,21 @@ async function companyMetadata(id) {
     return await response.json();
   } catch (_) { return {id,name:null,logo_path:null}; }
 }
+async function followCounts(env,username) {
+  if(!username || !USERNAME.test(username)) return null;
+  try {
+    const res=await fetch(env.SUPABASE_URL+'/rest/v1/rpc/mml_follow_status',{
+      method:'POST',redirect:'manual',signal:AbortSignal.timeout(4500),
+      headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({p_username:username})
+    });
+    const raw=await bounded(res,8192);
+    if(raw && integer(raw.follower_count) && integer(raw.following_count)) {
+      return {followers:raw.follower_count,following:raw.following_count};
+    }
+  } catch (_) {}
+  return null;
+}
 export default {
   async fetch(request,env) {
     const url=new URL(request.url);
@@ -194,11 +219,14 @@ export default {
           ...value.films.map(f=>f.tmdb_id),
           ...((value.shelves||[]).flatMap(sh=>sh.films.map(f=>f.tmdb_id)))
         ])];
-        const movieMeta=new Map(
-          await batchMap(uniqueMovieIds,6,async id=>[id,await metadata(id,locale)])
-        );
+        const [movieMetaEntries,followData]=await Promise.all([
+          batchMap(uniqueMovieIds,6,async id=>[id,await metadata(id,locale)]),
+          value.username ? followCounts(env,value.username) : Promise.resolve(null)
+        ]);
+        const movieMeta=new Map(movieMetaEntries);
         const films=value.films.map(film=>({...film,...movieMeta.get(film.tmdb_id)}));
         const hydrated={...value,films};
+        if(followData) hydrated.follow_counts=followData;
         if(Object.hasOwn(value,'shelves')) {
           hydrated.shelves=value.shelves.map(sh=>({
             name:sh.name,

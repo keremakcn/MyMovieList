@@ -2,10 +2,11 @@ import {createRecommender} from './recommendation-catalog.mjs';
 import {GENRES} from './recommendation-model.mjs';
 import {socialQuery,socialCursor,socialPage} from './social-model.mjs';
 import {displayMovieTitle} from './library-model.mjs';
-const trGenres={28:'Aksiyon',12:'Macera',16:'Animasyon',35:'Komedi',80:'Suç',99:'Belgesel',18:'Dram',10751:'Aile',14:'Fantastik',36:'Tarih',27:'Korku',10402:'Müzik',9648:'Gizem',10749:'Romantik',878:'Bilim-Kurgu',10770:'TV Filmi',53:'Gerilim',10752:'Savaş',37:'Western'};
+import {flagHtml} from './country-flags.mjs';
+import {genreLabel,intlLocale,normalizeLang,tmdbLang} from './locales-meta.mjs';
 const freqByMode={familiar:'88.4 MHz',balanced:'96.2 MHz',explore:'104.8 MHz'};
 
-export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,render,navigate,errorText,toast,reviewsUi,catalog}){
+export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,render,navigate,errorText,toast,reviewsUi,followsUi,catalog}){
   const recommender=createRecommender(store,api);
   const bgRecommender=bgApi===api ? recommender : createRecommender(store,bgApi);
   let mode='balanced',refresh=false,requestNumber=0;
@@ -15,7 +16,7 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
   const nextCache=new Map(),nextInflight=new Map();
   const socialCache=new Map(),socialInflight=new Map();
   const warmedKeys=new Set();
-  const date=value=>new Intl.DateTimeFormat(state.lang==='tr'?'tr-TR':'en-US',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
+  const date=value=>new Intl.DateTimeFormat(intlLocale(state.lang),{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z'));
   const skeleton=(label='recommendLoading')=>`<div class="recommendation-loading" role="status"><span class="spinner"></span><p>${t(label)}</p></div>`;
   const currentTitleMode=()=>state.titleMode || 'original';
   const cacheKeyFor=(owner,reqMode,lang,tMode)=>`${owner}:${reqMode}:${lang}:${tMode}`;
@@ -60,7 +61,7 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
     if(hit && hit.expires>Date.now())return Promise.resolve(hit.result);
     const pending=nextInflight.get(key);
     if(pending)return pending;
-    const task=bgRecommender.prepareNext(owner,{mode:reqMode,lang,titleMode:tMode,isCurrent:()=>true,avoidIds,fetchOverviews:lang==='tr'}).then(async result=>{
+    const task=bgRecommender.prepareNext(owner,{mode:reqMode,lang,titleMode:tMode,isCurrent:()=>true,avoidIds,fetchOverviews:normalizeLang(lang)!=='en'}).then(async result=>{
       if(result && result.movies?.length && !result.unavailable){
         const entry={...result,lang,titleMode:tMode,savedAt:Date.now()};
         nextCache.set(key,{result:entry,expires:Date.now()+REC_TTL});
@@ -149,7 +150,7 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
       }
     }
     const engine=background ? bgRecommender : recommender;
-    const task=engine.recommend(owner,{mode:reqMode,lang,titleMode:tMode,refresh:forceRefresh,isCurrent:()=>true}).then(async result=>{
+    const task=engine.recommend(owner,{mode:reqMode,lang,titleMode:tMode,refresh:forceRefresh,isCurrent:()=>true,fetchOverviews:normalizeLang(lang)!=='en'}).then(async result=>{
       await saveCurrentBuffer(owner,reqMode,lang,tMode,result);
       // After current picks are ready, silently prepare the next 24-film lookahead batch.
       if(!result.unavailable)scheduleNextBuffer(owner,reqMode,lang,tMode,(result.movies || []).map(m=>m.id));
@@ -205,12 +206,12 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
 
   function recommendationCard(m,work,idx){
     const key='tmdb:'+m.id,entry=work.entries[key],saved=entry && !entry.data.deleted_at;
-    const title=displayMovieTitle(m,'TMDB #'+m.id,{mode:state.titleMode || 'original'});
+    const title=displayMovieTitle(m,'TMDB #'+m.id,{mode:state.titleMode || 'original',lang:state.lang});
     const year=m.release_date?.slice(0,4) || '';
     const scorePct=m.vote_average ? Math.round(Number(m.vote_average)*10) : null;
     const poster=image(m.poster_path,'w342');
     const backdrop=image(m.backdrop_path,'w780') || poster;
-    const genres=(m.genre_ids || []).filter(id=>GENRES[id]).slice(0,3).map(id=>`<span class="genre-tag">${e(state.lang==='tr'?trGenres[id]:GENRES[id])}</span>`).join('');
+    const genres=(m.genre_ids || []).filter(id=>GENRES[id]).slice(0,3).map(id=>`<span class="genre-tag">${e(genreLabel(id,state.lang))}</span>`).join('');
     const reason=m.liked_title?t('recommendShared').replace('{title}',m.liked_title):t('recommendDiscovery');
     const rankNum=String(idx+1).padStart(2,'0');
     const dealCls=`deal-card deal-${Math.min(8,idx+1)}`;
@@ -239,18 +240,59 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
     `</article>`;
   }
 
+  const freqNumByMode={familiar:88.4,balanced:96.2,explore:104.8};
+  let webFreqRaf=0,webTuningTimer=0;
+  function animateWebRadioFreq(tuner,nextMode){
+    if(!tuner)return;
+    tuner.dataset.activeMode=nextMode;
+    tuner.querySelectorAll('[data-recommendation-mode]').forEach(b=>{
+      const on=b.dataset.recommendationMode===nextMode;
+      b.classList.toggle('selected',on);
+      b.setAttribute('aria-pressed',String(on));
+    });
+    const el=tuner.querySelector('[data-tuner-freq]');
+    const target=freqNumByMode[nextMode] || 96.2;
+    const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(el){
+      cancelAnimationFrame(webFreqRaf);
+      const cur=parseFloat(el.textContent);
+      if(reduce || Number.isNaN(cur) || Math.abs(cur-target)<0.05){
+        el.textContent=target.toFixed(1);
+      }else{
+        const t0=performance.now(),dur=440;
+        const step=now=>{
+          const p=Math.min(1,(now-t0)/dur),ease=1-Math.pow(1-p,3);
+          el.textContent=(cur+(target-cur)*ease).toFixed(1);
+          if(p<1)webFreqRaf=requestAnimationFrame(step);
+          else el.textContent=target.toFixed(1);
+        };
+        webFreqRaf=requestAnimationFrame(step);
+      }
+    }
+    if(!reduce){
+      clearTimeout(webTuningTimer);
+      tuner.classList.remove('is-tuning');
+      void tuner.offsetWidth;
+      tuner.classList.add('is-tuning');
+      webTuningTimer=setTimeout(()=>tuner.classList.remove('is-tuning'),560);
+    }
+  }
+
   function tunerMarkup(){
-    return `<section class="discovery-tuner" data-active-mode="${mode}">`+
-      `<div class="tuner-dial-visual" aria-hidden="true">`+
-        `<svg class="tuner-dial-svg" viewBox="0 0 120 120">`+
-          `<circle class="tuner-ring-outer" cx="60" cy="60" r="54" fill="none" stroke-width="1.4"></circle>`+
-          `<circle class="tuner-ticks" cx="60" cy="60" r="47" fill="none" stroke-width="4" stroke-dasharray="1.6 6.6"></circle>`+
-          `<path class="tuner-arc-scale" d="M 21 83 A 45 45 0 1 1 99 83" fill="none" stroke-width="2.6" stroke-linecap="round"></path>`+
-          `<circle class="tuner-station-dot" cx="25" cy="36" r="2.8"></circle><circle class="tuner-station-dot" cx="60" cy="15" r="2.8"></circle><circle class="tuner-station-dot" cx="95" cy="36" r="2.8"></circle>`+
-          `<circle class="tuner-hub" cx="60" cy="60" r="25"></circle>`+
-          `<g class="tuner-needle"><polygon class="tuner-needle-blade" points="60,17 63.2,60 56.8,60"></polygon><circle class="tuner-pivot-outer" cx="60" cy="60" r="6"></circle><circle class="tuner-pivot-core" cx="60" cy="60" r="2.5"></circle></g>`+
-        `</svg>`+
-        `<span class="tuner-freq-readout">${freqByMode[mode] || '96.2 MHz'}</span>`+
+    const curFreq=(freqNumByMode[mode] || 96.2).toFixed(1);
+    return `<section class="discovery-tuner fm-radio-console" data-discovery-tuner data-active-mode="${mode}">`+
+      `<div class="fm-radio-top">`+
+        `<div class="fm-radio-brand"><span class="fm-onair-dot" aria-hidden="true"></span><span class="fm-radio-kicker">${e(t('radioKicker'))}</span></div>`+
+        `<div class="fm-radio-telemetry"><div class="fm-signal-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><div class="fm-freq-screen" aria-live="polite"><strong class="fm-freq-value" data-tuner-freq>${curFreq}</strong><span class="fm-freq-unit">MHz</span></div></div>`+
+      `</div>`+
+      `<div class="fm-radio-deck">`+
+        `<div class="fm-band-glass" aria-hidden="true">`+
+          `<div class="fm-band-scale"><span>86</span><span>88</span><span>90</span><span>92</span><span>94</span><span>96</span><span>98</span><span>100</span><span>102</span><span>104</span><span>106</span><span>108</span></div>`+
+          `<div class="fm-band-ticks"></div>`+
+          `<div class="fm-station-markers"><i class="fm-marker is-m1"></i><i class="fm-marker is-m2"></i><i class="fm-marker is-m3"></i></div>`+
+          `<div class="fm-needle-rail"><div class="fm-needle-carriage"><span class="fm-needle-beam"></span><span class="fm-needle-head"></span></div></div>`+
+        `</div>`+
+        `<button type="button" class="fm-rotary-knob" data-radio-cycle title="${e(t('radioTuneTitle'))}" aria-label="${e(t('radioTuneAria'))}"><span class="fm-knob-ring" aria-hidden="true"></span><span class="fm-knob-cap" aria-hidden="true"><i class="fm-knob-notch"></i></span><span class="fm-knob-label">TUNE</span></button>`+
       `</div>`+
       `<div class="tuner-stations">`+
         [['familiar','CH 01 · 88.4 MHz'],['balanced','CH 02 · 96.2 MHz'],['explore','CH 03 · 104.8 MHz']].map(([k,code])=>
@@ -264,32 +306,34 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
 
   async function hydrateCardOverviews(movies,isCurrent,owner,reqMode,lang,tMode){
     if(typeof navigator!=='undefined' && !navigator.onLine)return;
+    const nLang=normalizeLang(lang);
+    const isLocalized=nLang!=='en';
     const need=movies.filter(m=>{
-      if(!m?.id || m.overview_checked===lang)return false;
-      if(lang==='tr')return m.overview_lang!=='tr' || !m.overview;
+      if(!m?.id || m.overview_checked===nLang)return false;
+      if(isLocalized)return m.overview_lang!==nLang || !m.overview;
       return !m.overview;
     });
     if(!need.length)return;
-    const apiLang=lang==='tr' ? 'tr-TR' : 'en-US';
+    const apiLang=tmdbLang(nLang);
     let updated=false;
     for(let n=0;n<need.length;n+=4){
       if(!isCurrent())return;
       const batch=await Promise.allSettled(need.slice(n,n+4).map(async m=>{
-        let cached=await store.metadata(lang+':'+m.id);
+        let cached=await store.metadata(nLang+':'+m.id);
         let text=(cached?.overview || '').trim();
         let backdrop=cached?.backdrop_path || m.backdrop_path || null;
-        const freshCached=lang==='tr' ? cached?.localized_language==='tr' : Boolean(text);
+        const freshCached=isLocalized ? cached?.localized_language===nLang : Boolean(text);
         if(!freshCached){
           const remote=await bgApi(`catalog/movie/${m.id}?language=${apiLang}`);
           if(remote?.id===m.id){
-            const payload=lang==='tr' ? {...remote,localized_language:'tr'} : remote;
-            await store.cacheMetadata(lang+':'+m.id,payload);
+            const payload=isLocalized ? {...remote,localized_language:nLang} : remote;
+            await store.cacheMetadata(nLang+':'+m.id,payload);
             text=(remote.overview || '').trim();
             backdrop=remote.backdrop_path || backdrop;
           }
         }
-        const gotTurkish=lang==='tr' && Boolean(text);
-        if(!text && lang==='tr' && !m.overview){
+        const gotLocalized=isLocalized && Boolean(text);
+        if(!text && isLocalized && !m.overview){
           const enCached=await store.metadata('en:'+m.id);
           text=(enCached?.overview || '').trim();
           if(!text){
@@ -301,16 +345,16 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
             }
           }
         }
-        return {m,text,backdrop,gotTurkish};
+        return {m,text,backdrop,gotLocalized};
       }));
       if(!isCurrent())return;
       for(const res of batch){
         if(res.status!=='fulfilled')continue;
-        const {m,text,backdrop,gotTurkish}=res.value;
-        m.overview_checked=lang;
+        const {m,text,backdrop,gotLocalized}=res.value;
+        m.overview_checked=nLang;
         if(text && text!==m.overview){
           m.overview=text;
-          m.overview_lang=gotTurkish ? 'tr' : 'en';
+          m.overview_lang=gotLocalized ? nLang : 'en';
           updated=true;
           const el=document.querySelector(`[data-rec-overview="${m.id}"]`);
           if(el)el.textContent=text;
@@ -322,9 +366,9 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
       }
     }
     if(updated){
-      const key=cacheKeyFor(owner,reqMode,lang,tMode);
+      const key=cacheKeyFor(owner,reqMode,nLang,tMode);
       const hit=recCache.get(key);
-      if(hit)await saveCurrentBuffer(owner,reqMode,lang,tMode,hit.result);
+      if(hit)await saveCurrentBuffer(owner,reqMode,nLang,tMode,hit.result);
     }
   }
 
@@ -334,7 +378,19 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
     const requestedRefresh=refresh;refresh=false;
     const cacheKey=cacheKeyFor(owner,mode,state.lang,tMode);
     const hasWarm=!requestedRefresh && (recCache.get(cacheKey)?.expires || 0)>Date.now();
-    document.querySelector('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('recommendEyebrow')}</div><h1>${t('recommendTitle')}</h1><p>${t('recommendIntro')}</p></div>${tunerMarkup()}<div class="recommendation-toolbar"><p class="form-hint recommendation-mode-hint">${t('modeHint_'+mode)}</p><button class="button secondary small" data-refresh-recommendations>✦ ${t('newSuggestions')} ↻</button></div><section id="recommendation-results" aria-live="polite" aria-busy="${hasWarm?'false':'true'}">${hasWarm?'':skeleton()}</section><div class="section"></div>`;
+    const existingTuner=document.querySelector('#main .fm-radio-console');
+    if(existingTuner && document.querySelector('#recommendation-results')){
+      animateWebRadioFreq(existingTuner,mode);
+      const hint=document.querySelector('.recommendation-mode-hint');
+      if(hint)hint.textContent=t('modeHint_'+mode);
+      const resBox=document.querySelector('#recommendation-results');
+      if(resBox){
+        resBox.setAttribute('aria-busy',hasWarm?'false':'true');
+        if(!hasWarm)resBox.innerHTML=skeleton();
+      }
+    }else{
+      document.querySelector('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('recommendEyebrow')}</div><h1>${t('recommendTitle')}</h1><p>${t('recommendIntro')}</p></div>${tunerMarkup()}<div class="recommendation-toolbar"><p class="form-hint recommendation-mode-hint">${t('modeHint_'+mode)}</p><button class="button secondary small" data-refresh-recommendations>✦ ${t('newSuggestions')} ↻</button></div><section id="recommendation-results" aria-live="polite" aria-busy="${hasWarm?'false':'true'}">${hasWarm?'':skeleton()}</section><div class="section"></div>`;
+    }
     const refreshButton=document.querySelector('[data-refresh-recommendations]');refreshButton.disabled=!hasWarm;
     try{
       const minSpinMs=requestedRefresh ? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 150 : 550) : 0;
@@ -344,7 +400,6 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
       ]);
       if(!isCurrent())return;
       const work=await store.read(owner);
-      const intro=!result.profile.ready?`<div class="recommendation-invitation"><strong>${t('recommendWarmup')}</strong><p>${t('recommendWarmupP')}</p><a class="text-link" href="/library" data-route>${t('openLibrary')} →</a></div>`:'';
       const changed=result.profile_changed?`<div class="info-banner">${t('recommendChanged')}</div>`:'';
       const warning=result.unavailable?`<p class="form-hint recommendation-notice">${t('recommendLimited')}</p>`:'';
       const prefs=work.recommendations || {},hidden=Array.isArray(prefs.dismissed)?prefs.dismissed:[];
@@ -354,17 +409,20 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
       if(!isCurrent())return;
       const restore=hidden.length?`<details class="hidden-suggestions"><summary>${t('hiddenSuggestions')} (${hidden.length})</summary><p>${t('hiddenExplanation')}</p><button class="quiet red" data-recommendation-owner="${e(owner)}" data-restore-all-recommendations>${t('restoreAllSuggestions')}</button>${hiddenRows.map(row=>`<div><span>${e(row.movie?.title || 'TMDB #'+row.id)}</span><button class="quiet red" data-recommendation-owner="${e(owner)}" data-restore-recommendation="${row.id}">${t('showAgain')}</button></div>`).join('')}</details>`:'';
       const container=document.querySelector('#recommendation-results');
-      container.innerHTML=intro+changed+warning+(result.movies.length?`<div class="movie-grid recommendation-grid">${result.movies.map((m,i)=>recommendationCard(m,work,i)).join('')}</div>`:`<div class="empty"><h2>${t('recommendEmpty')}</h2><p>${t('recommendEmptyP')}</p><a class="button secondary" href="/discover" data-route>${t('browse')} →</a></div>`)+restore;
+      container.innerHTML=changed+warning+(result.movies.length?`<div class="movie-grid recommendation-grid">${result.movies.map((m,i)=>recommendationCard(m,work,i)).join('')}</div>`:`<div class="empty"><h2>${t('recommendEmpty')}</h2><p>${t('recommendEmptyP')}</p><a class="button secondary" href="/discover" data-route>${t('browse')} →</a></div>`)+restore;
       container.setAttribute('aria-busy','false');
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
         container.querySelectorAll('.deal-card').forEach((node,i)=>{
           node.animate([{opacity:0,transform:'translateY(16px) scale(0.96)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:400,delay:Math.min(i*45,320),easing:'cubic-bezier(0.22,1,0.36,1)',fill:'both'});
         });
       }
+      const curLang=normalizeLang(state.lang);
       for(const m of result.movies){
-        const metaKey=(state.lang==='tr' && m.overview_lang==='tr') ? 'tr:'+m.id : (state.lang==='en' ? 'en:'+m.id : null);
+        const metaKey=(curLang!=='en' && m.overview_lang===curLang) ? curLang+':'+m.id : (curLang==='en' ? 'en:'+m.id : null);
         if(metaKey){
-          await store.cacheMetadata(metaKey,{id:m.id,title:m.title,poster_path:m.poster_path,backdrop_path:m.backdrop_path,overview:m.overview,genre_ids:m.genre_ids,release_date:m.release_date,vote_average:m.vote_average,...(metaKey.startsWith('tr:')?{localized_language:'tr'}:{})});
+          const existing=await store.metadata(metaKey);
+          if(curLang!=='en' && existing?.localized_language===curLang)continue;
+          await store.cacheMetadata(metaKey,{id:m.id,title:m.title,poster_path:m.poster_path,backdrop_path:m.backdrop_path,overview:m.overview,genre_ids:m.genre_ids,release_date:m.release_date,vote_average:m.vote_average,...(curLang!=='en'?{localized_language:curLang}:{})});
         }
       }
       hydrateCardOverviews(result.movies,isCurrent,owner,mode,state.lang,tMode).catch(()=>{});
@@ -376,8 +434,8 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
     }finally{if(isCurrent())refreshButton.disabled=false;}
   }
 
-  const memberCard=row=>`<a class="member-card" href="/u/${e(row.username)}"><img class="medallion-avatar" src="/assets/avatars/${e(row.avatar_id)}.svg" alt="" width="68" height="68"><div><strong>${e(row.display_name || row.username)}</strong><span>@${e(row.username)}</span></div><span class="member-arrow" aria-hidden="true">↗</span></a>`;
-  const activityCard=(row,m)=>`<article class="activity-card"><a class="activity-person" href="/u/${e(row.username)}"><img class="medallion-avatar" src="/assets/avatars/${e(row.avatar_id)}.svg" alt="" width="36" height="36"><div><strong>${e(row.display_name || row.username)}</strong><span>@${e(row.username)}</span></div></a><a class="activity-film" href="/movie/${row.tmdb_id}" data-route>${image(m.poster_path)?`<img src="${image(m.poster_path)}" alt="" width="72" height="108" loading="lazy">`:`<span class="activity-placeholder">${row.tmdb_id}</span>`}<div><span class="activity-watched">${t('watched')}</span><h3>${e(displayMovieTitle(m,'TMDB #'+row.tmdb_id,{mode:state.titleMode || 'original'}))}</h3><p>${e(date(row.watched_date))}${row.rating?` <span class="card-rating">· ★ ${row.rating}/10</span>`:''}</p></div></a></article>`;
+  const memberCard=row=>`<article class="member-card-shell"><a class="member-card" href="/u/${e(row.username)}"><img class="medallion-avatar" src="/assets/avatars/${e(row.avatar_id)}.svg" alt="" width="68" height="68"><div><strong class="social-name-row"><span>${e(row.display_name || row.username)}</span>${flagHtml(row.country_code,'sm',state.lang)}</strong><span>@${e(row.username)}</span></div><span class="member-arrow" aria-hidden="true">↗</span></a><div class="member-follow-slot" data-social-follow-slot="${e(row.username)}"></div></article>`;
+  const activityCard=(row,m)=>`<article class="activity-card"><a class="activity-person" href="/u/${e(row.username)}"><img class="medallion-avatar" src="/assets/avatars/${e(row.avatar_id)}.svg" alt="" width="36" height="36"><div><strong class="social-name-row"><span>${e(row.display_name || row.username)}</span>${flagHtml(row.country_code,'xs',state.lang)}</strong><span>@${e(row.username)}</span></div></a><a class="activity-film" href="/movie/${row.tmdb_id}" data-route>${image(m.poster_path)?`<img src="${image(m.poster_path)}" alt="" width="72" height="108" loading="lazy">`:`<span class="activity-placeholder">${row.tmdb_id}</span>`}<div><span class="activity-watched">${t('watched')}</span><h3>${e(displayMovieTitle(m,'TMDB #'+row.tmdb_id,{mode:state.titleMode || 'original',lang:state.lang}))}</h3><p>${e(date(row.watched_date))}${row.rating?` <span class="card-rating">· ★ ${row.rating}/10</span>`:''}</p></div></a></article>`;
 
   async function social(view){
     const params=new URLSearchParams(location.search),rawView=params.get('view');
@@ -389,7 +447,10 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
     const hasWarm=kind!=='feed' && !cursor && !query && (socialCache.get(cacheKey)?.expires || 0)>Date.now();
     document.querySelector('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('socialEyebrow')}</div><h1>${t('socialTitle')}</h1><p>${t('socialIntro')}</p></div><div class="toolbar social-toolbar"><div class="tabs"><a class="tab ${kind==='people'?'selected':''}" href="${e(tabURL('people'))}" data-route ${kind==='people'?'aria-current="page"':''}>${t('socialPeople')}</a><a class="tab ${kind==='week'?'selected':''}" href="${e(tabURL('week'))}" data-route ${kind==='week'?'aria-current="page"':''}>${t('socialWeek')}</a><a class="tab ${kind==='feed'?'selected':''}" href="${e(tabURL('feed'))}" data-route ${kind==='feed'?'aria-current="page"':''}>${t('socialFeed')}</a></div><form id="social-search-form" class="search-box"><input name="query" value="${e(query)}" placeholder="${t('socialSearch')}" aria-label="${t('socialSearch')}" maxlength="60"><button aria-label="${t('searchButton')}">⌕</button></form></div><p class="form-hint social-privacy">${t('socialPrivacy')}</p><section id="social-results" aria-live="polite" aria-busy="${hasWarm?'false':'true'}">${hasWarm?'':skeleton('socialLoading')}</section><div class="section"></div>`;
     if(kind==='feed' && reviewsUi){
-      await reviewsUi.renderReviewFeed(document.querySelector('#social-results'),{query,cursor,view,catalogFn:catalog,basePath:'/social'});
+      const tag=params.get('tag') || '';
+      const rawMovie=params.get('tmdb_id') || '';
+      const tmdbId=/^[1-9]\d{0,9}$/.test(rawMovie) ? Number(rawMovie) : null;
+      await reviewsUi.renderReviewFeed(document.querySelector('#social-results'),{query,tag,tmdbId,cursor,view,catalogFn:catalog,basePath:'/social'});
       return;
     }
     try{
@@ -400,12 +461,14 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
       const rows=kind==='people'?page.rows.map(memberCard).join(''):page.rows.map(row=>`<div data-activity-film="${row.tmdb_id}" data-activity-user="${e(row.username)}">${activityCard(row,{})}</div>`).join('');
       document.querySelector('#social-results').innerHTML=range+(page.rows.length?`<div class="${kind==='people'?'member-grid':'activity-grid'}">${rows}</div>`:empty)+next;
       document.querySelector('#social-results').setAttribute('aria-busy','false');
+      if(kind==='people')followsUi?.hydrateSocialFollows?.(document.querySelector('#social-results'));
       if(kind==='week')for(let n=0;n<page.rows.length;n+=4){
         if(view!==state.view)return;
         const batch=await Promise.allSettled(page.rows.slice(n,n+4).map(async row=>{
-          const catLang=(state.lang==='tr' && state.titleMode==='localized') ? 'tr' : 'en';
+          const nLang=normalizeLang(state.lang);
+          const catLang=(nLang!=='en' && state.titleMode==='localized') ? nLang : 'en';
           let movie=await store.metadata(catLang+':'+row.tmdb_id);
-          if(!movie){movie=await api(`catalog/movie/${row.tmdb_id}?language=${catLang==='tr'?'tr-TR':'en-US'}`);if(movie.id!==row.tmdb_id)throw Error('invalid_response');await store.cacheMetadata(catLang+':'+row.tmdb_id,movie);}
+          if(!movie){movie=await api(`catalog/movie/${row.tmdb_id}?language=${tmdbLang(catLang)}`);if(movie.id!==row.tmdb_id)throw Error('invalid_response');await store.cacheMetadata(catLang+':'+row.tmdb_id,movie);}
           return {row,movie};
         }));
         if(view!==state.view)return;
@@ -421,15 +484,24 @@ export function createCommunityPages({state,store,api,bgApi=api,t,e,image,card,r
   async function feed(view){
     const params=new URLSearchParams(location.search);
     const query=socialQuery(params.get('q') || '');
+    const tag=params.get('tag') || '';
+    const rawMovie=params.get('tmdb_id') || '';
+    const tmdbId=/^[1-9]\d{0,9}$/.test(rawMovie) ? Number(rawMovie) : null;
     const cursor=params.get('cursor') || null;
     document.querySelector('#main').innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('feedEyebrow')}</div><h1>${t('feedTitle')}</h1><p>${t('feedIntro')}</p></div><div class="toolbar social-toolbar"><div class="tabs"><a class="tab selected" href="/feed" data-route aria-current="page">${t('socialFeed')}</a><a class="tab" href="/social?view=people" data-route>${t('socialPeople')}</a><a class="tab" href="/social?view=week" data-route>${t('socialWeek')}</a></div><form id="feed-search-form" class="search-box"><input name="query" value="${e(query)}" placeholder="${t('socialSearch')}" aria-label="${t('socialSearch')}" maxlength="60"><button aria-label="${t('searchButton')}">⌕</button></form></div><p class="form-hint social-privacy">${t('feedPrivacy')}</p><section id="feed-results" aria-live="polite" aria-busy="true">${skeleton('loadingReviews')}</section><div class="section"></div>`;
     if(reviewsUi){
-      await reviewsUi.renderReviewFeed(document.querySelector('#feed-results'),{query,cursor,view,catalogFn:catalog,basePath:'/feed'});
+      await reviewsUi.renderReviewFeed(document.querySelector('#feed-results'),{query,tag,tmdbId,cursor,view,catalogFn:catalog,basePath:'/feed'});
     }
   }
 
   async function handleClick(button){
     if(button.dataset.recommendationOwner && button.dataset.recommendationOwner!==state.owner)throw Error('account_changed');
+    if(button.hasAttribute('data-radio-cycle')){
+      const order=['familiar','balanced','explore'];
+      mode=order[(order.indexOf(mode)+1)%order.length];
+      await render();
+      return true;
+    }
     if(button.dataset.recommendationMode){mode=button.dataset.recommendationMode;await render();return true;}
     if(button.hasAttribute('data-refresh-recommendations')){refresh=true;await render();return true;}
     if(button.dataset.hideRecommendation){await recommender.dismiss(state.owner,Number(button.dataset.hideRecommendation));invalidateRecommendations(state.owner);toast(t('suggestionHidden'));await render();return true;}

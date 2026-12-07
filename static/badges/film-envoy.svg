@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Film Envoy">
+  <defs>
+    <linearGradient id="b-fe-rim" x1="12%" y1="4%" x2="87%" y2="96%">
+      <stop stop-color="#ebd0ff"/>
+      <stop offset=".2" stop-color="#a78bfa"/>
+      <stop offset=".4" stop-color="#8b5cf6"/>
+      <stop offset=".6" stop-color="#4c1d95"/>
+      <stop offset=".8" stop-color="#3a1d6b"/>
+      <stop offset="1" stop-color="#1e0f3d"/>
+    </linearGradient>
+    <linearGradient id="b-fe-recess" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop stop-color="#211034"/>
+      <stop offset=".4" stop-color="#492766"/>
+      <stop offset=".7" stop-color="#2a1648"/>
+      <stop offset="1" stop-color="#b895e2"/>
+    </linearGradient>
+    <linearGradient id="b-fe-gold-lip" x1="18%" y1="5%" x2="82%" y2="95%">
+      <stop stop-color="#fff3c8"/>
+      <stop offset=".3" stop-color="#f5d388"/>
+      <stop offset=".7" stop-color="#c48f32"/>
+      <stop offset="1" stop-color="#f5d388"/>
+    </linearGradient>
+    <radialGradient id="b-fe-bg" cx="58%" cy="38%" r="76%">
+      <stop stop-color="#21133e"/>
+      <stop offset=".62" stop-color="#100922"/>
+      <stop offset="1" stop-color="#080512"/>
+    </radialGradient>
+    <radialGradient id="b-fe-nebula" cx="62%" cy="40%" r="55%">
+      <stop stop-color="#ffe093" stop-opacity=".44"/>
+      <stop offset=".38" stop-color="#b687f7" stop-opacity=".28"/>
+      <stop offset=".75" stop-color="#6d3ec4" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#381d69" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b-fe-film" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop stop-color="#2a154d"/>
+      <stop offset=".45" stop-color="#5a3193"/>
+      <stop offset=".8" stop-color="#b98cf8"/>
+      <stop offset="1" stop-color="#ffe7a6"/>
+    </linearGradient>
+    <linearGradient id="b-fe-frame-a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop stop-color="#fff0b8"/>
+      <stop offset=".55" stop-color="#f5ba58"/>
+      <stop offset="1" stop-color="#be682d"/>
+    </linearGradient>
+    <linearGradient id="b-fe-frame-b" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop stop-color="#f2dcff"/>
+      <stop offset=".55" stop-color="#b382f7"/>
+      <stop offset="1" stop-color="#6232b2"/>
+    </linearGradient>
+    <linearGradient id="b-fe-wing-top" x1="15%" y1="0%" x2="90%" y2="95%">
+      <stop stop-color="#fffcf0"/>
+      <stop offset=".32" stop-color="#fae095"/>
+      <stop offset=".72" stop-color="#dfa542"/>
+      <stop offset="1" stop-color="#b47521"/>
+    </linearGradient>
+    <linearGradient id="b-fe-wing-mid" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop stop-color="#e5b357"/>
+      <stop offset=".55" stop-color="#aa6d1e"/>
+      <stop offset="1" stop-color="#6d410e"/>
+    </linearGradient>
+    <linearGradient id="b-fe-wing-deep" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop stop-color="#794916"/>
+      <stop offset="1" stop-color="#3c2008"/>
+    </linearGradient>
+    <clipPath id="b-fe-clip"><circle cx="80" cy="80" r="58.5"/></clipPath>
+    <path id="b-fe-star" d="M0-4.2 .8-.8 4.2 0 .8.8 0 4.2-.8.8-4.2 0-.8-.8Z"/>
+    <g id="b-fe-notch">
+      <path d="m80 15 3 4-3 3.2-3-3.2Z" fill="#452650"/>
+      <path d="m80 16.2 1.9 2.8-1.9 2-1.9-2Z" fill="#f5d388"/>
+      <path d="m80 16.2 0 3.1-1.9-.3Z" fill="#fff9df"/>
+    </g>
+  </defs>
+  <circle cx="80" cy="80" r="74" fill="#1b0d33"/>
+  <circle cx="80" cy="80" r="72.8" fill="url(#b-fe-rim)"/>
+  <g fill="none">
+    <circle cx="80" cy="80" r="70.9" stroke="#edceff" stroke-opacity=".3" stroke-width=".6"/>
+    <path d="M12 62A70.4 70.4 0 0 1 57 13.4M93 10.8a70.4 70.4 0 0 1 13 3.8" stroke="#f8e7ff" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M146 99a69 69 0 0 1-37 43" stroke="#9567ce" stroke-width=".8"/>
+  </g>
+  <circle cx="80" cy="80" r="66.5" fill="url(#b-fe-recess)" stroke="#371953" stroke-width="1.2"/>
+  <circle cx="80" cy="80" r="63.5" fill="#201129"/>
+  <circle cx="80" cy="80" r="62" fill="url(#b-fe-gold-lip)"/>
+  <circle cx="80" cy="80" r="59" fill="#5c3c49"/>
+  <g clip-path="url(#b-fe-clip)">
+    <circle cx="80" cy="80" r="58.5" fill="url(#b-fe-bg)"/>
+    <circle cx="94" cy="64" r="54" fill="url(#b-fe-nebula)"/>
+    <!-- Delicate Celestial Orbital Arcs -->
+    <g fill="none" stroke="#c7a5f5" stroke-opacity=".22" stroke-width=".75">
+      <ellipse cx="80" cy="82" rx="48" ry="26" transform="rotate(-26 80 82)"/>
+      <circle cx="80" cy="80" r="46" stroke-dasharray="2 5"/>
+    </g>
+    <!-- Twinkling Starfield -->
+    <g fill="#f7e9ff">
+      <use href="#b-fe-star" transform="translate(46 42) scale(.85)"/>
+      <use href="#b-fe-star" transform="translate(115 88) scale(.75)"/>
+      <use href="#b-fe-star" transform="translate(96 116) scale(.65)"/>
+      <circle cx="63" cy="34" r=".9"/>
+      <circle cx="36" cy="68" r=".8"/>
+      <circle cx="118" cy="40" r="1.05" fill="#ffe89c"/>
+      <circle cx="72" cy="122" r=".85"/>
+      <circle cx="122" cy="68" r=".7"/>
+    </g>
+    <!-- Sweeping Curved 35mm Cinema Film Trail -->
+    <g>
+      <!-- Outer ribbon body -->
+      <path d="M18 118 C42 117 65 103 82 81 L72 72 C57 90 38 100 16 101 Z" fill="url(#b-fe-film)" stroke="#f3d58e" stroke-width="1.05" stroke-linejoin="round"/>
+      <!-- Glowing Film Frames along the curve -->
+      <polygon points="30,104 42,101.5 45,110 33,112.5" fill="url(#b-fe-frame-b)" stroke="#1b0e30" stroke-width=".85"/>
+      <polygon points="46.5,99.2 57.8,93.2 62.5,100.8 51.2,106.8" fill="url(#b-fe-frame-a)" stroke="#1b0e30" stroke-width=".85"/>
+      <polygon points="61.5,89.6 71.2,80.4 77.2,86.8 67.5,96" fill="url(#b-fe-frame-b)" stroke="#1b0e30" stroke-width=".85"/>
+      <!-- Perforation Sprocket Holes -->
+      <g fill="#100921">
+        <circle cx="24" cy="102.8" r="1.05"/><circle cx="35" cy="101.2" r="1.05"/><circle cx="47" cy="96.6" r="1.05"/><circle cx="58" cy="89.4" r="1.05"/><circle cx="67.5" cy="80.2" r="1.05"/>
+        <circle cx="26.5" cy="115.2" r="1.05"/><circle cx="38" cy="113.4" r="1.05"/><circle cx="51" cy="109.2" r="1.05"/><circle cx="63.5" cy="102.2" r="1.05"/><circle cx="74" cy="92.8" r="1.05"/>
+      </g>
+      <!-- Golden stardust motion line -->
+      <path d="M24 94 C44 92 60 81 74 66" fill="none" stroke="#ffe7a4" stroke-width="1.15" stroke-linecap="round" stroke-dasharray="6 4 2 4" opacity=".82"/>
+    </g>
+    <!-- Razor-Sharp Multi-Faceted 24K Gold Origami Paper Plane -->
+    <g>
+      <!-- Subtle dark elevation shadow -->
+      <path d="M124 44 L47 67 L72 79 L76 100 L89 86 L108 93 Z" transform="translate(1 4.5)" fill="#070411" opacity=".62"/>
+      <!-- Upper-left main bright wing -->
+      <polygon points="124,43 46,66 73,78" fill="url(#b-fe-wing-top)" stroke="#5c360c" stroke-width="1.05" stroke-linejoin="round"/>
+      <!-- Inner recessed center crease fold -->
+      <polygon points="124,43 73,78 76,99" fill="url(#b-fe-wing-deep)" stroke="#4c2a09" stroke-width=".95" stroke-linejoin="round"/>
+      <!-- Lower tucked under-flap -->
+      <polygon points="76,99 89,85 81,81.5" fill="url(#b-fe-wing-mid)" stroke="#4c2a09" stroke-width=".9" stroke-linejoin="round"/>
+      <!-- Lower-right main wing -->
+      <polygon points="124,43 81,81.5 107,93" fill="url(#b-fe-wing-top)" stroke="#5c360c" stroke-width="1.05" stroke-linejoin="round"/>
+      <!-- Crisp Origami Specular Edge Highlights -->
+      <path d="M49 66 L122 44.2" stroke="#fffef2" stroke-width="1.25" stroke-linecap="round"/>
+      <path d="M74.5 77.6 L121 45.2" stroke="#ffe79e" stroke-width=".9" stroke-linecap="round" opacity=".85"/>
+      <path d="M82.5 81.4 L106 91.8" stroke="#fff5cc" stroke-width=".85" stroke-linecap="round" opacity=".8"/>
+      <!-- Starlight flare at nose tip -->
+      <use href="#b-fe-star" transform="translate(124 43) scale(1.35)" fill="#fffbe2"/>
+    </g>
+    <!-- Glass Rim Sheen -->
+    <path d="M34.2 47.3A56.3 56.3 0 0 1 61.8 26.7" fill="none" stroke="#f4e6ff" stroke-opacity=".4" stroke-width=".8" stroke-linecap="round"/>
+  </g>
+  <use href="#b-fe-notch"/>
+  <use href="#b-fe-notch" transform="rotate(90 80 80)"/>
+  <use href="#b-fe-notch" transform="rotate(180 80 80)"/>
+  <use href="#b-fe-notch" transform="rotate(270 80 80)"/>
+  <path d="m30.6 29.4 2.6-4.1-1.1 4.8 3.7.8-4.4.7-2.2 3.7.9-4.3-3.1-.8Z" fill="#fff0ff"/>
+</svg>

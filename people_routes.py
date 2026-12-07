@@ -11,6 +11,7 @@ from flask import (
     url_for,
 )
 
+from i18n import get_locale_meta
 from tmdb_client import TMDBError, image_url
 
 
@@ -76,7 +77,7 @@ def register_people(app, cloud):
             try:
                 details = cloud.tmdb.get(
                     f"person/{person['id']}",
-                    language="tr-TR" if locale() == "tr" else "en-US",
+                    language=get_locale_meta(locale())["tmdb"],
                 )
                 if details.get("id") != person["id"]:
                     continue

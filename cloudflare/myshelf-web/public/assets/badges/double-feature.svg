@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Ten Reel Club">
+<defs>
+  <linearGradient id="b-df-rim" x1="0" y1="0" x2=".83" y2="1" gradientUnits="objectBoundingBox">
+    <stop stop-color="#ffe2c2"/><stop offset=".16" stop-color="#f0ba86"/><stop offset=".34" stop-color="#d89359"/><stop offset=".49" stop-color="#b86c3a"/><stop offset=".61" stop-color="#854620"/><stop offset=".78" stop-color="#ba7848"/><stop offset=".94" stop-color="#5c3016"/><stop offset="1" stop-color="#3b2017"/>
+  </linearGradient>
+  <linearGradient id="b-df-bevel" x1="0" y1="0" x2=".8" y2="1">
+    <stop stop-color="#321b16"/><stop offset=".29" stop-color="#774323"/><stop offset=".55" stop-color="#39221b"/><stop offset=".8" stop-color="#c68a57"/><stop offset="1" stop-color="#ffdbab"/>
+  </linearGradient>
+  <radialGradient id="b-df-well" cx=".38" cy=".29" r=".76">
+    <stop stop-color="#211419"/><stop offset=".61" stop-color="#150d14"/><stop offset="1" stop-color="#0d0a11"/>
+  </radialGradient>
+  <linearGradient id="b-df-glass" x1="0" y1="0" x2=".25" y2="1">
+    <stop stop-color="#ffe2c2" stop-opacity=".16"/><stop offset="1" stop-color="#dfac98" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="b-df-back" x1="0" y1="0" x2=".83" y2="1">
+    <stop stop-color="#f5cf9b"/><stop offset=".19" stop-color="#be916c"/><stop offset=".38" stop-color="#815742"/><stop offset=".53" stop-color="#c29772"/><stop offset=".72" stop-color="#8d5d43"/><stop offset="1" stop-color="#50352d"/>
+  </linearGradient>
+  <linearGradient id="b-df-gold" x1=".12" y1="0" x2=".86" y2="1">
+    <stop stop-color="#fff0bd"/><stop offset=".17" stop-color="#f7cf8e"/><stop offset=".35" stop-color="#d89a58"/><stop offset=".48" stop-color="#b17741"/><stop offset=".57" stop-color="#edbf80"/><stop offset=".73" stop-color="#e3aa6a"/><stop offset=".9" stop-color="#b27643"/><stop offset="1" stop-color="#815031"/>
+  </linearGradient>
+  <radialGradient id="b-df-port" cx=".45" cy=".87" r=".91">
+    <stop stop-color="#302026"/><stop offset=".66" stop-color="#140f15"/><stop offset="1" stop-color="#08080c"/>
+  </radialGradient>
+  <linearGradient id="b-df-stock" x1="0" y1=".2" x2="1" y2=".5">
+    <stop stop-color="#694128"/><stop offset=".16" stop-color="#ab7546"/><stop offset=".38" stop-color="#4d3229"/><stop offset=".64" stop-color="#38252a"/><stop offset=".83" stop-color="#956038"/><stop offset="1" stop-color="#513327"/>
+  </linearGradient>
+  <linearGradient id="b-df-light" x1="0" y1="0" x2=".76" y2="1">
+    <stop stop-color="#fff3c7"/><stop offset=".24" stop-color="#ffe6a3"/><stop offset=".59" stop-color="#f0ba86"/><stop offset="1" stop-color="#c97b3e"/>
+  </linearGradient>
+  <clipPath id="b-df-well-clip"><circle cx="80" cy="80" r="60"/></clipPath>
+  <g id="b-df-step">
+    <path d="M68 10.4 74 10l1.8 1.6h8.4L86 10l6 .4-4.1 2h-2.6l-2.1 2.3h-6.4l-2.1-2.3h-2.6Z" fill="#65381f"/>
+    <path d="m69.8 10.3 4-.3 2 1.6h8.4l2-1.6 4 .3M76.9 13.5h6.2" fill="none" stroke="#ffe2c2" stroke-width=".75"/>
+    <path d="m78.1 9.3 1.9-1 1.9 1-1.9 1.1Z" fill="#ffe0ae"/>
+  </g>
+  <g id="b-df-ticks" fill="none">
+    <path d="m74.5 10.3 2.8 3.8M79 9.8l3 4.1m1.7-4 2.6 3.5" stroke="#794426" stroke-width="1.35"/>
+    <path d="m74 10.3 2.6 3.6m1.9-4.1 2.9 4m1.8-4 2.5 3.4" stroke="#f8c99a" stroke-width=".55"/>
+  </g>
+  <g id="b-df-spoke">
+    <path d="M-7.4-21.7Q0-25.2 7.4-21.7q2.9 1.4 1.3 4.3l-4.2 6.2q-1.3 1.8-3.3 1.4h-2.4q-2 .4-3.3-1.4l-4.2-6.2q-1.6-2.9 1.3-4.3Z" fill="url(#b-df-port)" stroke="#724727" stroke-width="1"/>
+    <path d="m-8.9-18.9 4.7 7.5q1.1 1.6 3.2 1.3h2q2.1.3 3.2-1.3l4.1-6.2" fill="none" stroke="#ffdd9e" stroke-width=".95"/>
+    <path d="M-6.7-20.5q6.6-3 13.3 0" fill="none" stroke="#654433" stroke-width=".8"/>
+    <circle cx="14.5" cy="-19.9" r="1.05" fill="#865634"/><circle cx="14.25" cy="-20.23" r=".5" fill="#ffe5af"/>
+  </g>
+  <g id="b-df-machining">
+    <circle r="27.6" fill="none" stroke="#674226" stroke-width=".85"/><circle r="26.45" fill="none" stroke="#ffe0ad" stroke-width=".55"/>
+    <use href="#b-df-spoke"/><use href="#b-df-spoke" transform="rotate(72)"/><use href="#b-df-spoke" transform="rotate(144)"/><use href="#b-df-spoke" transform="rotate(216)"/><use href="#b-df-spoke" transform="rotate(288)"/>
+    <circle r="8.1" fill="none" stroke="#704a30" stroke-width=".7"/><circle r="6.8" fill="url(#b-df-bevel)"/><circle cy="-.35" r="5.4" fill="url(#b-df-gold)"/>
+    <path d="m-2.6-1.7 4.4-.9.9 4.4-4.4.9Z" fill="#21191a" stroke="#996b43" stroke-width=".7"/>
+  </g>
+  <path id="b-df-rail" d="M26 94c18-8 34 6 50 13s32 11 58-13" fill="none"/>
+  <path id="b-df-star" d="m0-4 .9 3.1L4 0 .9.9 0 4-.9.9-4 0l3.1-.9Z"/>
+</defs>
+<circle cx="80" cy="80" r="74" fill="#40251c"/>
+<circle cx="80" cy="79.65" r="73.45" fill="url(#b-df-rim)"/>
+<circle cx="80" cy="80" r="71.8" fill="none" stroke="#512f20" stroke-width=".8"/>
+<circle cx="80" cy="80" r="70.85" fill="none" stroke="#ffce9b" stroke-width=".6"/>
+<path d="M8.3 65.8A73 73 0 0 1 65.8 8.3" fill="none" stroke="#ffe2c2" stroke-width="1.25" stroke-linecap="round"/>
+<path d="M151.8 87.8a72.3 72.3 0 0 1-56.2 62.8" fill="none" stroke="#56301f" stroke-width="1.1"/>
+<use href="#b-df-step"/><use href="#b-df-step" transform="rotate(90 80 80)"/><use href="#b-df-step" transform="rotate(180 80 80)"/><use href="#b-df-step" transform="rotate(270 80 80)"/>
+<use href="#b-df-ticks" transform="rotate(45 80 80)"/><use href="#b-df-ticks" transform="rotate(135 80 80)"/><use href="#b-df-ticks" transform="rotate(225 80 80)"/><use href="#b-df-ticks" transform="rotate(315 80 80)"/>
+<circle cx="80" cy="80" r="65.3" fill="url(#b-df-bevel)" stroke="#703e25" stroke-width=".75"/>
+<circle cx="80" cy="80" r="63.25" fill="#34231f" stroke="#d09b6e" stroke-width=".65"/>
+<circle cx="80" cy="80" r="61.55" fill="none" stroke="#c3946b" stroke-width=".7" stroke-dasharray="4 .9 .8 .9"/>
+<circle cx="80" cy="80" r="60.5" fill="#100c10"/>
+<circle cx="80" cy="80" r="60" fill="url(#b-df-well)"/>
+<g clip-path="url(#b-df-well-clip)">
+  <path d="m77 94-58-46 4-7Zm0 0L34 25l10-4Zm0 0L59 16l7-1Zm0 0 5-80 7 1Zm0 0 31-74 9 6Zm0 0 47-54 7 8Zm0 0 61-34 5 9Zm0 0 65-12v6Zm0 0-53-18-5-8Z" fill="#dda56d" opacity=".055"/>
+  <path d="M22 66a60 60 0 0 1 109-18c-22-16-45-20-68-13-18 6-29 16-41 31Z" fill="url(#b-df-glass)"/>
+  <path d="M34 45.5a58 58 0 0 1 63-21.2" fill="none" stroke="#e6c1a5" stroke-width=".65" opacity=".27"/>
+  <g transform="translate(62 65) rotate(-15) scale(.91)">
+    <circle cy="2.4" r="30.6" fill="#120e12"/><circle cy="1.15" r="30.5" fill="url(#b-df-bevel)"/>
+    <circle r="29.8" fill="url(#b-df-back)" stroke="#e8b88b" stroke-width=".9"/>
+    <use href="#b-df-machining"/><circle r="28.9" fill="#35232b" opacity=".14"/>
+  </g>
+  <g transform="translate(92.8 79.9) rotate(9)">
+    <circle cy="2.4" r="31.8" fill="#100c10"/><circle cy="1.2" r="31.3" fill="url(#b-df-bevel)"/>
+    <circle r="30.65" fill="url(#b-df-gold)" stroke="#efc38b" stroke-width="1"/>
+    <circle r="29.25" fill="none" stroke="#7c512e" stroke-width="1.15"/>
+    <path d="M-29.4-4.5a29.8 29.8 0 0 1 32-25.2" fill="none" stroke="#fff0c4" stroke-width="1.3" stroke-linecap="round"/>
+    <use href="#b-df-machining"/>
+  </g>
+  <path d="M26 94c18-8 34 6 50 13s32 11 58-13v14c-26 24-42 20-58 13s-32-21-50-13Z" fill="url(#b-df-stock)" stroke="#22151a" stroke-width="1.6" stroke-linejoin="round"/>
+  <g fill="url(#b-df-light)" stroke="#654128" stroke-width=".65">
+    <path d="M30 96.8q7.7-2.5 16 .2v6.6q-8.3-2.7-16-.2Z"/>
+    <path d="M49 98q8 2.7 16.5 7.6v6.6q-8.5-4.9-16.5-7.6Z"/>
+    <path d="M68.6 107.1q8.7 4.7 16.7 7.4v6.6q-8-2.7-16.7-7.4Z"/>
+    <path d="M88.5 115.3q8.6 2 17.2.1v6.6q-8.6 1.9-17.2-.1Z"/>
+    <path d="M109 114.5q9.7-3.2 21-13v6.6q-11.3 9.8-21 13Z"/>
+  </g>
+  <g stroke="#20161a" stroke-width="1.65" stroke-dasharray="2.6 2.7"><use href="#b-df-rail" transform="translate(0 2)"/><use href="#b-df-rail" transform="translate(0 12.1)"/></g>
+  <use href="#b-df-rail" stroke="#ffdaa3" stroke-width="1.05"/><use href="#b-df-rail" transform="translate(0 14)" stroke="#d59a63" stroke-width="1"/>
+</g>
+<g fill="#ffe2a5"><use href="#b-df-star" transform="translate(103 42)"/><use href="#b-df-star" transform="translate(37 81) scale(.67)"/></g>
+<g fill="#dbad79"><circle cx="95.3" cy="37.8" r=".8"/><circle cx="109" cy="46.4" r=".55"/><circle cx="124.6" cy="61.3" r=".85"/><circle cx="32.6" cy="75.8" r=".55"/><circle cx="60" cy="121.6" r=".75"/></g>
+</svg>

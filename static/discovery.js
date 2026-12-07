@@ -21,12 +21,34 @@
     }
 
     function showLibraryState(card, detail) {
-        if (!card.querySelector('.discovery-library-badge')) {
-            const badge = document.createElement('span');
+        const statusLabel = t(detail.status === 'Watched' ? 'Watched' : 'In your library');
+        card.classList.add('is-in-library');
+        card.dataset.inLibrary = '1';
+        if (detail.status) card.dataset.libraryStatus = detail.status;
+        if (detail.id) {
+            card.dataset.libraryId = String(detail.id);
+            card.dataset.libraryUrl = `/movie/${detail.id}?back=${encodeURIComponent(location.pathname + location.search)}`;
+        }
+        if (detail.editUrl) card.dataset.editUrl = detail.editUrl;
+
+        let badge = card.querySelector('.discovery-library-badge');
+        if (!badge) {
+            badge = document.createElement('span');
             badge.className = 'discovery-library-badge';
-            badge.textContent = t(detail.status === 'Watched' ? 'Watched' : 'In your library');
             card.querySelector('.discovery-poster')?.append(badge);
         }
+        badge.textContent = statusLabel;
+
+        const quickBtn = card.querySelector('[data-discovery-quick-add]');
+        if (quickBtn) {
+            quickBtn.classList.add('is-saved');
+            quickBtn.textContent = '✓';
+            quickBtn.disabled = false;
+            const title = card.dataset.displayTitle || '';
+            const tt = (m, v) => (window.MovieListI18n ? window.MovieListI18n.t(m, v) : m);
+            quickBtn.setAttribute('aria-label', tt('{title} — In library', {title}));
+        }
+
         // A shelf may finish loading after an add from another shelf succeeded.
         const action = card.querySelector('.library-action');
         if (detail.editUrl && action?.querySelector('form')) {
@@ -34,7 +56,7 @@
             link.href = detail.editUrl;
             link.className = 'in-library';
             link.textContent = t('✓ In your library');
-            link.setAttribute('aria-label', t('Edit {title} — {status}', {title: action.dataset.movieTitle, status: t(detail.status === 'Watched' ? 'Watched' : 'In your library')}));
+            link.setAttribute('aria-label', t('Edit {title} — {status}', {title: action.dataset.movieTitle, status: statusLabel}));
             action.replaceChildren(link);
         }
     }
@@ -118,8 +140,8 @@
                 }
             });
             if ('ResizeObserver' in window) new ResizeObserver(() => updateScrollButtons(shelf)).observe(shelf);
-            if (observer) observer.observe(shelf);
-            else load(shelf);
+            if (shelf.dataset.discoveryShelf === 'trending' || !observer) load(shelf);
+            else observer.observe(shelf);
         }
         const filter = document.querySelector('[data-discovery-filter]');
         if (filter && !filter.dataset.discBound) {

@@ -64,7 +64,7 @@
         {% else %}
             {% if ui_language == 'tr' %}
                 <h1>Gizlilik ve Çerez Politikası</h1>
-                <p class="legal-updated">Son güncelleme: 28 Kasım 2026</p>
+                <p class="legal-updated">Son güncelleme: 6 Aralık 2026</p>
                 <section class="form-card legal-card">
                     <h2>1. Hangi Verileri İşliyoruz?</h2>
                     <p><strong>Hesapsız (Yerel) Kullanım:</strong> Kütüphanen, notların, puanların ve indirilen afişler yalnızca kendi cihazında saklanır; hiçbir sunucuya gönderilmez.</p>
@@ -76,13 +76,13 @@
                     <p>MyMovieList <strong>reklam, profilleme veya üçüncü taraf analitik/takip çerezi kullanmaz.</strong> Yalnızca uygulamanın güvenli çalışması için kesinlikle zorunlu olan oturum çerezi (şifreli, <code>HttpOnly</code>) ile dil, görünüm modu (3D Raf / Günlük) ve çevrimdışı kütüphane verisi için cihaz depolaması kullanılır.</p>
                 </section>
                 <section class="form-card legal-card">
-                    <h2>3. Altyapı Sağlayıcıları ve KVKK / GDPR Hakların</h2>
-                    <p>Verilerin asla satılmaz veya reklam ağlarıyla paylaşılmaz. Kimlik doğrulama ve özel bulut eşitleme için <strong>Supabase</strong>, web/API güvenliği için <strong>Cloudflare</strong> ve film kataloğu için <strong>TMDB</strong> kullanılır.</p>
-                    <p>Kayıtlarını dilediğin zaman Ayarlar üzerinden dışa aktarabilir, herkese açık vitrinini tek tıkla kapatabilir veya verilerinin/hesabının silinmesini talep edebilirsin.</p>
+                    <h2>3. Altyapı Sağlayıcıları ve Hesap Silme Hakların</h2>
+                    <p>Verilerin asla satılmaz veya reklam ağlarıyla paylaşılmaz. Kimlik doğrulama ve özel bulut eşitleme için <strong>Supabase</strong>, web/API güvenliği için <strong>Cloudflare</strong>, film kataloğu için <strong>TMDB</strong>, isteğe bağlı PG-13 GIF araması için <strong>GIPHY</strong> ve <strong>KLIPY</strong>, isteğe bağlı Android anlık bildirimleri için <strong>Firebase Cloud Messaging (FCM)</strong> kullanılır.</p>
+                    <p>Kayıtlarını dilediğin zaman Ayarlar üzerinden dışa aktarabilir, herkese açık vitrinini tek tıkla kapatabilir veya <a href="/account/delete"><strong>Hesabı sil</strong></a> sayfasından hesabını anında dondurup 30 gün sonunda kalıcı olarak silebilirsin (manuel silme talebi için sahiplik kanıtıyla <a href="mailto:studioakcan@gmail.com">studioakcan@gmail.com</a>).</p>
                 </section>
             {% else %}
                 <h1>Privacy &amp; Cookie Policy</h1>
-                <p class="legal-updated">Last updated: November 28, 2026</p>
+                <p class="legal-updated">Last updated: December 6, 2026</p>
                 <section class="form-card legal-card">
                     <h2>1. What Data We Process</h2>
                     <p><strong>Local / Guest Mode:</strong> Your films, notes, ratings, and cached posters stay exclusively on your device.</p>
@@ -94,9 +94,9 @@
                     <p>MyMovieList uses <strong>zero advertising, profiling, or third-party analytics tracking cookies.</strong> We only use strictly necessary encrypted <code>HttpOnly</code> session cookies for authentication and local storage (SQLite / IndexedDB / localStorage) for language, view preferences, and offline access.</p>
                 </section>
                 <section class="form-card legal-card">
-                    <h2>3. Subprocessors &amp; Your Data Rights</h2>
-                    <p>We never sell your data. Optional cloud auth and sync run on <strong>Supabase</strong>, edge security and delivery run on <strong>Cloudflare</strong>, and public film metadata is fetched via <strong>TMDB</strong>.</p>
-                    <p>You may export all your library records at any time from Settings, disable public sharing instantly, or request deletion of your account and cloud data.</p>
+                    <h2>3. Subprocessors &amp; Account Deletion Rights</h2>
+                    <p>We never sell your data. Optional cloud auth and sync run on <strong>Supabase</strong>, edge security and delivery run on <strong>Cloudflare</strong>, public film metadata is fetched via <strong>TMDB</strong>, optional PG-13 GIF search uses <strong>GIPHY</strong> and <strong>KLIPY</strong>, and optional Android push notifications use <strong>Firebase Cloud Messaging (FCM)</strong>.</p>
+                    <p>You may export your library anytime from Settings, disable public sharing instantly, or use the <a href="/account/delete"><strong>Delete account</strong></a> page to freeze your account immediately with permanent deletion after 30 days (for manual deletion with proof of ownership, email <a href="mailto:studioakcan@gmail.com">studioakcan@gmail.com</a>).</p>
                 </section>
             {% endif %}
         {% endif %}

@@ -16,7 +16,7 @@
     <section class="page-head">
       <div class="eyebrow"><span class="dot"></span><span>GİZLİLİK VE ÇEREZLER · PRIVACY &amp; COOKIES</span></div>
       <h1>Gizlilik ve Çerez Politikası / Privacy &amp; Cookie Policy</h1>
-      <p>Son güncelleme / Last updated: 28 Kasım 2026</p>
+      <p>Son güncelleme / Last updated: 6 Aralık 2026 · December 6, 2026</p>
     </section>
 
     <section class="settings-panel legal-panel">
@@ -34,19 +34,38 @@
       <p><strong>Misafir / Yerel Kullanım:</strong> Kayıtların yalnızca kendi cihazında tutulur; sunucularımıza gönderilmez.</p>
       <p><strong>Bulut Hesabı (İsteğe Bağlı):</strong> E-posta adresin (giriş ve tek kullanımlık doğrulama kodu için), şifre özetin, seçtiğin kullanıcı adı, görünen ad, avatar ve kütüphane kayıtların yalnızca cihazlar arası özel eşitleme amacıyla işlenir.</p>
       <p><strong>Herkese Açık Vitrin:</strong> Varsayılan olarak kapalıdır. Yalnızca sen açıkça izin verdiğinde seçtiğin en fazla 6 film (ve istersen puan/istatistik/favori sinemacı/stüdyo özetin) görünür. <strong>Kişisel notların asla herkese açık paylaşılmaz.</strong></p>
-      <p lang="en">In guest mode, your library stays on your device. With an optional cloud account, your email, password hash, profile settings, and library records are stored solely to sync privately across your devices. Public showcases are strictly opt-in, and personal notes are never shared publicly.</p>
+      <p><strong>Direkt Mesajlar (DM):</strong> Yalnızca metin, emoji ve isteğe bağlı film kartı önerisi desteklenir (fotoğraf veya dosya yükleme yoktur). Varsayılan olarak yalnızca karşılıklı takipleştiğin kişiler sana mesaj gönderebilir; Ayarlar'dan <em>Herkes / Karşılıklı takip / Kapalı</em> olarak değiştirebilirsin. Mesajlar TLS ve standart sunucu şifrelemesiyle özel veritabanında saklanır (kötüye kullanım şikayetlerinin incelenebilmesi için uçtan uca şifreli değildir) ve 90 günden eski veya sohbet başına 500 mesajı aşan kayıtlar otomatik olarak temizlenir.</p>
+      <p lang="en">In guest mode, your library stays on your device. With an optional cloud account, your email, password hash, profile settings, and library records are stored solely to sync privately across your devices. Public showcases are strictly opt-in, and personal notes are never shared publicly. Direct Messages support text, emojis, and film recommendations only (no file/photo uploads), default to mutual followers (configurable to Everyone / Mutuals / Off), are protected in transit (TLS) and at rest (not end-to-end encrypted so abuse reports can be reviewed), and automatically prune messages older than 90 days or beyond 500 per conversation.</p>
     </section>
 
     <section class="settings-panel legal-panel">
       <h2>3. Altyapı Sağlayıcıları / Infrastructure Subprocessors</h2>
-      <p>Verilerin asla satılmaz. İsteğe bağlı kimlik doğrulama ve özel bulut eşitlemesi için <strong>Supabase</strong>, site yayını ve güvenlik duvarı için <strong>Cloudflare</strong>, kamuya açık film kataloğu verileri için <strong>TMDB</strong> kullanılır.</p>
-      <p lang="en">We never sell personal data. Optional authentication and private sync run on <strong>Supabase</strong>, web hosting and edge security run on <strong>Cloudflare</strong>, and public film catalog metadata is provided by <strong>TMDB</strong>.</p>
+      <p>Verilerin asla satılmaz. İsteğe bağlı kimlik doğrulama ve özel bulut eşitlemesi için <strong>Supabase</strong>, site yayını ve güvenlik duvarı için <strong>Cloudflare</strong>, kamuya açık film kataloğu verileri için <strong>TMDB</strong>, isteğe bağlı PG-13 GIF araması için <strong>GIPHY</strong> ve <strong>KLIPY</strong> (reklam SDK’sı kapalı), isteğe bağlı Android anlık bildirimleri için <strong>Firebase Cloud Messaging (FCM)</strong> kullanılır.</p>
+      <p lang="en">We never sell personal data. Optional authentication and private sync run on <strong>Supabase</strong>, web hosting and edge security run on <strong>Cloudflare</strong>, public film catalog metadata is provided by <strong>TMDB</strong>, optional PG-13 GIF search uses <strong>GIPHY</strong> and <strong>KLIPY</strong> (ads disabled) via our server proxy, and optional Android push notifications use <strong>Firebase Cloud Messaging (FCM)</strong>.</p>
+    </section>
+
+    <section id="delete-account" class="settings-panel legal-panel">
+      <h2>4. Hesap ve Veri Silme / Account &amp; Data Deletion (MyMovieList)</h2>
+      <p><strong>MyMovieList</strong> hesabını ve ilişkili tüm bulut verilerini dilediğin zaman doğrudan <a class="text-link" href="/delete-account"><strong>myshelf.cloud/delete-account</strong></a> sayfasından veya uygulama içi <strong>Ayarlar → Hesabı sil</strong> bölümünden silebilir; hesabını kapatmadan da belirli verilerini (filmler, özel notlar, yorumlar, Akış gönderileri, yanıtlar, herkese açık vitrin) tek tıkla kaldırabilirsin.</p>
+      <h3>Hesabını Silme Adımları / How to Delete Your Account</h3>
+      <ol>
+        <li><strong>Kısmi veri silme (hesabı kapatmadan):</strong> MyMovieList uygulamasında (Android, Windows veya <a class="text-link" href="https://myshelf.cloud">myshelf.cloud</a>) istediğin filmi, özel notu, film yorumunu, Akış gönderisini veya yanıtı tek tıkla silebilir; <strong>Profil / Ayarlar</strong> bölümünden herkese açık vitrinini anında kapatabilirsin.</li>
+        <li><strong>Anında dondurma ve 30 gün sonra otomatik kalıcı silme (Self-servis):</strong> <a class="text-link" href="/delete-account"><strong>https://myshelf.cloud/delete-account</strong></a> sayfasına veya uygulama içi <strong>Ayarlar → Hesabı sil</strong> ekranına girerek hesabınla oturum açıp silme talebini onayladığında hesabın <strong>anında dondurulur</strong> (oturumun kapanır, herkese açık profilin, paylaşımların ve bildirimlerin hemen gizlenir). <strong>30 gün</strong> içinde tekrar giriş yaparak talebi tek tıkla iptal edebilirsin; 30 gün sonunda hesabın ve tüm bulut verilerin otomatik olarak kalıcı şekilde silinir.</li>
+        <li><strong>Manuel silme talebi (giriş yapamıyorsan):</strong> Hesabına erişemiyorsan veya manuel silme talep etmek istiyorsan, kayıtlı e-posta adresinden — ya da hesap sahipliğini kanıtlayan bilgilerle (<code>@kullanıcı_adın</code>, kayıtlı e-postan veya giriş yapılmış profil ekran görüntüsü) — <a class="text-link" href="mailto:studioakcan@gmail.com?subject=MyMovieList%20Account%20Deletion"><strong>studioakcan@gmail.com</strong></a> adresine e-posta gönderebilirsin. Doğrulanan talepler en geç <strong>30 gün</strong> içinde kalıcı olarak tamamlanır.</li>
+      </ol>
+      <h3>Silinen ve Saklanan Veriler / Data Deleted &amp; Retention</h3>
+      <ul>
+        <li><strong>Kalıcı olarak silinenler:</strong> Hesap kimlik bilgileri (e-posta, kullanıcı adı, görünen ad, avatar, profil biyografisi, isteğe bağlı ülke seçimi), özel bulut kütüphanesi (filmler, puanlar, özel notlar, özel 3D raflar, favori kişiler), herkese açık vitrin, topluluk film yorumları, Akış gönderileri, yanıtlar, beğeniler, takip ilişkileri, özel mesajlar (DM), bildirim kayıtları ve push bildirim token’ları.</li>
+        <li><strong>Cihazdaki yerel veriler:</strong> Yalnızca cihazında tutulan çevrimdışı kayıtlar, uygulamayı kaldırdığında veya tarayıcı verilerini temizlediğinde anında silinir.</li>
+        <li><strong>Yasal saklama (varsa):</strong> Yalnızca yasal yükümlülük veya aktif bir güvenlik/moderasyon şikayeti gerektirdiğinde ilgili asgari işlem kayıtları kısıtlı erişimle yasal süre boyunca (ör. 5651 sayılı Kanun kapsamında en fazla 2 yıl) tutulur ve süre dolduğunda otomatik imha edilir.</li>
+      </ul>
+      <p lang="en"><strong>MyMovieList Account &amp; Data Deletion:</strong> You can delete individual library entries, private notes, community reviews, feed posts, replies, or disable your public showcase anytime directly inside MyMovieList without deleting your account. To delete your entire MyMovieList cloud account (email, username, profile, bio, optional country selection, synced library, custom 3D shelves, showcase, reviews, feed posts, replies, likes, follows, direct messages, notifications, and push tokens), visit <a class="text-link" href="/delete-account"><strong>https://myshelf.cloud/delete-account</strong></a> or open <strong>Settings → Delete account</strong> inside the app. Confirming deletion freezes and hides your account immediately and permanently erases all cloud data automatically after <strong>30 days</strong> (you may sign back in within those 30 days to cancel). If you cannot sign in or prefer manual deletion, email <a class="text-link" href="mailto:studioakcan@gmail.com?subject=MyMovieList%20Account%20Deletion"><strong>studioakcan@gmail.com</strong></a> from your registered address or with proof of account ownership (<code>@username</code>, registered email, or logged-in profile screenshot). No personal data is retained after deletion except minimal security/abuse logs if strictly required by applicable law, which are purged automatically once the statutory retention period expires.</p>
     </section>
 
     <section class="settings-panel legal-panel">
-      <h2>4. KVKK &amp; GDPR Hakların / Your Data Rights</h2>
-      <p>Kütüphane verilerini dilediğin zaman JSON formatında dışa aktarabilir, herkese açık vitrinini tek tıkla kapatabilir, bilgilerini güncelleyebilir veya hesabının ve buluttaki verilerinin silinmesini talep edebilirsin. Taleplerin için: <a class="text-link" href="https://github.com/keremakcn/MyMovieList" target="_blank" rel="noopener">github.com/keremakcn/MyMovieList ↗</a></p>
-      <p lang="en">You have the right to export your data at any time, disable public sharing instantly, correct your profile details, or request account and cloud data deletion.</p>
+      <h2>5. KVKK &amp; GDPR Hakların / Your Data Rights</h2>
+      <p>Kütüphane verilerini dilediğin zaman JSON formatında dışa aktarabilir, herkese açık vitrinini tek tıkla kapatabilir, bilgilerini güncelleyebilir veya <a class="text-link" href="/delete-account">hesap silme sayfası</a> ya da <a class="text-link" href="mailto:studioakcan@gmail.com">studioakcan@gmail.com</a> üzerinden veri/hesap silme talebi iletebilirsin.</p>
+      <p lang="en">You have the right to export your data at any time, disable public sharing instantly, correct your profile details, or request account and cloud data deletion via <a class="text-link" href="/delete-account">myshelf.cloud/delete-account</a> or <a class="text-link" href="mailto:studioakcan@gmail.com">studioakcan@gmail.com</a>.</p>
     </section>
   </main>
   <footer>

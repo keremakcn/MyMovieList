@@ -39,7 +39,7 @@
                 </div>
             </div>
         </div>
-    {% else %}<div class="empty-state"><h2>{{ t("No new suggestions right now.") }}</h2><p>{{ t("Try choosing more films, rating your library or showing hidden suggestions again.") }}</p><a href="/taste">{{ t("Update your picks →") }}</a></div>{% endfor %}
+    {% else %}<div class="empty-state"><h2>{{ t("No new suggestions right now.") }}</h2><p>{{ t('Try exploring more films or restoring hidden suggestions to refresh your picks.') }}</p><a class="add-movie-link" href="/search">{{ t("Explore movies") }} →</a></div>{% endfor %}
 </div>
 {% if waiting %}
     <section class="waiting-picks">

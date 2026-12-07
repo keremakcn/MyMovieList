@@ -93,8 +93,32 @@
                 <form class="movie-form" action="{{ url_for('edit', movie_id=movie.id, next=current_url) }}" method="post">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="rating" value="{{ movie.rating or '' }}" data-vault-rating-sync>
-                    <label for="vault-watched-date">{{ t("Watched date") }}</label>
-                    <input id="vault-watched-date" name="watched_date" type="date" value="{{ movie.watched_date or '' }}">
+                    <label for="vault-watched-date-btn">{{ t("Watched date") }}</label>
+                    <div class="cinema-date-field" data-cinema-date-field>
+                        <input id="vault-watched-date"
+                               name="watched_date"
+                               type="hidden"
+                               value="{{ movie.watched_date or '' }}"
+                               data-cinema-date-input>
+                        <button type="button"
+                                id="vault-watched-date-btn"
+                                class="cinema-date-trigger{{ ' has-value' if movie.watched_date }}"
+                                data-cinema-date-open
+                                aria-haspopup="dialog"
+                                aria-controls="cinema-date-dialog">
+                            <span class="cinema-date-ico" aria-hidden="true">{{ icon('calendar', 16) }}</span>
+                            <span class="cinema-date-text"
+                                  data-cinema-date-label
+                                  data-placeholder="{{ t('Choose date…') }}">{{ movie.watched_date or (t('Choose date…')) }}</span>
+                            <span class="cinema-date-caret" aria-hidden="true">▾</span>
+                        </button>
+                        <button type="button"
+                                class="cinema-date-clear-btn"
+                                data-cinema-date-clear
+                                aria-label="{{ t('Clear date') }}"
+                                title="{{ t('Clear date') }}"
+                                {{ 'hidden' if not movie.watched_date }}>×</button>
+                    </div>
                     <label for="vault-note">{{ t("Your note") }}</label>
                     <textarea id="vault-note"
                               class="ticket-textarea"

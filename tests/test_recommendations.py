@@ -247,6 +247,13 @@ def test_recommendation_endpoints_dismiss_restore_and_waiting(app, client):
     assert not db.query("SELECT * FROM recommendation_dismissals")
     assert post(client, "/taste/skip").status_code == 302
     assert post(client, "/recommendations/mode", mode="explore").status_code == 302
+    rec_html = client.get("/recommendations").get_data(as_text=True)
+    assert 'data-discovery-tuner' in rec_html
+    assert 'data-dial-mode="familiar"' in rec_html
+    assert 'data-dial-mode="balanced"' in rec_html
+    assert 'data-dial-mode="explore"' in rec_html
+    assert 'id="discovery-mode"' not in rec_html
+    assert 'class="recommendation-controls"' not in rec_html
 
 
 def test_survey_choices_variety_search_and_validation(app, client):
@@ -531,3 +538,63 @@ def test_original_title_mode_skips_tr_fetch_in_recommendations_api(app, client):
         if p.startswith("movie/") and params.get("language") == "tr-TR"
     ]
     assert tr_calls == []
+
+
+def test_turkish_ui_with_original_titles_fetches_turkish_overviews(app, client):
+    original_get = None
+
+    def get(path, **params):
+        if path.startswith("movie/"):
+            mid = int(path.split("/")[1])
+            return dict(
+                MOVIE,
+                id=mid,
+                title=f"English Film {mid}",
+                original_title=f"English Film {mid}",
+                original_language="en",
+                overview=f"English overview for {mid}",
+                credits={"cast": [{"id": mid + 100000, "name": f"Actor {mid}"}],
+                         "crew": [{"id": mid + 200000, "name": f"Director {mid}", "job": "Director"}]},
+                keywords={"keywords": []},
+                translations={
+                    "id": mid,
+                    "translations": [
+                        {
+                            "iso_639_1": "tr",
+                            "iso_3166_1": "TR",
+                            "data": {
+                                "title": f"Türkçe Film {mid}",
+                                "overview": f"Türkçe açıklama {mid}",
+                            },
+                        }
+                    ],
+                },
+            )
+        if path == "discover/movie":
+            genre = int(str(params.get("with_genres", "18")).split("|")[0])
+            return dict(
+                results=[
+                    dict(
+                        candidate(genre * 100 + params.get("page", 1) * 10 + i, genre),
+                        title=f"English Film {genre * 100 + params.get('page', 1) * 10 + i}",
+                        original_title=f"English Film {genre * 100 + params.get('page', 1) * 10 + i}",
+                        original_language="en",
+                        overview=f"English overview for {genre * 100 + params.get('page', 1) * 10 + i}",
+                    )
+                    for i in range(20)
+                ],
+                total_pages=20,
+            )
+        raise AssertionError(path)
+
+    app.extensions["tmdb"].get = get
+    db = app.extensions["db"]
+    db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('ui_language','tr')")
+    db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('title_language','original')")
+    res = client.get("/api/recommendations")
+    assert res.status_code == 200
+    html = res.get_json()["html"]
+    assert "Türkçe açıklama " in html
+    assert "English overview for " not in html
+    assert "English Film " in html
+    assert "Türkçe Film " not in html

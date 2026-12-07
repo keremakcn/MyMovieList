@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Open Library">
+  <defs>
+    <linearGradient id="b-ol-rim" x1="12%" y1="4%" x2="87%" y2="96%">
+      <stop stop-color="#ebd0ff"/>
+      <stop offset=".2" stop-color="#a78bfa"/>
+      <stop offset=".4" stop-color="#8b5cf6"/>
+      <stop offset=".6" stop-color="#4c1d95"/>
+      <stop offset=".8" stop-color="#3a1d6b"/>
+      <stop offset="1" stop-color="#1e0f3d"/>
+    </linearGradient>
+    <linearGradient id="b-ol-recess" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop stop-color="#211034"/>
+      <stop offset=".4" stop-color="#492766"/>
+      <stop offset=".7" stop-color="#2a1648"/>
+      <stop offset="1" stop-color="#b895e2"/>
+    </linearGradient>
+    <linearGradient id="b-ol-gold-lip" x1="18%" y1="5%" x2="82%" y2="95%">
+      <stop stop-color="#fff3c8"/>
+      <stop offset=".3" stop-color="#f5d388"/>
+      <stop offset=".7" stop-color="#c48f32"/>
+      <stop offset="1" stop-color="#f5d388"/>
+    </linearGradient>
+    <radialGradient id="b-ol-bg" cx="50%" cy="38%" r="74%">
+      <stop stop-color="#20123b"/>
+      <stop offset=".64" stop-color="#100820"/>
+      <stop offset="1" stop-color="#070410"/>
+    </radialGradient>
+    <radialGradient id="b-ol-vault-glow" cx="50%" cy="54%" r="54%">
+      <stop stop-color="#fff2b5" stop-opacity=".86"/>
+      <stop offset=".36" stop-color="#f3b756" stop-opacity=".46"/>
+      <stop offset=".72" stop-color="#9b5cf2" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#381866" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b-ol-gold" x1="12%" y1="0%" x2="86%" y2="100%">
+      <stop stop-color="#fff9d8"/>
+      <stop offset=".32" stop-color="#f6d27a"/>
+      <stop offset=".68" stop-color="#c5882d"/>
+      <stop offset="1" stop-color="#7c4c15"/>
+    </linearGradient>
+    <linearGradient id="b-ol-door" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop stop-color="#3a2066"/>
+      <stop offset=".5" stop-color="#1e1038"/>
+      <stop offset="1" stop-color="#100820"/>
+    </linearGradient>
+    <linearGradient id="b-ol-wood" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop stop-color="#f0c472"/>
+      <stop offset=".5" stop-color="#b4752e"/>
+      <stop offset="1" stop-color="#613612"/>
+    </linearGradient>
+    <clipPath id="b-ol-clip"><circle cx="80" cy="80" r="58.5"/></clipPath>
+    <path id="b-ol-star" d="M0-4.2 .8-.8 4.2 0 .8.8 0 4.2-.8.8-4.2 0-.8-.8Z"/>
+    <g id="b-ol-notch">
+      <path d="m80 15 3 4-3 3.2-3-3.2Z" fill="#452650"/>
+      <path d="m80 16.2 1.9 2.8-1.9 2-1.9-2Z" fill="#f5d388"/>
+      <path d="m80 16.2 0 3.1-1.9-.3Z" fill="#fff9df"/>
+    </g>
+  </defs>
+  <circle cx="80" cy="80" r="74" fill="#1b0d33"/>
+  <circle cx="80" cy="80" r="72.8" fill="url(#b-ol-rim)"/>
+  <g fill="none">
+    <circle cx="80" cy="80" r="70.9" stroke="#edceff" stroke-opacity=".3" stroke-width=".6"/>
+    <path d="M12 62A70.4 70.4 0 0 1 57 13.4M93 10.8a70.4 70.4 0 0 1 13 3.8" stroke="#f8e7ff" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M146 99a69 69 0 0 1-37 43" stroke="#9567ce" stroke-width=".8"/>
+  </g>
+  <circle cx="80" cy="80" r="66.5" fill="url(#b-ol-recess)" stroke="#371953" stroke-width="1.2"/>
+  <circle cx="80" cy="80" r="63.5" fill="#201129"/>
+  <circle cx="80" cy="80" r="62" fill="url(#b-ol-gold-lip)"/>
+  <circle cx="80" cy="80" r="59" fill="#5c3c49"/>
+  <g clip-path="url(#b-ol-clip)">
+    <circle cx="80" cy="80" r="58.5" fill="url(#b-ol-bg)"/>
+    <!-- Warm Golden Light Spilling Out of the Open Vault Archway -->
+    <circle cx="80" cy="80" r="54" fill="url(#b-ol-vault-glow)"/>
+    <path d="M52 117 L30 138 H130 L108 117 Z" fill="#ffe194" opacity=".2"/>
+    <!-- Stepped Art-Deco Arch Portal Frame -->
+    <path d="M47 118 V68 A33 33 0 0 1 113 68 V118 Z" fill="#190e2e" stroke="url(#b-ol-gold)" stroke-width="2.6" stroke-linejoin="round"/>
+    <!-- Illuminated Inner Alcove Back Wall -->
+    <path d="M51 116 V68.5 A29 29 0 0 1 109 68.5 V116 Z" fill="#2c193f"/>
+    <path d="M53 116 V69 A27 27 0 0 1 107 69 V116 Z" fill="url(#b-ol-vault-glow)" opacity=".55"/>
+    <!-- Arch Crown Keystone Emblem -->
+    <path d="m74 36 6-6 6 6-3 7h-6Z" fill="url(#b-ol-gold)" stroke="#5b3412" stroke-width=".9"/>
+    <path d="m80 32.5 1.8 3.2-1.8 3.2-1.8-3.2Z" fill="#fffbe4"/>
+    <!-- Illuminated 3D Miniature Movie Shelves Inside the Open Vault -->
+    <g>
+      <!-- Top Shelf Row (6 vibrant cinema spines) -->
+      <g stroke="#140922" stroke-width=".7">
+        <rect x="56.5" y="61" width="6.2" height="19" rx="1" fill="#e13b5c"/>
+        <rect x="63.5" y="58.5" width="6.8" height="21.5" rx="1" fill="#f3c563"/>
+        <rect x="71" y="62" width="5.8" height="18" rx="1" fill="#4f95f2"/>
+        <rect x="77.5" y="59.5" width="6.5" height="20.5" rx="1" fill="#35c989"/>
+        <rect x="84.8" y="61.5" width="6" height="18.5" rx="1" fill="#b47cf7"/>
+        <rect x="91.5" y="59" width="6.5" height="21" rx="1" fill="#ec6f4c"/>
+        <rect x="98.7" y="62.5" width="5" height="17.5" rx="1" fill="#e8c87d"/>
+      </g>
+      <!-- Top Shelf Plank -->
+      <rect x="52" y="80" width="56" height="4.2" rx="1.2" fill="url(#b-ol-wood)" stroke="#532d0e" stroke-width=".75"/>
+      <!-- Bottom Shelf Row (6 vibrant cinema spines) -->
+      <g stroke="#140922" stroke-width=".7">
+        <rect x="56.5" y="89" width="6.5" height="19" rx="1" fill="#45a8e6"/>
+        <rect x="63.8" y="87" width="6" height="21" rx="1" fill="#9f6df2"/>
+        <rect x="70.5" y="90" width="6.6" height="18" rx="1" fill="#e44868"/>
+        <rect x="77.8" y="87.5" width="6.4" height="20.5" rx="1" fill="#f5cc6c"/>
+        <rect x="85" y="89.5" width="6.2" height="18.5" rx="1" fill="#33bd82"/>
+        <rect x="92" y="88" width="6.5" height="20" rx="1" fill="#5982ea"/>
+        <rect x="99.2" y="90.5" width="4.5" height="17.5" rx="1" fill="#df4c58"/>
+      </g>
+      <!-- Bottom Shelf Plank -->
+      <rect x="52" y="108" width="56" height="4.4" rx="1.2" fill="url(#b-ol-wood)" stroke="#532d0e" stroke-width=".75"/>
+    </g>
+    <!-- Grand Left & Right Swung-Open Art-Deco Vault Doors (3/4 Perspective) -->
+    <!-- Left Open Door -->
+    <g>
+      <path d="M47 68 L28 58 V124 L47 117 Z" fill="url(#b-ol-door)" stroke="url(#b-ol-gold)" stroke-width="1.9" stroke-linejoin="round"/>
+      <path d="M43 72 L32 66.5 V116.5 L43 112.5 Z" fill="none" stroke="#f5d388" stroke-opacity=".7" stroke-width=".95"/>
+      <path d="M32 82 L43 87 M32 98 L43 101" stroke="#f5d388" stroke-opacity=".58" stroke-width=".9"/>
+      <circle cx="34.5" cy="91.5" r="2.2" fill="url(#b-ol-gold)"/>
+    </g>
+    <!-- Right Open Door -->
+    <g>
+      <path d="M113 68 L132 58 V124 L113 117 Z" fill="url(#b-ol-door)" stroke="url(#b-ol-gold)" stroke-width="1.9" stroke-linejoin="round"/>
+      <path d="M117 72 L128 66.5 V116.5 L117 112.5 Z" fill="none" stroke="#f5d388" stroke-opacity=".7" stroke-width=".95"/>
+      <path d="M128 82 L117 87 M128 98 L117 101" stroke="#f5d388" stroke-opacity=".58" stroke-width=".9"/>
+      <circle cx="125.5" cy="91.5" r="2.2" fill="url(#b-ol-gold)"/>
+    </g>
+    <!-- Threshold Step -->
+    <path d="M44 117 H116 L121 122 H39 Z" fill="url(#b-ol-gold)" stroke="#553011" stroke-width=".9"/>
+    <!-- Floating Welcoming Starlight -->
+    <g fill="#fff6d2">
+      <use href="#b-ol-star" transform="translate(80 49) scale(1.05)"/>
+      <use href="#b-ol-star" transform="translate(40 44) scale(.72)" fill="#e9d5ff"/>
+      <use href="#b-ol-star" transform="translate(120 44) scale(.72)" fill="#e9d5ff"/>
+      <circle cx="67" cy="48" r=".9"/>
+      <circle cx="93" cy="48" r=".9"/>
+    </g>
+    <path d="M34.2 47.3A56.3 56.3 0 0 1 61.8 26.7" fill="none" stroke="#f4e6ff" stroke-opacity=".4" stroke-width=".8" stroke-linecap="round"/>
+  </g>
+  <use href="#b-ol-notch"/>
+  <use href="#b-ol-notch" transform="rotate(90 80 80)"/>
+  <use href="#b-ol-notch" transform="rotate(180 80 80)"/>
+  <use href="#b-ol-notch" transform="rotate(270 80 80)"/>
+  <path d="m30.6 29.4 2.6-4.1-1.1 4.8 3.7.8-4.4.7-2.2 3.7.9-4.3-3.1-.8Z" fill="#fff0ff"/>
+</svg>

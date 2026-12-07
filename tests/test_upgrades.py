@@ -567,7 +567,7 @@ def test_custom_shelves_crud_filter_and_csrf(tmp_path):
     assert db.library_stats()["total"] == 3
 
 
-def test_custom_shelves_cap_at_five_and_include_page2_movies_in_3d_shelf(tmp_path):
+def test_custom_shelves_cap_at_fifteen_and_include_page2_movies_in_3d_shelf(tmp_path):
     app = make_app(tmp_path, lang="tr")
     client = app.test_client()
     db = app.extensions["cloud"].current().db
@@ -579,11 +579,11 @@ def test_custom_shelves_cap_at_five_and_include_page2_movies_in_3d_shelf(tmp_pat
     for i in range(39):
         db.add_custom({"title": f"Film {i:02d}", "year": 2020, "genre": "Drama", "status": "Watched", "rating": 8})
 
-    # Cap at 5 custom shelves
-    shelves = [db.create_shelf(f"Raf {i}") for i in range(1, 6)]
-    assert len(shelves) == 5
-    with pytest.raises(ValueError, match="up to 5 shelves"):
-        db.create_shelf("Raf 6")
+    # Cap at 15 custom shelves
+    shelves = [db.create_shelf(f"Raf {i}") for i in range(1, 16)]
+    assert len(shelves) == 15
+    with pytest.raises(ValueError, match="up to 15 shelves"):
+        db.create_shelf("Raf 16")
 
     # Place page-2 film ("Collateral") onto Raf 1
     db.set_shelf_movies(shelves[0]["id"], [page2_id])
@@ -592,6 +592,94 @@ def test_custom_shelves_cap_at_five_and_include_page2_movies_in_3d_shelf(tmp_pat
     assert 'data-shelf-extra="1"' in html_default
     # Bottom shelf bar uses "Tüm raflar" instead of duplicate "Tüm filmler"
     assert "Tüm raflar" in html_default
+
+
+def test_exclusive_shelf_rule_move_and_genre_auto_categorize(tmp_path):
+    app = make_app(tmp_path, lang="tr")
+    client = app.test_client()
+    db = app.extensions["cloud"].current().db
+    token = _csrf_token(client)
+    hdrs = {"X-CSRF-Token": token, "Accept": "application/json"}
+
+    m_scifi = db.add_custom({"title": "Interstellar", "year": 2014, "genre": "Adventure, Drama, Science Fiction", "status": "Watched"})
+    m_rom = db.add_custom({"title": "Titanic", "year": 1997, "genre": "Drama, Romance", "status": "Watched"})
+    m_drama = db.add_custom({"title": "Close", "year": 2022, "genre": "Drama", "status": "Watched"})
+    m_manual = db.add_custom({"title": "Arrival", "year": 2016, "genre": "Drama, Science Fiction", "status": "Watched"})
+
+    # Put Arrival on a normal custom shelf first
+    r_man = client.post("/shelves", json={"name": "Favoriler"}, headers=hdrs)
+    assert r_man.status_code == 201
+    fav_shelf = r_man.get_json()["shelf"]
+    assert fav_shelf["kind"] == "custom"
+    fav_id = fav_shelf["id"]
+    assert client.post(f"/shelves/{fav_id}/movies", json={"movie_ids": [m_manual]}, headers=hdrs).status_code == 200
+
+    # Auto-categorize Science Fiction, Romance, Drama -> creates genre shelves;
+    # Arrival (only on a custom shelf) STILL gets placed in Bilim Kurgu, while Favoriler stays intact!
+    r_auto = client.post(
+        "/shelves/auto-categorize",
+        json={"genres": ["Science Fiction", "Romance", "Drama"]},
+        headers=hdrs,
+    )
+    assert r_auto.status_code == 201
+    payload = r_auto.get_json()
+    assert payload["created_count"] == 3
+    assert payload["assigned_count"] == 4
+    by_name = {sh["name"]: sh for sh in payload["shelves"]}
+    assert by_name["Favoriler"]["kind"] == "custom"
+    assert by_name["Favoriler"]["movie_ids"] == [m_manual]
+    assert by_name["Bilim Kurgu"]["kind"] == "genre"
+    assert set(by_name["Bilim Kurgu"]["movie_ids"]) == {m_scifi, m_manual}
+    assert by_name["Romantik"]["kind"] == "genre"
+    assert by_name["Romantik"]["movie_ids"] == [m_rom]
+    assert by_name["Dram"]["kind"] == "genre"
+    assert by_name["Dram"]["movie_ids"] == [m_drama]
+
+    # Exclusive 1 film = 1 genre shelf rule: adding Interstellar to Dram without move=True returns 409 Conflict
+    drama_id = by_name["Dram"]["id"]
+    scifi_id = by_name["Bilim Kurgu"]["id"]
+    conflict = client.post(
+        f"/shelves/{drama_id}/movies",
+        json={"movie_ids": [m_drama, m_scifi]},
+        headers=hdrs,
+    )
+    assert conflict.status_code == 409
+    assert conflict.get_json()["conflicts"][0]["movie_id"] == m_scifi
+
+    # Explicit move=True relocates films between genre shelves WITHOUT touching custom shelves
+    moved = client.post(
+        f"/shelves/{drama_id}/movies",
+        json={"movie_ids": [m_drama, m_scifi, m_manual], "move": True},
+        headers=hdrs,
+    )
+    assert moved.status_code == 200
+    after = {sh["id"]: sh["movie_ids"] for sh in moved.get_json()["shelves"]}
+    assert after[drama_id] == [m_drama, m_scifi, m_manual]
+    assert after[scifi_id] == []
+    assert after[fav_id] == [m_manual]
+
+    # Normal custom shelves are completely unrestricted: can freely add films already on genre or other custom shelves
+    r_man2 = client.post("/shelves", json={"name": "Gece Seçkisi"}, headers=hdrs)
+    assert r_man2.status_code == 201
+    custom2_id = r_man2.get_json()["shelf"]["id"]
+    r_free1 = client.post(f"/shelves/{fav_id}/movies", json={"movie_ids": [m_manual, m_scifi, m_rom]}, headers=hdrs)
+    assert r_free1.status_code == 200
+    r_free2 = client.post(f"/shelves/{custom2_id}/movies", json={"movie_ids": [m_manual, m_scifi]}, headers=hdrs)
+    assert r_free2.status_code == 200
+    after_custom = {sh["id"]: sh["movie_ids"] for sh in r_free2.get_json()["shelves"]}
+    assert after_custom[drama_id] == [m_drama, m_scifi, m_manual]
+    assert after_custom[by_name["Romantik"]["id"]] == [m_rom]
+    assert after_custom[fav_id] == [m_manual, m_scifi, m_rom]
+    assert after_custom[custom2_id] == [m_manual, m_scifi]
+
+    # 40-film shelf renders completely on page 1 (single-shelf page size = 120)
+    extra_ids = [
+        db.add_custom({"title": f"SciFi {i:02d}", "year": 2021, "genre": "Science Fiction", "status": "Watched"})
+        for i in range(40)
+    ]
+    assert client.post(f"/shelves/{scifi_id}/movies", json={"movie_ids": extra_ids}, headers=hdrs).status_code == 200
+    shelf_html = client.get(f"/?shelf={scifi_id}").get_data(as_text=True)
+    assert "SciFi 00" in shelf_html and "SciFi 39" in shelf_html
 
 
 def test_dynamic_note_vault_seal_and_shared_shelves_validation(tmp_path):
@@ -789,6 +877,42 @@ def test_home_dynamic_search_and_person_turkish_overviews_in_original_mode(tmp_p
     assert "Susan Morrow eski eşinden bir roman taslağı alır." in person_html
     assert "Susan Morrow receives a book manuscript." not in person_html
     assert "Türkçe biyografi." in person_html
+
+
+def test_soft_nav_script_allowlist_covers_all_templates(tmp_path):
+    """Guard against silent SPA hard-reload regressions when adding <script src> to templates."""
+    import re
+    from pathlib import Path
+
+    engine_src = (Path(__file__).resolve().parent.parent / "static" / "cinema_engine.js").read_text(encoding="utf-8")
+    core_m = re.search(r"CORE_SCRIPT_NAMES\s*=\s*new Set\(\[([^\]]+)\]\)", engine_src)
+    soft_m = re.search(r"SOFT_NAV_SCRIPTS\s*=\s*new Set\(\[([^\]]+)\]\)", engine_src)
+    assert core_m and soft_m
+    allowed = set(re.findall(r"'([^']+)'", core_m.group(1))) | set(re.findall(r"'([^']+)'", soft_m.group(1)))
+
+    app = make_app(tmp_path, lang="tr", cloud=SharingCloud())
+    db = app.extensions["cloud"].current().db
+    mid = db.add_custom({"title": "Inception", "year": 2010, "genre": "Science Fiction", "status": "Watched"})
+    client = app.test_client()
+
+    routes = ["/home", "/", "/search", "/recommendations", "/stats", "/social", "/feed", "/account", "/settings", f"/movie/{mid}", "/people/favorites"]
+    missing = {}
+    for route in routes:
+        resp = client.get(route)
+        assert resp.status_code in (200, 503), f"Unexpected {resp.status_code} on {route}"
+        html = resp.get_data(as_text=True)
+        for src in re.findall(r'<script[^>]+src="([^"]+)"', html):
+            filename = src.split("?", 1)[0].rsplit("/", 1)[-1]
+            if filename and filename not in allowed:
+                missing.setdefault(route, []).append(filename)
+    # Also scan every template file directly so conditional scripts (e.g. showcase.js, welcome_tour.js) are covered
+    for tpl in (Path(__file__).resolve().parent.parent / "templates").glob("*.html"):
+        text = tpl.read_text(encoding="utf-8")
+        for fname in re.findall(r"filename=['\"]([^'\"]+\.js)['\"]", text):
+            if fname not in allowed:
+                missing.setdefault(tpl.name, []).append(fname)
+    assert not missing, f"Scripts missing from cinema_engine.js SPA allowlist (causes hard reloads!): {missing}"
+
 
 
 

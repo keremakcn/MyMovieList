@@ -1,6 +1,8 @@
 // Pure HTML5 Canvas 1080x1350 Shareable Cinema Passport PNG generator for MyShelf Web.
 // Zero external image assets, zero CORS taint, strict CSP-compliant (no inline styles).
 
+import {intlLocale,normalizeLang} from './locales-meta.mjs';
+
 const CARD_W=1080;
 const CARD_H=1350;
 const SANS='Inter, "Segoe UI", system-ui, -apple-system, sans-serif';
@@ -51,7 +53,7 @@ function formatDuration(totalMinutes,t){
 
 export function formatDecadeLabel(decade,lang='en'){
   if(!decade)return '';
-  if(lang!=='tr')return String(decade);
+  if(normalizeLang(lang)!=='tr')return String(decade);
   const start=Number(String(decade).replace(/\D/g,''));
   if(!Number.isInteger(start))return String(decade);
   const suffixes={0:'ler',1:'lar',2:'ler',3:'lar',4:'lar',5:'ler',6:'lar',7:'ler',8:'ler',9:'lar'};
@@ -123,7 +125,8 @@ export function renderStatsCardCanvas(canvas,stats,{t,lang='en',user=null}={}){
   ctx.fillText(String(tr('statsCardEyebrow')).toUpperCase(),98,88);
 
   // Year badge pill
-  const yearBadgeText=`${stats.year} · ${String(tr('statsCardEdition')).toUpperCase()}`;
+  const scopeLabel=stats.scope==='all' ? String(tr('statsAllTime')).toUpperCase() : String(stats.year);
+  const yearBadgeText=`${scopeLabel} · ${String(tr('statsCardEdition')).toUpperCase()}`;
   ctx.font=`650 15px ${SANS}`;
   const yearBadgeW=Math.ceil(ctx.measureText(yearBadgeText).width)+34;
   fillPanel(ctx,1008-yearBadgeW,69,yearBadgeW,38,19,{fill:'rgba(229, 199, 135, 0.12)',stroke:'rgba(229, 199, 135, 0.38)',lineWidth:1.2});
@@ -181,12 +184,15 @@ export function renderStatsCardCanvas(canvas,stats,{t,lang='en',user=null}={}){
   ctx.fillText(tr('statsWatched'),ringCx,ringCy+18);
   ctx.fillText(`${totals.watched}/${totals.total} ${tr('filmCount')}`,ringCx,392);
 
+  const loc=intlLocale(lang);
   // 4 KPI tiles in a 2x2 grid on the right
   const kpiTiles=[
     {
       label:tr('statsWatched'),
-      value:totals.watched.toLocaleString(),
-      sub:`${stats.year}: ${totals.watchedThisYear} ${tr('statsThisYear')}`,
+      value:totals.watched.toLocaleString(loc),
+      sub:stats.scope==='all'
+        ? `${totals.datedWatched ?? totals.watchedThisYear} ${tr('statsDatedLogs')}`
+        : `${stats.year}: ${totals.watchedThisYear} ${tr('statsThisYear')}`,
       color:'#f4f1ec',
     },
     {
@@ -205,7 +211,7 @@ export function renderStatsCardCanvas(canvas,stats,{t,lang='en',user=null}={}){
     },
     {
       label:tr('statsFavorites'),
-      value:`♥ ${totals.favorites.toLocaleString()}`,
+      value:`♥ ${totals.favorites.toLocaleString(loc)}`,
       sub:`${overview.favoriteRate}% · ${totals.watchlist} ${tr('statsWatchlist')}`,
       color:'#f18799',
     },
@@ -529,7 +535,7 @@ export function openStatsCardDialog(stats,{t,lang='en',user=null,toast}={}){
   downloadBtn?.addEventListener('click',async()=>{
     downloadBtn.disabled=true;
     try{
-      const filename=`MyMovieList-Cinema-Passport-${stats.year}.png`;
+      const filename=`MyMovieList-Cinema-Passport-${stats.scope==='all' ? 'all' : stats.year}.png`;
       const blob=await canvasToBlob(canvas);
       const url=blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/png');
       const link=document.createElement('a');

@@ -1,6 +1,6 @@
 {% from "_icons.html" import icon %}
 <!DOCTYPE html>
-<html lang="{{ ui_language }}">
+<html lang="{{ ui_language }}"{{ ' data-android-app="1"' if is_android_app }}>
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -21,14 +21,20 @@
         <script id="ui-translations" type="application/json">{{ ui_messages|tojson }}</script>
         <script defer src="{{ url_for('static', filename='i18n.js', v=asset_version) }}"></script>
         <script defer src="{{ url_for('static', filename='script.js', v=asset_version) }}"></script>
+        <script defer src="{{ url_for('static', filename='country-flags.js', v=asset_version) }}"></script>
         <script defer src="{{ url_for('static', filename='account.js', v=asset_version) }}"></script>
         <script defer src="{{ url_for('static', filename='cinema_engine.js', v=asset_version) }}"></script>
         <script defer src="{{ url_for('static', filename='reviews.js', v=asset_version) }}"></script>
+        <script defer src="{{ url_for('static', filename='notifications.js', v=asset_version) }}"></script>
+        <script defer src="{{ url_for('static', filename='messages.js', v=asset_version) }}"></script>
+        {% if include_welcome_tour %}
+            <script defer src="{{ url_for('static', filename='welcome_tour.js', v=asset_version) }}"></script>
+        {% endif %}
     </head>
     {% set _page_backdrop_html %}{% block page_backdrop %}{% endblock %}{% endset %}
     {% set _has_cinema_backdrop = 'page-cinema-backdrop' in _page_backdrop_html %}
     {% set _has_library_backdrop = 'is-library-ambient' in _page_backdrop_html %}
-    <body data-signed-in="{{ '1' if (account_status and account_status.signed_in) else '0' }}"{% if _has_cinema_backdrop %} class="has-cinema-backdrop{{ ' has-library-backdrop' if _has_library_backdrop }}"{% endif %}>
+    <body data-signed-in="{{ '1' if (account_status and account_status.signed_in) else '0' }}" data-is-public="{{ '1' if (account_status and account_status.signed_in and account_status.sharing and account_status.sharing.is_public) else '0' }}" data-account-owner="{{ (account_status.owner if account_status else '') or '' }}" data-username="{{ (account_status.username.username if account_status and account_status.username else '') or '' }}" data-first-post-pending="{{ '1' if (account_status and account_status.signed_in and session.get('first_post_pending') and request.endpoint != 'starter_page' and request.args.get('flow') not in ('personalize', 'google-setup')) else '0' }}" class="{% block body_class %}{% endblock %}{% if _has_cinema_backdrop %} has-cinema-backdrop{{ ' has-library-backdrop' if _has_library_backdrop }}{% endif %}">
         <canvas id="ambient-canvas" class="ambient-canvas" aria-hidden="true"></canvas>
         {{ _page_backdrop_html|safe }}
         <canvas id="particle-canvas" class="particle-canvas" aria-hidden="true"></canvas>
@@ -50,14 +56,30 @@
             <nav class="app-nav" aria-label="{{ t("Main navigation") }}">
                 <a href="/home"{% if request.endpoint == 'home' %} aria-current="page"{% endif %}>{{ icon('home') }}<span>{{ t("Home") }}</span></a>
                 <a href="/"{% if request.endpoint in ['index', 'movie', 'edit', 'add'] %} aria-current="page"{% endif %}>{{ icon('library') }}<span>{{ t("Library") }}</span></a>
+                <a href="{{ url_for('social.feed') }}"{% if request.endpoint == 'social.feed' or (request.endpoint == 'social.page' and request.args.get('view') == 'feed') %} aria-current="page"{% endif %}>{{ icon('spark') }}<span>{{ t("Feed") }}</span></a>
                 <a href="/search"{% if request.endpoint in ['search', 'entity', 'catalog_movie'] or request.blueprint == 'discovery' %} aria-current="page"{% endif %}>{{ icon('explore') }}<span>{{ t("Explore") }}</span></a>
-                <a href="/recommendations"{% if request.blueprint == 'recommendations' %} aria-current="page"{% endif %}>{{ icon('dial') }}<span>{{ t("For you") }}</span></a>
+                <a href="/recommendations"{% if request.blueprint == 'recommendations' %} aria-current="page"{% endif %}>{{ icon('radio') }}<span>{{ t("For you") }}</span></a>
                 <a href="/stats"{% if request.endpoint == 'stats' %} aria-current="page"{% endif %}>{{ icon('stats') }}<span>{{ t("Stats") }}</span></a>
                 <a href="{{ url_for('social.page') }}"{% if (request.blueprint == 'social' and request.endpoint != 'social.feed' and request.args.get('view') != 'feed') or request.blueprint == 'public_profiles' %} aria-current="page"{% endif %}>{{ icon('social') }}<span>{{ t("Social") }}</span></a>
-                <a href="{{ url_for('social.feed') }}"{% if request.endpoint == 'social.feed' or (request.endpoint == 'social.page' and request.args.get('view') == 'feed') %} aria-current="page"{% endif %}>{{ icon('spark') }}<span>{{ t("Feed") }}</span></a>
+                {% if account_status.owner %}
+                    <a href="/messages" class="nav-messages-link"{% if request.blueprint == 'dm' %} aria-current="page"{% endif %}>{{ icon('message') }}<span>{{ t('Messages') }}</span><span class="nav-dm-badge" data-dm-badge hidden>0</span></a>
+                {% endif %}
                 <a href="{{ url_for('accounts.account') }}" class="profile-nav"{% if (request.blueprint == 'accounts' and request.endpoint != 'accounts.settings' and flow != 'settings') or request.blueprint == 'people' %} aria-current="page"{% endif %}>{{ icon('profile') }}<span>{{ t("Profile") }}</span></a>
                 <a href="/settings"{% if request.endpoint in ['settings','accounts.settings'] or (request.blueprint == 'accounts' and flow == 'settings') %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>{{ t("Settings") }}</span></a>
             </nav>
+            <a href="{{ url_for('accounts.account') }}"
+               class="mobile-dock-profile{% if account_status.owner %} has-avatar{% endif %}"
+               aria-label="{{ t('Profile') }}"
+               {% if (request.blueprint == 'accounts' and request.endpoint != 'accounts.settings' and flow != 'settings') or request.blueprint == 'people' %} aria-current="page"{% endif %}>
+                {% if account_status.owner %}
+                    <span class="dock-avatar-ring">
+                        <img data-account-avatar src="{{ url_for('static',filename='avatars/' + account_status.profile.avatar_id + '.svg') }}" width="22" height="22" alt="">
+                    </span>
+                {% else %}
+                    {{ icon('profile', 17) }}
+                {% endif %}
+                <span>{{ t("Profile") }}</span>
+            </a>
             <div class="sidebar-note">
                 <span class="eyebrow">{{ t("A LITTLE SERENDIPITY") }}</span>
                 <p>{{ t("Your next favorite") }}<br>{{ t("is out there.") }}</p>
@@ -69,6 +91,17 @@
             </div>
         </aside>
         <div class="workspace">
+            <div id="ptr-indicator"
+                 class="ptr-indicator"
+                 role="status"
+                 aria-live="polite"
+                 data-pull-text="{{ t('Pull to refresh') }}"
+                 data-release-text="{{ t('Release to refresh') }}"
+                 data-loading-text="{{ t('Refreshing…') }}"
+                 data-done-text="{{ t('Up to date') }}">
+                <span class="ptr-icon" aria-hidden="true">{{ icon('refresh', 16) }}</span>
+                <span class="ptr-label" data-ptr-label></span>
+            </div>
             <header class="workspace-topbar">
                 <span class="topbar-motto">{{ t("Good films.") }} <span class="muted">{{ t("Kept close.") }}</span></span>
                 <div class="topbar-actions">
@@ -81,6 +114,51 @@
                         <kbd>{{ primary_modifier }} K</kbd>
                     </a>
                     {% if account_status.owner %}
+                        <a href="/messages"
+                           class="notif-bell-btn topbar-dm-btn"
+                           aria-label="{{ t('Messages') }}"
+                           title="{{ t('Messages') }}">
+                            {{ icon('message', 18) }}
+                            <span class="notif-badge" data-dm-badge hidden>0</span>
+                        </a>
+                        <div class="notif-trigger-wrap">
+                            <button type="button"
+                                    class="notif-bell-btn"
+                                    id="notif-bell-trigger"
+                                    popovertarget="notif-center-popover"
+                                    data-notif-bell
+                                    aria-label="{{ t('Notifications') }}"
+                                    title="{{ t('Notifications') }}">
+                                {{ icon('bell', 18) }}
+                                <span class="notif-badge" data-notif-badge hidden>0</span>
+                            </button>
+                            <section id="notif-center-popover"
+                                     popover="auto"
+                                     class="notif-popover"
+                                     data-notif-popover
+                                     aria-label="{{ t('Notifications') }}">
+                                <header class="notif-popover-head">
+                                    <strong>{{ t('Notifications') }}</strong>
+                                    <button type="button" class="notif-mark-all-btn" data-notif-mark-all hidden>
+                                        {{ t('Mark all read') }}
+                                    </button>
+                                </header>
+                                <div class="notif-popover-body" data-notif-list>
+                                    <p class="notif-empty">{{ t('Loading…') }}</p>
+                                </div>
+                                <footer class="notif-popover-foot">
+                                    {% if is_android_app %}
+                                        <label class="notif-quick-pref">
+                                            <input type="checkbox" data-notif-quick-reply-push checked>
+                                            <span>{{ t('Phone push on replies') }}</span>
+                                        </label>
+                                    {% else %}
+                                        <a href="{{ url_for('accounts.account', view='follows') }}" data-notif-follows-link>{{ t('Following') }}</a>
+                                    {% endif %}
+                                    <a href="/settings#settings-notifications" data-notif-settings-link>{{ t('Settings') }} →</a>
+                                </footer>
+                            </section>
+                        </div>
                         <details class="account-menu">
                             <summary aria-label="{{ t('Open account menu') }}">
                                 <img data-account-avatar src="{{ url_for('static',filename='avatars/' + account_status.profile.avatar_id + '.svg') }}" width="32" height="32" alt="">
@@ -109,47 +187,48 @@
                                     {{ 'disabled' if not account_status.ready }}>
                                 <img src="{{ url_for('static',filename='branding/google-g.svg') }}" width="16" height="16" alt=""><span>Google</span>
                             </button>
-                            <a href="{{ url_for('accounts.account',flow='signin') }}">{{ t('Sign in') }}</a>
-                            <a class="topbar-register" href="{{ url_for('accounts.account',flow='signup') }}">{{ t('Create account') }}</a>
+                            <a href="{{ url_for('accounts.account',flow='signin') }}" data-open-auth-modal="signin">{{ t('Sign in') }}</a>
+                            <a class="topbar-register" href="{{ url_for('accounts.account',flow='signup') }}" data-open-auth-modal="signup">{{ t('Create account') }}</a>
                         </nav>
                     {% endif %}
                 </div>
             </header>
             <div id="update-banner" class="update-banner" role="status" hidden></div>
-            {% if title_language_prompt %}
-                <aside class="title-lang-banner" aria-label="{{ 'Film adı ve afiş dili seçimi' if ui_language == 'tr' else 'Choose film title and poster language' }}">
-                    <div class="title-lang-banner-copy">
-                        <span class="title-lang-banner-kicker">✦ {{ 'TERCİHİNİ SEÇ' if ui_language == 'tr' else 'CHOOSE YOUR STYLE' }}</span>
-                        <strong>The Godfather mı, Baba mı?</strong>
-                        <p>{{ 'Yabancı filmlerin adlarını ve afişlerini orijinal dilinde mi yoksa Türkçe mi görmek istersin? Dağ II gibi Türk filmleri her zaman Türkçe kalır.' if ui_language == 'tr' else 'Choose whether foreign films use their original title & poster or Turkish equivalents. Turkish films like Dağ II always stay Turkish.' }}</p>
-                    </div>
-                    <form class="title-lang-banner-actions" action="/settings/title-language" method="post">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="next" value="{{ current_url }}">
-                        <button type="submit" name="mode" value="original" class="title-lang-choice is-primary">
-                            <span class="title-lang-choice-posters" aria-hidden="true">
-                                <img src="https://image.tmdb.org/t/p/w342/xlaY2zyzMfkhk0HSC5VUwzoZPU1.jpg" alt="" width="48" height="72" loading="lazy" decoding="async">
-                                <img src="https://image.tmdb.org/t/p/w342/vQWk5YBFWF4bZaofAbv0tShwBvQ.jpg" alt="" width="48" height="72" loading="lazy" decoding="async">
-                            </span>
-                            <span class="title-lang-choice-copy">
-                                <strong>Inception · Pulp Fiction</strong>
-                                <span>{{ 'Orijinal ad ve orijinal afiş' if ui_language == 'tr' else 'Original title & poster' }}</span>
-                            </span>
-                        </button>
-                        <button type="submit" name="mode" value="localized" class="title-lang-choice">
-                            <span class="title-lang-choice-posters" aria-hidden="true">
-                                <img src="https://image.tmdb.org/t/p/w342/xn0Kcg4e6p0mLxVS3nAWhNmW2Ni.jpg" alt="" width="48" height="72" loading="lazy" decoding="async">
-                                <img src="https://image.tmdb.org/t/p/w342/AgY33Wtg4737MhYopJSFyKWhKsO.jpg" alt="" width="48" height="72" loading="lazy" decoding="async">
-                            </span>
-                            <span class="title-lang-choice-copy">
-                                <strong>Başlangıç · Ucuz Roman</strong>
-                                <span>{{ 'Türkçe ad ve Türkçe afiş' if ui_language == 'tr' else 'Turkish title & poster' }}</span>
-                            </span>
-                        </button>
-                    </form>
-                </aside>
-            {% endif %}
+            <div id="archive-mode-bar" class="archive-mode-bar" role="region" aria-label="{{ t('Archive mode') }}" hidden></div>
             <main id="main" tabindex="-1">
+                {% if title_language_prompt %}
+                    <aside class="title-lang-banner" aria-label="{{ t('Choose film title and poster language') }}">
+                        <div class="title-lang-banner-copy">
+                            <span class="title-lang-banner-kicker">✦ {{ t('CHOOSE YOUR STYLE') }}</span>
+                            <strong>{{ t('The Godfather or {godfather}?', godfather=locale_meta.godfather) }}</strong>
+                            <p>{{ t('Would you rather see foreign films with their original title & poster or localized in {language}? Local classics like {classic} always keep their original title.', language=locale_meta.native, classic=locale_meta.native_classic) }}</p>
+                        </div>
+                        <form class="title-lang-banner-actions" action="/settings/title-language" method="post">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="next" value="{{ current_url }}">
+                            <button type="submit" name="mode" value="original" class="title-lang-choice is-primary">
+                                <span class="title-lang-choice-posters" aria-hidden="true">
+                                    <img src="{{ locale_meta.pair1_orig_poster }}" alt="" width="48" height="72" loading="lazy" decoding="async">
+                                    <img src="{{ locale_meta.pair2_orig_poster }}" alt="" width="48" height="72" loading="lazy" decoding="async">
+                                </span>
+                                <span class="title-lang-choice-copy">
+                                    <strong>{{ locale_meta.pair1_orig }} · {{ locale_meta.pair2_orig }}</strong>
+                                    <span>{{ t('Original title & original poster') }}</span>
+                                </span>
+                            </button>
+                            <button type="submit" name="mode" value="localized" class="title-lang-choice">
+                                <span class="title-lang-choice-posters" aria-hidden="true">
+                                    <img src="{{ locale_meta.pair1_loc_poster }}" alt="" width="48" height="72" loading="lazy" decoding="async">
+                                    <img src="{{ locale_meta.pair2_loc_poster }}" alt="" width="48" height="72" loading="lazy" decoding="async">
+                                </span>
+                                <span class="title-lang-choice-copy">
+                                    <strong>{{ locale_meta.pair1_loc }} · {{ locale_meta.pair2_loc }}</strong>
+                                    <span>{{ t('{language} title & localized poster', language=locale_meta.native) }}</span>
+                                </span>
+                            </button>
+                        </form>
+                    </aside>
+                {% endif %}
                 {% block content %}{% endblock %}
             </main>
             <div id="toast-region"
@@ -166,7 +245,7 @@
             </div>
             <footer class="app-footer">
                 {{ t("Made for the love of film.") }}
-                <span>MyMovieList · Obsidian Screening Room · v{{ app_version }} · <a href="/terms">{{ 'Kullanım Şartları' if ui_language == 'tr' else 'Terms' }}</a> · <a href="/privacy">{{ 'Gizlilik' if ui_language == 'tr' else 'Privacy' }}</a></span>
+                <span>MyMovieList · Obsidian Screening Room · v{{ app_version }} · <a href="/terms">{{ t('Terms') }}</a> · <a href="/privacy">{{ t('Privacy') }}</a></span>
             </footer>
         </div>
 
@@ -200,5 +279,93 @@
                 <div id="report-dialog-body"></div>
             </div>
         </dialog>
+
+        <dialog id="archive-wall-dialog" class="archive-wall-dialog" closedby="any" aria-labelledby="archive-wall-title">
+            <div class="aw-shell">
+                <header class="aw-head">
+                    <div>
+                        <span class="aw-eyebrow">{{ t('PAST ARCHIVE') }}</span>
+                        <h1 id="archive-wall-title" class="aw-heading">{{ t('Pick films you watched before') }}</h1>
+                        <p class="aw-sub">{{ t('Saved without a date · Keeps your watch heatmap and streak untouched.') }}</p>
+                    </div>
+                    <button type="button" class="aw-close" data-aw-close aria-label="{{ t('Close') }}">×</button>
+                </header>
+                <div class="aw-controls">
+                    <div class="aw-search-box">
+                        <input type="search" data-aw-search autofocus maxlength="120" autocomplete="off" placeholder="{{ t('Search a film you already saw…') }}">
+                    </div>
+                    <div class="aw-chips" data-aw-chips role="group">
+                        <button type="button" class="aw-chip is-active" data-aw-preset="top_rated" aria-pressed="true">{{ t('Top rated') }}</button>
+                        <button type="button" class="aw-chip" data-aw-preset="popular" aria-pressed="false">{{ t('Popular') }}</button>
+                        <button type="button" class="aw-chip" data-aw-preset="scifi" aria-pressed="false">{{ t('Sci-Fi') }}</button>
+                        <button type="button" class="aw-chip" data-aw-preset="thriller" aria-pressed="false">{{ t('Thriller') }}</button>
+                        <button type="button" class="aw-chip" data-aw-preset="drama" aria-pressed="false">{{ t('Drama') }}</button>
+                        <button type="button" class="aw-chip" data-aw-preset="animation" aria-pressed="false">{{ t('Animation') }}</button>
+                    </div>
+                </div>
+                <div class="aw-body">
+                    <div class="aw-grid" data-aw-grid></div>
+                    <div class="aw-more-wrap" data-aw-more-wrap hidden>
+                        <button type="button" class="secondary-button" data-aw-more>{{ t('Load more') }}</button>
+                    </div>
+                </div>
+                <div class="aw-footer">
+                    <div class="aw-footer-meta">
+                        <span class="aw-count" data-aw-count>{{ t('{count} films selected', count=0) }}</span>
+                        <button type="button" class="text-button" data-aw-clear hidden>{{ t('Clear') }}</button>
+                    </div>
+                    <button type="button" class="add-movie-link" data-aw-save disabled>{{ t('Select films') }}</button>
+                </div>
+            </div>
+        </dialog>
+
+        <dialog id="cinema-date-dialog" class="cinema-date-dialog" closedby="any" aria-labelledby="cinema-date-title">
+            <div class="cdp-shell">
+                <header class="cdp-header">
+                    <div class="cdp-heading">
+                        <span class="cdp-eyebrow">{{ t('WATCHED DATE') }}</span>
+                        <h2 id="cinema-date-title" class="cdp-readout" data-cdp-readout>{{ t('No date selected') }}</h2>
+                    </div>
+                    <button type="button" class="cdp-close" data-cdp-close aria-label="{{ t('Close') }}">×</button>
+                </header>
+                <div class="cdp-quick-row">
+                    <button type="button" class="cdp-chip" data-cdp-quick="today">{{ t('Today') }}</button>
+                    <button type="button" class="cdp-chip" data-cdp-quick="yesterday">{{ t('Yesterday') }}</button>
+                    <button type="button" class="cdp-chip is-clear" data-cdp-quick="clear">{{ t('Unknown date') }}</button>
+                </div>
+                <div class="cdp-nav">
+                    <button type="button" class="cdp-nav-btn" data-cdp-prev aria-label="{{ t('Previous month') }}">‹</button>
+                    <div class="cdp-selects">
+                        <select class="cdp-select cdp-month-select" data-cdp-month aria-label="{{ t('Month') }}"></select>
+                        <select class="cdp-select cdp-year-select" data-cdp-year aria-label="{{ t('Year') }}"></select>
+                    </div>
+                    <button type="button" class="cdp-nav-btn" data-cdp-next aria-label="{{ t('Next month') }}">›</button>
+                </div>
+                <div class="cdp-weekdays" data-cdp-weekdays aria-hidden="true"></div>
+                <div class="cdp-grid" data-cdp-grid role="grid"></div>
+            </div>
+        </dialog>
+
+        <dialog id="cinema-action-sheet" class="cinema-action-sheet" closedby="any" aria-labelledby="cas-title">
+            <div class="cas-shell">
+                <div class="cas-handle" aria-hidden="true"></div>
+                <header class="cas-head">
+                    <div class="cas-poster" data-cas-poster aria-hidden="true"></div>
+                    <div class="cas-meta">
+                        <span class="cas-eyebrow" data-cas-eyebrow></span>
+                        <h2 id="cas-title" class="cas-title" data-cas-title></h2>
+                        <p class="cas-sub" data-cas-sub></p>
+                    </div>
+                    <button type="button" class="cas-close" data-cas-close aria-label="{{ t('Close') }}">×</button>
+                </header>
+                <div class="cas-actions" data-cas-actions role="group"></div>
+            </div>
+        </dialog>
+        {% if not account_status.owner and request.blueprint != 'accounts' %}
+            {% include "_auth_modal.html" %}
+        {% endif %}
+        {% if include_welcome_tour %}
+            {% include "_android_welcome.html" %}
+        {% endif %}
     </body>
 </html>

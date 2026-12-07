@@ -1,3 +1,137 @@
+# MyMovieList v4.6.0 — 8 Full UI Languages & Twitter-Style Global Post Translation
+
+## What's new
+
+- **8 Full UI Languages (Web, Windows & Android):**
+  - Full native translations across English (`EN`), Türkçe (`TR`), Español (`ES`), Deutsch (`DE`), Português (`PT`), Français (`FR`), Italiano (`IT`), and Svenska (`SV`) with automatic OS/browser detection and instant language switching.
+  - Localized TMDB catalogs, `"The Godfather"` vs localized iconic film titles (`Baba`, `El padrino`, `Der Pate`, `O Poderoso Chefão`, `Le Parrain`, `Il padrino`, `Gudfadern`), native local classics preserved in original mode, and dedicated Local Cinema tabs in `/starter` for all 7 non-English languages.
+- **Feed-First Welcome & First-Post Composer:**
+  - New accounts land directly on the live Social Feed right after finishing signup & starter-film setup — seeing real community posts below while a non-blocking, glowing "Share your first post" inline composer greets them at the top with optional film/emoji/GIF attachments and single-tap public-profile opt-in.
+- **Twitter-Style Cascading Post Translation & Global Cache (`021_post_translations.sql`):**
+  - One-tap inline translation for community feed posts, movie reviews, and replies into any of the 8 UI languages with strict same-language hiding and `"Translated from …"` source badges.
+  - Permanent 4-layer caching (Browser RAM → Cloudflare Edge → Supabase Global DB) so every post is translated once per target language and served instantly to all users.
+- **Self-Service Account Deletion (`023_account_deletion.sql`, `/delete-account`):**
+  - Dedicated `https://myshelf.cloud/delete-account` page and in-app **Settings → Delete account** across Web, Windows, and Android: immediately freezes and hides the account, gives a 30-day recovery window, and permanently erases all cloud data via daily Worker Cron (`studioakcan@gmail.com` fallback for manual requests with proof of ownership).
+- **Cascading Multi-Provider GIF Search (`022_multi_gif_providers.sql`):**
+  - Shared Cloudflare Edge caching (`trending` 15 min, searches 30 min) plus automatic `GIPHY (PG-13) → KLIPY (content_filter=medium)` failover on rate limits or errors, with strict CDN URL allowlisting and dynamic provider badges across Web, Windows, and Android.
+
+## Updating (`v4.6.0`)
+
+- **Windows:** `MyMovieList-v4.6.0-windows.zip`, containing `MyMovieList-v4.6.0.exe`. Close the previous app before replacing it.
+- **Android:** `MyMovieList-4.6.0-android-beta.34.apk` & `MyMovieList-4.6.0-android-beta.34.aab` (`versionCode 58`).
+- **Web:** Live on `https://myshelf.cloud` (`v4.6.0`).
+
+## Türkçe (v4.6.0)
+
+- **8 Tam Arayüz Dili (Web, Windows & Android):**
+  - İngilizce, Türkçe, İspanyolca, Almanca, Portekizce, Fransızca, İtalyanca ve İsveççe için eksiksiz arayüz çevirileri, otomatik cihaz dili algılama ve tek tıkla dil değiştirici.
+  - Tüm dillerde yerelleştirilmiş TMDB kataloğu, "The Godfather mı, Baba mı?" afiş/başlık seçimi ve `/starter` ekranında her dile özel yerel sinema sekmesi.
+- **Akış Odaklı Karşılama & İlk Gönderi Kutusu:**
+  - Yeni hesap açan kullanıcılar kayıt ve ilk film seçiminden sonra doğrudan canlı Akış sayfasına yönlendirilir; ekranı kapatan bir pencere yerine Akış'ın en üstündeki karşılama kutusuyla hem diğer kullanıcıların paylaşımlarını görür hem tek tıkla profilini herkese açıp ilk gönderisini paylaşabilir.
+- **Twitter Tarzı Gönderi Çevirisi & Kalıcı Global Önbellek (`021_post_translations.sql`):**
+  - Akış gönderileri, film yorumları ve yanıtlar için tek dokunuşla satır içi çeviri, aynı dilde çeviri butonunu gizleyen akıllı algılama ve `"İngilizceden çevrildi"` kaynak etiketi.
+  - 4 katmanlı kalıcı önbellekleme sayesinde bir gönderi bir kez çevrildiğinde tüm kullanıcılara anında veritabanından servis edilir.
+- **Self-Servis Hesap Silme (`023_account_deletion.sql`, `/delete-account`):**
+  - Özel `https://myshelf.cloud/delete-account` sayfası ve Web, Windows, Android uygulama içi **Ayarlar → Hesabı sil** bölümü: hesabı anında dondurup gizler, 30 gün geri alma süresi tanır ve süre dolduğunda günlük otomatik Cron göreviyle tüm bulut verilerini kalıcı olarak siler (manuel talep için `studioakcan@gmail.com`).
+- **Katmanlı GIF Arama Motoru (`022_multi_gif_providers.sql`):**
+  - Tüm kullanıcılar arasında ortak Cloudflare Edge önbelleği (Trendler 15 dk, aramalar 30 dk) + limit dolduğunda otomatik `GIPHY (PG-13) → KLIPY (content_filter=medium)` geçişi ve Web, Windows, Android genelinde doğrulanmış CDN güvenliği.
+
+---
+
+# MyMovieList v4.5.0 — 3D Shelf Drag-to-Reorder, Freeform Bio, Country Flags & Android Welcome Tour
+
+## What's new
+
+- **Press-and-Hold 3D Shelf Drag-to-Reorder (Android, Desktop & Web):**
+  - Press and hold (~320 ms) any spine in 3D Shelf view to lift, drag, and reorder your library or custom shelves with haptic feedback, edge auto-scroll, and instant `#001..#N` renumbering while keeping cloud `order_key` immutable.
+- **Optional Freeform Profile Bio (`014_profile_bio.sql`):**
+  - Add any short line, quote, or note (up to 160 characters) in Edit Profile; syncs across devices and displays on profiles and public `/u/*` showcases with community moderation and external link protection.
+- **Optional Profile Country Flag Badges (`013_profile_country.sql`):**
+  - Timezone-first automatic pre-selection during signup & Google setup (no IP/GPS permissions) with local SVG flags across profiles, `/u/*`, Social, Feed, and movie reviews.
+- **Android First-Launch Welcome Walkthrough:**
+  - New Android installs open a 4-slide swipeable Obsidian & Gold introduction (always skippable, persisted on-device, and replayable from Settings).
+- **Live Cloud Sync & Mobile Polish:**
+  - Newly synced cloud libraries, showcases, stats, posters, years, and backdrops update live in place without restarting.
+  - Two-tap mobile 3D Shelf books (1st tap opens, 2nd tap opens details) and pixel-aligned mobile Sign-In & Title Language banner.
+
+## Updating (`v4.5.0`)
+
+- **Windows:** `MyMovieList-v4.5.0-windows.zip`, containing `MyMovieList-v4.5.0.exe`. Close the previous app before replacing it.
+- **Android:** `MyMovieList-4.5.0-android-beta.1.apk` & `MyMovieList-4.5.0-android-beta.1.aab` (`versionCode 25`).
+- **Web:** Live on `https://myshelf.cloud` (`v4.5.0`).
+
+## Türkçe (v4.5.0)
+
+- **3D Rafta Basılı Tutup Sürükleyerek Sıralama (Android, Masaüstü & Web):**
+  - 3D Raf görünümünde herhangi bir kitabın sırtına ~0.3 sn basılı tutup sürükleyerek ana kütüphaneni ve özel raflarını istediğin sıraya dizebilirsin.
+- **Serbest Profil Biyografisi (`014_profile_bio.sql`) & Ülke Bayrağı (`013_profile_country.sql`):**
+  - Profil Düzenle ekranından 160 karaktere kadar istediğin herhangi bir söz, not veya cümleyi ve opsiyonel ülke bayrağını ekleyebilirsin.
+- **Android İlk Açılış Tanıtımı:**
+  - Uygulamayı ilk kez kuranlar için 4 slaytlık kaydırmalı tanıtım turu eklendi *(her zaman Atla butonu bulunur, Ayarlar'dan tekrar açılabilir)*.
+- **Canlı Bulut Eşitleme & Mobil İyileştirmeler:**
+  - Buluttan gelen kütüphane, afişler, yıllar ve istatistikler uygulamayı kapatıp açmadan canlı güncellenir; telefonda 3D raftaki kitaplar ilk dokunuşta açılır, ikinci dokunuşta detaya gider ve giriş + afiş dili kartları birebir hizalıdır.
+
+---
+
+# MyMovieList v4.4.1 — Profile Country Flags, Live Cloud Sync & Mobile 3D Shelf Polish
+
+## What's new
+
+- **Optional Profile Country Flag Badges (`013_profile_country.sql`):**
+  - Timezone-first automatic pre-selection during signup & Google setup (no IP or GPS permissions — works even when device language differs from region) with crisp local SVG flags across profiles, `/u/*`, Social, Feed, and movie reviews.
+- **Live Cloud Sync & Full Background Hydration:**
+  - Newly synced cloud libraries, showcases, stats, posters, years, and backdrops now populate live in place without restarting the app or revisiting pages.
+- **Mobile UI & Two-Tap 3D Shelf:**
+  - Fixed narrow-screen profile hero and empty showcase layout stacking.
+  - On touch screens, 1st tap opens a 3D Shelf book and 2nd tap opens the movie detail page (tap outside to close).
+
+## Türkçe (v4.4.1)
+
+- **Opsiyonel Profil Ülke Bayrağı (`013_profile_country.sql`):**
+  - Kayıt ve Google ilk kurulumunda saat dilimi öncelikli otomatik seçim (IP/konum izni olmadan), Profil Düzenle'den istenildiği zaman değiştirilebilir/gizlenebilir SVG bayrak rozetleri.
+- **Canlı Bulut Eşitleme & Tam Arka Plan Afiş/Yıl Dolumu:**
+  - Yeni cihazda giriş yapıldığında kütüphane, vitrin, istatistikler, afişler ve yıllar uygulamayı kapatıp açmaya gerek kalmadan dinamik olarak canlı yüklenir.
+- **Mobil Profil Düzeni & 2-Dokunuşlu 3D Raf:**
+  - Mobil profil başlığındaki harf kayması ve buton taşması giderildi.
+  - Telefonda 3D raftaki kitaplara ilk dokunuş kitabı açar, ikinci dokunuş film detay sayfasına gider.
+
+---
+
+# MyMovieList v4.4.0 — Twitter-Style Cinema Feed, #Hashtags, Trends Rail, Emojis & GIPHY GIFs
+
+## What's new
+
+- **Twitter-Style Cinema Feed (`/feed`, top-level navigation across Web, Desktop & Android):**
+  - Promoted **Feed** to top-level navigation (left of **Discover** on Web; directly under **Library** on Desktop & Android).
+  - **Optional film attachment:** ask cinema questions or start discussions freely without picking a film (*"What should I watch tonight? 🍿 #recs"*), or expand **Add film** to attach any TMDB film with a rich cinematic poster + blurred backdrop embed card and optional 1–10 rating.
+  - **`#Hashtags` & Live Trends Rail (`012_feed_topics_and_gifs.sql`):** Turkish-aware `#hashtag` extraction (up to 4 tags/post, moderated, GIN-indexed), clickable `#tag` pills, automatic topic mood styling on film-less posts, and a sticky right-hand **Trending Topics** + **Discussed Films** rail (with a horizontal mobile chip bar) showing real non-zero post counts.
+  - **Curated Cinema Emoji Picker & Verified PG-13 GIPHY GIF Picker:** zero-dependency 36-emoji popover for both posts and replies, plus link-only GIPHY GIF search (zero file storage, proxied via Cloudflare Worker with PG-13 safety).
+- **Library Click Performance & SPA Pre-Warming:**
+  - Eliminated Desktop Library click stutter by pre-warming `/`, deferring below-the-fold cards with `content-visibility: auto`, and preserving instant transitions.
+
+## Updating
+
+Release filenames for `4.4.0`:
+
+- **Windows:** `MyMovieList-v4.4.0-windows.zip`, containing
+  `MyMovieList-v4.4.0.exe`. Close the previous app before replacing it.
+- **Android:** `MyMovieList-4.4.0-android-beta.1.apk`, `versionCode 21`.
+  Install the signed update over the previous app without uninstalling.
+  The matching `.aab` is ready for Google Play submission.
+- **Web:** live at [https://myshelf.cloud](https://myshelf.cloud).
+- **Database migrations:** apply `supabase/migrations/012_feed_topics_and_gifs.sql`.
+
+## Türkçe (v4.4.0)
+
+- **Twitter Tarzı Sinema Akışı (`/feed`, Web, Masaüstü ve Android’de ana menüde):**
+  - **Akış**, Web’de **Keşfet**’in soluna; Masaüstü ve Android’de **Kütüphane**’nin hemen altına alındı.
+  - **İsteğe bağlı film ekleme:** Film seçmeden de öneri isteyip sinema sohbeti başlatabilir veya **Film ekle** ile bulanık arka planlı, afişli ve puanlı zengin sinematik film kartı iliştirebilirsin.
+  - **`#Etiketler` ve Canlı Trendler Paneli (`012_feed_topics_and_gifs.sql`):** Türkçe uyumlu `#etiket` desteği, tıklanabilir etiketler, filmsiz paylaşımlar için otomatik konu rozetleri ve yalnızca gerçek gönderisi olan başlıkları paylaşım sayısıyla gösteren **Konuşulan Konular / Konuşulan Filmler** sağ paneli (mobilde yatay şerit).
+  - **Emoji ve Doğrulanmış GIPHY GIF Seçici:** Gönderi ve yanıtlarda 36 sinema/tepki emojisi + 0 MB depolama kullanan yalnızca link tabanlı PG-13 GIPHY GIF arama.
+- **Kütüphane Geçiş Performansı:** Masaüstü ve Android’de Kütüphane geçişindeki donmalar giderildi ve arka plan ısıtması iyileştirildi.
+
+---
+
 # MyMovieList v4.3.0 — Community Reviews, Social Feed, Spoiler Curtain & UGC Safety
 
 ## What's new

@@ -15,6 +15,7 @@ from flask import (
     url_for,
 )
 
+from i18n import get_locale_meta
 from recommendations import GENRES, MODES, Recommender, build_profile
 from storage import utcnow
 
@@ -56,10 +57,10 @@ def register_recommendations(app, db, tmdb, download_poster, service=None):
         locale = language()
         title_lang_fn = app.extensions.get("title_language")
         t_lang = title_lang_fn() if callable(title_lang_fn) else "original"
-        want_tr_fetch = locale == "tr" and t_lang == "localized"
+        want_loc_fetch = locale != "en"
         data = dict(service.recommend(active_mode, refresh=request.method == "POST"))
         data["movies"] = catalog.present(
-            data["movies"], locale, fetch=want_tr_fetch, title_language=t_lang
+            data["movies"], locale, fetch=want_loc_fetch, title_language=t_lang
         )
         for movie in data["movies"]:
             movie["genre_tags"] = [
@@ -76,15 +77,24 @@ def register_recommendations(app, db, tmdb, download_poster, service=None):
             else:
                 movie["taste_hint"] = ""
         data["waiting"] = catalog.present(
-            data["waiting"], locale, title_language=t_lang
+            data["waiting"], locale, fetch=want_loc_fetch, title_language=t_lang
         )
         if not app.config.get("TESTING") and not data.get("errors"):
             cloud = app.extensions.get("cloud")
             target_rec = cloud.current().recommender if cloud is not None else service
+            target_catalog = cloud.current().catalog if cloud is not None else catalog
 
             def _bg_lookahead():
                 try:
                     target_rec.prepare_next(active_mode)
+                    if locale != "en":
+                        with target_rec.session_lock:
+                            buffered = target_rec.next_picks.get(active_mode)
+                            picks = list(buffered[1][:10]) if buffered else []
+                        if picks:
+                            target_catalog.present(
+                                picks, locale, fetch=True, title_language=t_lang
+                            )
                 except Exception:
                     pass
 
@@ -117,7 +127,7 @@ def register_recommendations(app, db, tmdb, download_poster, service=None):
         except ValueError:
             abort(400, "Choose a valid page.")
         movies, pages, errors = service.survey_choices(
-            query, page, language="tr-TR" if language() == "tr" else "en-US"
+            query, page, language=get_locale_meta(language())["tmdb"]
         )
         movies = catalog.present(movies, language())
         return jsonify(

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block body_class %}is-starter-page{% endblock %}
+{% block title %}{{ t('Pick Your First Films · MyMovieList') }}{% endblock %}
+{% block content %}
+<div class="starter-shell"
+     id="starter-picker"
+     data-lang="{{ ui_language }}"
+     data-initial-tab="{{ initial_tab }}"
+     data-txt-watched="{{ t('Watched') }}"
+     data-txt-watchlist="{{ t('Watchlist') }}"
+     data-txt-watched-short="{{ t('watched') }}"
+     data-txt-watchlist-short="{{ t('watchlist') }}"
+     data-txt-add-watchlist="{{ t('Add to watchlist') }}"
+     data-txt-remove-watchlist="{{ t('Remove from watchlist') }}"
+     data-txt-empty-hint="{{ t('Pick 3+ films to fill your shelf and taste profile instantly') }}"
+     data-txt-go-cta="{{ t('Go to my library ({n}) →') }}"
+     data-txt-saving="{{ t('Saving…') }}"
+     data-txt-no-results="{{ t('No films matched your search. Try another title.') }}"
+     data-txt-load-error="{{ t('Could not load films. Please try again.') }}"
+     data-txt-offline="{{ t('Showing offline selection — full details sync automatically when online.') }}">
+
+    <header class="starter-header">
+        <div class="starter-header-inner">
+            <div class="starter-top-row">
+                <a class="starter-brand" href="/" data-no-softnav aria-label="MyMovieList">
+                    <img src="{{ url_for('static', filename='branding/mymovielist-256.png') }}" width="30" height="30" alt="">
+                    <span>MyMovie<span class="brand-second">List<span class="brand-dot">.</span></span></span>
+                </a>
+                <div class="starter-top-actions">
+                    {% if not account_status.owner %}
+                        <button type="button" class="starter-top-link" data-open-auth-modal="signin">
+                            {{ t('Sign in') }}
+                        </button>
+                    {% endif %}
+                    <button type="button" class="starter-top-skip" data-starter-skip>
+                        {{ t('Skip for now') }}
+                    </button>
+                </div>
+            </div>
+
+            <div class="starter-hero-copy">
+                <h1>{{ t('Pick films you’ve watched.') }}</h1>
+                <p>{{ t('Tap a poster to mark Watched, or tap the corner clock for Watchlist. Your shelf fills up in seconds.') }}</p>
+            </div>
+
+            <div class="starter-controls">
+                <form class="starter-search-bar" role="search" data-starter-search-form>
+                    <span class="starter-search-icon" aria-hidden="true">{{ icon('search', 17) }}</span>
+                    <label class="sr-only" for="starter-search-input">{{ t('Search films') }}</label>
+                    <input id="starter-search-input"
+                           type="search"
+                           autocomplete="off"
+                           maxlength="120"
+                           placeholder="{{ t('Search any film… e.g. {pair1}, {classic}, The Matrix', pair1=locale_meta.pair1_orig, classic=locale_meta.native_classic) }}"
+                           data-starter-search>
+                    <button type="button" class="starter-search-clear" data-starter-search-clear aria-label="{{ t('Clear search') }}" hidden>×</button>
+                </form>
+
+                <div class="starter-tabs" role="tablist" aria-label="{{ t('Film categories') }}" data-starter-tablist>
+                    <button type="button" role="tab" class="starter-tab" data-starter-tab="popular" aria-selected="true" tabindex="0">
+                        🔥 {{ t('Popular') }}
+                    </button>
+                    <button type="button" role="tab" class="starter-tab" data-starter-tab="classics" aria-selected="false" tabindex="-1">
+                        ⭐ {{ t('All-Time Greats') }}
+                    </button>
+                    <button type="button" role="tab" class="starter-tab" data-starter-tab="trending" aria-selected="false" tabindex="-1">
+                        🎬 {{ t('Trending') }}
+                    </button>
+                    {% if show_local_cinema_tab|default(locale_meta.has_local_cinema) %}
+                        <button type="button" role="tab" class="starter-tab" data-starter-tab="local" aria-selected="false" tabindex="-1">
+                            {{ local_cinema_label|default(locale_meta.local_cinema_label) }}
+                        </button>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <section class="starter-stage" aria-label="{{ t('Movie selection') }}">
+        <p class="starter-status-note" data-starter-note role="status" aria-live="polite" hidden></p>
+        <div class="starter-grid" id="starter-grid" data-starter-grid aria-live="polite" aria-busy="true">
+            {% for _ in range(12) %}
+                <div class="starter-skeleton" aria-hidden="true"></div>
+            {% endfor %}
+        </div>
+        <div class="starter-more-wrap" data-starter-more-wrap hidden>
+            <button type="button" class="secondary-button starter-more-btn" data-starter-more>
+                {{ t('Load more films') }}
+            </button>
+        </div>
+    </section>
+
+    <footer class="starter-dock" aria-label="{{ t('Selection summary') }}">
+        <div class="starter-dock-inner">
+            <div class="starter-dock-summary">
+                <div class="starter-dock-thumbs" data-starter-thumbs aria-hidden="true"></div>
+                <div class="starter-dock-text">
+                    <strong data-starter-count>{{ t('No films selected yet') }}</strong>
+                    <small data-starter-hint>{{ t('Pick 3+ films to fill your shelf and taste profile instantly') }}</small>
+                </div>
+            </div>
+            <div class="starter-dock-actions">
+                <button type="button" class="secondary-button starter-dock-skip" data-starter-skip>
+                    {{ t('Skip') }}
+                </button>
+                <button type="button" class="starter-save-btn" data-starter-save disabled>
+                    {{ t('Go to my library →') }}
+                </button>
+            </div>
+        </div>
+    </footer>
+</div>
+<script defer src="{{ url_for('static', filename='starter.js', v=asset_version) }}"></script>
+{% endblock %}

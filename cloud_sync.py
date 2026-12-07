@@ -21,6 +21,7 @@ from profile_sharing import SharingStore
 from people_favorites import PersonFavorites
 from recommendations import Recommender
 from session_store import SessionStore
+from shelves_sync import ShelvesSyncStore
 from storage import Database
 from sync_store import SyncStore
 
@@ -141,6 +142,7 @@ class CloudWorkspace:
                     recommender=Recommender(db, self.tmdb, catalog),
                     store=SyncStore(db),
                     people=PersonFavorites(db),
+                    shelves=ShelvesSyncStore(db),
                     profile=ProfileStore(db),
                     sharing=SharingStore(db, self.public_ready and bool(owner)),
                     username=UsernameStore(
@@ -233,6 +235,12 @@ class CloudWorkspace:
                 ") THEN '0' ELSE '1' END",
             )
             self.states.pop(owner, None)
+            self.guest.execute(
+                "INSERT OR REPLACE INTO settings(key,value) VALUES ('sample_library_dismissed','1')"
+            )
+            self.guest.execute(
+                "INSERT OR REPLACE INTO settings(key,value) VALUES ('starter_picker_seen','1')"
+            )
             self.select(owner)
 
     def prepare_signup_library(self, value):
@@ -349,7 +357,12 @@ class CloudWorkspace:
             label, state_name = "Review sync conflicts", "attention"
         elif state.get("people_error"):
             label, state_name = "Person favorites are saved on this device · sync will retry", "waiting"
-        elif library.store.pending() or library.people.pending() or profile["dirty"]:
+        elif (
+            library.store.pending()
+            or library.people.pending()
+            or library.shelves.pending()
+            or profile["dirty"]
+        ):
             label, state_name = "Syncing…", "syncing"
         elif state.get("last_synced"):
             label, state_name = "Up to date", "current"
@@ -363,6 +376,16 @@ class CloudWorkspace:
         if username["username"]:
             sharing["url"] = username["url"]
             sharing["visitor_path"] = "/profiles/u/" + username["username"]
+        library_count = library.db.query(
+            "SELECT COUNT(*) n FROM movies WHERE deleted_at IS NULL"
+        )[0]["n"]
+        metadata_pending = library.db.query(
+            "SELECT COUNT(*) n FROM movies WHERE deleted_at IS NULL AND tmdb_id IS NOT NULL "
+            "AND (catalog_pending=1 OR NOT EXISTS ("
+            "SELECT 1 FROM movie_metadata mm WHERE mm.tmdb_id = movies.tmdb_id"
+            "))"
+        )[0]["n"]
+        showcase_keys = (profile["profile"].get("showcase") or {}).get("record_keys") or []
         return {
             "ready": bool(self.ready and self.client),
             "owner": library.owner,
@@ -371,7 +394,15 @@ class CloudWorkspace:
             "signed_in": bool(
                 self.session and self.session["user_id"] == library.owner
             ),
-            "pending": library.store.pending() + library.people.pending() + int(profile["dirty"]),
+            "pending": (
+                library.store.pending()
+                + library.people.pending()
+                + library.shelves.pending()
+                + int(profile["dirty"])
+            ),
+            "library_count": library_count,
+            "metadata_pending": metadata_pending,
+            "showcase_count": len(showcase_keys),
             "profile": profile["profile"],
             "sharing": sharing,
             "username": username,
@@ -472,6 +503,60 @@ class CloudWorkspace:
         except (ValueError,KeyError,TypeError,sqlite3.Error,OSError):
             state.update(people_error="protocol",people_retry_at=time.monotonic()+300)
 
+    def sync_shelves(self, library):
+        # Missing optional 015 schema cannot interrupt the existing movie library.
+        if not library.owner or not all(
+            hasattr(self.client, m)
+            for m in ("pull_private_shelves", "write_private_shelves")
+        ):
+            return
+        state = self.states.setdefault(library.owner, {})
+        if state.get("shelves_retry_at", 0) > time.monotonic():
+            return
+        try:
+            if self.selected != library.owner or not self.enabled(library):
+                return
+            if library.shelves.pending():
+                snapshot = library.shelves.local_snapshot()
+                reply = self.authenticated_call(
+                    library.owner, self.client.write_private_shelves, snapshot
+                )
+                if self.selected != library.owner:
+                    return
+                outcome = library.shelves.acknowledge_write(
+                    reply, snapshot["edited_at"]
+                )
+                if outcome == "retry" or library.shelves.pending():
+                    self.wake.set()
+            else:
+                remote = self.authenticated_call(
+                    library.owner, self.client.pull_private_shelves
+                )
+                if self.selected != library.owner:
+                    return
+                outcome = library.shelves.apply_remote(remote)
+                if outcome == "bootstrap_upload":
+                    snapshot = library.shelves.local_snapshot()
+                    reply = self.authenticated_call(
+                        library.owner, self.client.write_private_shelves, snapshot
+                    )
+                    if self.selected != library.owner:
+                        return
+                    library.shelves.acknowledge_write(reply, snapshot["edited_at"])
+            state.update(shelves_error="", shelves_retry_at=0)
+        except CloudError as error:
+            if error.kind == "auth":
+                raise
+            state.update(
+                shelves_error=error.kind,
+                shelves_retry_at=time.monotonic() + max(60, error.retry_after),
+            )
+        except (ValueError, KeyError, TypeError, sqlite3.Error, OSError):
+            state.update(
+                shelves_error="protocol",
+                shelves_retry_at=time.monotonic() + 300,
+            )
+
     def run_once(self):
         if (
             not self.ready
@@ -554,16 +639,29 @@ class CloudWorkspace:
                 if library.db.query("SELECT COUNT(*) n FROM sync_outbox")[0]["n"]:
                     self.wake.set()
                     return
+                pulled_any = False
                 for _ in range(10):
                     if self.selected != owner or not self.enabled(library):
                         return
                     page = self.authenticated_call(
                         owner, self.client.pull, library.store.cursor()
                     )
+                    if page.get("changes"):
+                        pulled_any = True
                     library.store.apply_page(page)
                     if len(page["changes"]) < 25:
                         break
+                if pulled_any:
+                    try:
+                        library.catalog.hydrate_all_pending(limit=48)
+                    except Exception:
+                        pass
+                    try:
+                        library.shelves.relink_unresolved()
+                    except (ValueError, sqlite3.Error, OSError):
+                        pass
                 self.sync_people(library)
+                self.sync_shelves(library)
                 state.update(
                     message="Cloud sync is up to date.",
                     last_synced=time.time(),
@@ -627,6 +725,31 @@ class CloudWorkspace:
             if self.wake.wait(30):
                 self.wake.clear()
                 self.stopped.wait(0.75)
+
+    def social_badge_stats(self, *, force=False):
+        library = self.current()
+        owner = library.owner
+        if not owner or not getattr(self, "client", None):
+            return None
+        cache = getattr(self, "_social_badge_cache", None)
+        if cache is None:
+            cache = {}
+            self._social_badge_cache = cache
+        now = time.monotonic()
+        hit = cache.get(owner)
+        if not force and hit and hit[0] > now:
+            return hit[1]
+        try:
+            token = self.token(owner)
+            if not token:
+                return None
+            data = self.client.social_badge_stats(token)
+            result = data if isinstance(data, dict) else None
+            cache[owner] = (now + 25.0, result)
+            return result
+        except Exception:
+            cache[owner] = (now + 15.0, None)
+            return None
 
     def close(self):
         self.stopped.set()

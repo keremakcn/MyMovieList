@@ -8,13 +8,27 @@
         <img class="profile-avatar" data-profile-avatar src="{{ url_for('static',filename='avatars/' + cloud_status.profile.avatar_id + '.svg') }}" width="96" height="96" alt="{{ t('Your avatar') }}">
         <div class="profile-identity-text">
             <p class="eyebrow">{{ t('YOUR CINEMA') }}</p>
-            <h1 data-profile-name data-profile-empty="{{ t('Your space') }}">{{ cloud_status.profile.display_name or t('Your space') }}</h1>
+            <h1 class="profile-name-row"><span data-profile-name data-profile-empty="{{ t('Your space') }}">{{ cloud_status.profile.display_name or t('Your space') }}</span>{{ country_flag(cloud_status.profile.country_code, 'lg') }}</h1>
             <p class="profile-handle" data-profile-username aria-label="{{ t('Username') }}" {% if not cloud_status.username.username %}hidden{% endif %}>@{{ cloud_status.username.username or '' }}</p>
-            <p class="profile-tagline">{{ t('The films you keep close.') }}</p>
+            <div class="profile-follow-row" data-own-follow-row>
+                <a class="profile-follow-stat{{ ' is-active' if profile_view == 'follows' and request.args.get('tab') == 'followers' }}"
+                   href="{{ url_for('accounts.account', view='follows', tab='followers') }}"
+                   data-own-follower-pill>
+                    <strong data-own-follower-count>0</strong>
+                    <span data-own-follower-label>{{ t('followers') }}</span>
+                </a>
+                <a class="profile-follow-stat{{ ' is-active' if profile_view == 'follows' and request.args.get('tab') != 'followers' }}"
+                   href="{{ url_for('accounts.account', view='follows', tab='following') }}"
+                   data-own-following-pill>
+                    <strong data-own-following-count>0</strong>
+                    <span data-own-following-label>{{ t('following') }}</span>
+                </a>
+            </div>
+            <p class="profile-tagline{{ ' has-custom-bio' if cloud_status.profile.bio }}" data-profile-bio data-profile-bio-empty="{{ t('The films you keep close.') }}">{{ cloud_status.profile.bio or t('The films you keep close.') }}</p>
             <div class="profile-hero-badges">
-                <span class="profile-private" data-sharing-badge>{{ icon('profile',12) }} <span data-sharing-badge-text>{{ t(sharing_badge) }}</span></span>
+                <a class="profile-private profile-private-link profile-private-jump" href="#profile-sharing" data-sharing-badge>{{ icon('eye' if (cloud_status.sharing.is_public or cloud_status.sharing.pending == 'publish') else 'lock', 12) }} <span data-sharing-badge-text>{{ t(sharing_badge) }}</span></a>
                 {% if profile_shared_shelves %}
-                    <span class="profile-private">◈ {{ profile_shared_shelves|length }} {{ 'sergilenen raf' if ui_language == 'tr' else ('shared shelf' if profile_shared_shelves|length == 1 else 'shared shelves') }}</span>
+                    <span class="profile-private">◈ {{ profile_shared_shelves|length }} {{ t('shared shelf') if profile_shared_shelves|length == 1 else t('shared shelves') }}</span>
                 {% endif %}
                 {% if profile_people and profile_people.total %}
                     <a class="profile-private profile-private-link" href="{{ url_for('accounts.account', view='people') }}">{{ icon('heart',12) }} {{ profile_people.total }} {{ t('Favorite people')|lower }}</a>
@@ -27,6 +41,7 @@
 <nav class="profile-tabs" aria-label="{{ t('Profile sections') }}">
     <a href="{{ url_for('accounts.account') }}" {{ 'aria-current=page' if profile_view == 'showcase' }}>{{ icon('film',16) }} {{ t('My showcase') }}</a>
     <a href="{{ url_for('accounts.account',view='personal') }}" {{ 'aria-current=page' if profile_view == 'personal' }}>{{ icon('lock',14) }} {{ t('Personal overview') }}</a>
+    <a href="{{ url_for('accounts.account',view='follows') }}" {{ 'aria-current=page' if profile_view == 'follows' }}>{{ icon('users',16) }} {{ t('Following') }}<span class="tab-count" data-own-follow-tab-count hidden>0</span></a>
     <a href="{{ url_for('accounts.account',view='people') }}" {{ 'aria-current=page' if profile_view == 'people' }}>{{ icon('heart',16) }} {{ t('Favorite people') }}{% if profile_people and profile_people.total %}<span class="tab-count">{{ profile_people.total }}</span>{% endif %}</a>
 </nav>
 <div class="profile-utility">
@@ -36,8 +51,42 @@
 <aside class="profile-sync-notice" data-profile-sync-notice {% if cloud_status.state not in ['offline','waiting','attention'] %}hidden{% endif %} aria-live="polite">
     <p>{{ t('Your library stays available on this device.') }}</p><a href="{{ url_for('accounts.settings') }}">{{ t('Review account & sync') }} {{ icon('arrow',14) }}</a>
 </aside>
+{% if profile_achievements %}
+    {% set badge_tier_labels = {'bronze': t('Bronze'), 'silver': t('Silver'), 'gold': t('Gold'), 'secret': t('Secret')} %}
+    <section class="profile-badges-panel" aria-label="{{ t('Cinema Badges') }}">
+        <div class="profile-badges-head">
+            <div>
+                <h2>{{ t('Cinema Badges') }}</h2>
+                <p>{{ t('Your featured milestones from the archive.') if profile_showcase_badges else t('Unlock cinema badges as you watch, rate, and curate films.') }}</p>
+            </div>
+            <a class="secondary-button" href="{{ url_for('stats') }}#achievements">✦ {{ profile_achievements.unlocked_count }}/{{ profile_achievements.total_count }} · {{ t('All badges') }} {{ icon('arrow',14) }}</a>
+        </div>
+        {% if profile_showcase_badges %}
+            <div class="profile-badges-strip">
+                {% for badge in profile_showcase_badges %}
+                    <a class="profile-badge-chip is-tier-{{ badge.tier }}"
+                       href="{{ url_for('stats') }}#achievements"
+                       title="{{ t(badge.title) }} — {{ t(badge.description) }}">
+                        <img src="{{ url_for('static', filename='badges/' ~ badge.id ~ '.svg', v=asset_version) }}"
+                             width="44"
+                             height="44"
+                             loading="lazy"
+                             decoding="async"
+                             alt="{{ t(badge.title) }}">
+                        <span class="profile-badge-chip-meta">
+                            <strong>{{ t(badge.title) }}</strong>
+                            <small>{{ badge_tier_labels.get(badge.tier, badge.tier) }}</small>
+                        </span>
+                    </a>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </section>
+{% endif %}
 {% if profile_view == 'personal' %}
     {% include '_profile_personal.html' %}
+{% elif profile_view == 'follows' %}
+    {% include '_profile_follows.html' %}
 {% elif profile_view == 'people' %}
     {% include '_profile_people.html' %}
 {% else %}
@@ -135,8 +184,8 @@
         <section class="public-shelves-section profile-shared-shelves" aria-labelledby="own-shelves-heading">
             <div class="profile-section-heading">
                 <div>
-                    <h2 id="own-shelves-heading">{{ 'Sergilenen Raflar' if ui_language == 'tr' else 'Shared Shelves' }}</h2>
-                    <p>{{ 'Vitrininde sergilemeyi seçtiğin özel rafların.' if ui_language == 'tr' else 'The custom shelves you chose to display on your showcase.' }}</p>
+                    <h2 id="own-shelves-heading">{{ t('Shared Shelves') }}</h2>
+                    <p>{{ t('The custom shelves you chose to display on your showcase.') }}</p>
                 </div>
                 <div class="section-heading-meta">
                     <div class="view-switcher public-view-switcher" role="group" aria-label="{{ t('Library view mode') }}">
@@ -147,7 +196,7 @@
                             {{ icon('grid', 15) }}<span class="view-toggle-label">{{ t('Posters') }}</span>
                         </button>
                     </div>
-                    <a href="{{ url_for('accounts.account',flow='edit-showcase') }}">{{ 'Rafları seç' if ui_language == 'tr' else 'Edit shelves' }} {{ icon('edit',14) }}</a>
+                    <a href="{{ url_for('accounts.account',flow='edit-showcase') }}">{{ t('Edit shelves') }} {{ icon('edit',14) }}</a>
                 </div>
             </div>
             {% for sh in profile_shared_shelves %}
@@ -169,9 +218,9 @@
             <div class="profile-section-heading">
                 <div>
                     <h2 id="profile-people-preview-heading">{{ t('Favorite people') }}</h2>
-                    <p>{{ ('Açık vitrininde de görünür.' if showcase.show_people else 'Şu an yalnızca sana görünür — Vitrini Düzenle’den açabilirsin.') if ui_language == 'tr' else ('Visible on your public showcase.' if showcase.show_people else 'Private to you — enable in Edit showcase to share.') }}</p>
+                    <p>{{ t('Visible on your public showcase.') if showcase.show_people else t('Private to you — enable in Edit showcase to share.') }}</p>
                 </div>
-                <a href="{{ url_for('accounts.account', view='people') }}">{{ 'Tümünü yönet' if ui_language == 'tr' else 'Manage all' }} {{ icon('arrow',14) }}</a>
+                <a href="{{ url_for('accounts.account', view='people') }}">{{ t('Manage all') }} {{ icon('arrow',14) }}</a>
             </div>
             <div class="stats-people-grid profile-people-preview-grid">
                 {% for person in (profile_people.directors[:3] + profile_people.actors[:3])[:6] %}

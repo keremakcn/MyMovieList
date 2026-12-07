@@ -16,20 +16,51 @@
         const refreshButton = document.getElementById("refresh-recommendations");
         const refreshLabel = refreshButton.querySelector('span') || refreshButton;
         const refreshStatus = document.getElementById("recommendation-status");
-        const modeSelect = document.getElementById("discovery-mode");
-        const modeForm = modeSelect?.closest('form');
         const tuner = document.querySelector('[data-discovery-tuner]');
-        const freqMap = {familiar: '88.4 MHz', balanced: '96.2 MHz', explore: '104.8 MHz'};
+        const freqNumMap = {familiar: 88.4, balanced: 96.2, explore: 104.8};
+        const modeOrder = ['familiar', 'balanced', 'explore'];
+        let activeMode = tuner?.dataset?.activeMode || 'balanced';
+        let freqRaf = 0;
+        let tuningTimer = 0;
         let loading = false, refreshPending = false, restorePickFocus = false;
+
+        function animateFrequency(el, targetVal) {
+            if (!el || typeof targetVal !== 'number') return;
+            cancelAnimationFrame(freqRaf);
+            const currentVal = parseFloat(el.textContent);
+            const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (reduceMotion || Number.isNaN(currentVal) || Math.abs(currentVal - targetVal) < 0.05) {
+                el.textContent = targetVal.toFixed(1);
+                return;
+            }
+            const start = performance.now();
+            const duration = 440;
+            const step = now => {
+                const p = Math.min(1, (now - start) / duration);
+                const ease = 1 - Math.pow(1 - p, 3);
+                const val = currentVal + (targetVal - currentVal) * ease;
+                el.textContent = val.toFixed(1);
+                if (p < 1) freqRaf = requestAnimationFrame(step);
+                else el.textContent = targetVal.toFixed(1);
+            };
+            freqRaf = requestAnimationFrame(step);
+        }
 
         function syncTunerVisual(nextMode) {
             if (!tuner) return;
             tuner.dataset.activeMode = nextMode;
             const freqEl = tuner.querySelector('[data-tuner-freq]');
-            if (freqEl && freqMap[nextMode]) freqEl.textContent = freqMap[nextMode];
+            if (freqEl && freqNumMap[nextMode]) animateFrequency(freqEl, freqNumMap[nextMode]);
             tuner.querySelectorAll('[data-dial-mode]').forEach(btn => {
                 btn.setAttribute('aria-pressed', String(btn.dataset.dialMode === nextMode));
             });
+            if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                clearTimeout(tuningTimer);
+                tuner.classList.remove('is-tuning');
+                void tuner.offsetWidth;
+                tuner.classList.add('is-tuning');
+                tuningTimer = setTimeout(() => tuner.classList.remove('is-tuning'), 560);
+            }
         }
 
         const initialLoadingMarkup = region.innerHTML;
@@ -117,25 +148,42 @@
             }
         }
 
-        if (modeForm && modeSelect) {
-            modeSelect.addEventListener('change', () => modeForm.requestSubmit());
-            modeForm.addEventListener('submit', async event => {
-                event.preventDefault();
-                const nextMode = modeSelect.value;
-                syncTunerVisual(nextMode);
-                try {
-                    const fd = new FormData(modeForm);
-                    fd.set('ajax', '1');
-                    await read(await window.MovieListHTTP.fetch(modeForm.action, {
-                        method: 'POST',
-                        body: fd,
-                        headers: {'X-CSRF-Token': csrf, Accept: 'application/json'}
-                    }));
-                    clearRecWarm();
-                    load(false);
-                } catch (error) {
-                    refreshStatus.textContent = error.message;
+        async function selectMode(nextMode) {
+            if (!nextMode || !freqNumMap[nextMode] || nextMode === activeMode) return;
+            const prevMode = activeMode;
+            activeMode = nextMode;
+            syncTunerVisual(nextMode);
+            try {
+                const fd = new FormData();
+                fd.set('csrf_token', csrf);
+                fd.set('mode', nextMode);
+                fd.set('ajax', '1');
+                await read(await window.MovieListHTTP.fetch('/recommendations/mode', {
+                    method: 'POST',
+                    body: fd,
+                    headers: {'X-CSRF-Token': csrf, Accept: 'application/json'}
+                }));
+                clearRecWarm();
+                load(false);
+            } catch (error) {
+                activeMode = prevMode;
+                syncTunerVisual(prevMode);
+                refreshStatus.textContent = error.message;
+            }
+        }
+        if (tuner && tuner.dataset.recTunerBound !== '1') {
+            tuner.dataset.recTunerBound = '1';
+            tuner.addEventListener('click', event => {
+                const cycleBtn = event.target.closest('[data-radio-cycle]');
+                if (cycleBtn) {
+                    const curIdx = modeOrder.indexOf(activeMode);
+                    const nextMode = modeOrder[(curIdx + 1) % modeOrder.length];
+                    selectMode(nextMode);
+                    return;
                 }
+                const btn = event.target.closest('[data-dial-mode]');
+                if (!btn) return;
+                selectMode(btn.dataset.dialMode);
             });
         }
         refreshButton.addEventListener('click', () => { if (!loading) load(true); });

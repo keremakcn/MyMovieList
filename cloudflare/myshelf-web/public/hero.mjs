@@ -1,3 +1,5 @@
+import {tmdbLang} from './locales-meta.mjs';
+
 const posterPath=/^\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$/;
 export const posterDay=(now=new Date())=>now.toISOString().slice(0,10);
 export function posterPicks(results){
@@ -14,7 +16,7 @@ export async function dailyPosters(language,{pref,fetchCatalog,now=new Date()}){
   const cached=await pref(key).catch(()=>null),previous=posterPicks(cached?.films);
   if(cached?.day===day && previous.length)return {day,films:previous};
   try{
-    const response=await fetchCatalog(`catalog/trending/movie/day?language=${language==='tr'?'tr-TR':'en-US'}`);
+    const response=await fetchCatalog(`catalog/trending/movie/day?language=${tmdbLang(language)}`);
     const films=posterPicks(response.results);
     if(!films.length)throw Error('catalog_unavailable');
     const result={day,films};

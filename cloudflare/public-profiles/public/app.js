@@ -20,7 +20,10 @@
       actorsEyebrow:'PERFORMERS',actorsHeading:'Favorite Actors',actorRole:'Actor',actorOne:'actor',actorMany:'actors',
       studiosEyebrow:'PRODUCTION HOUSES',studiosHeading:'Top Studios',studioRole:'Studio',studioOne:'studio',studioMany:'studios',
       shelvesEyebrow:'CURATED SHELVES',shelvesHeading:'Shared Shelves',shelfOne:'shelf',shelfMany:'shelves',
-      viewShelf:'3D Shelf',viewPosters:'Posters',openFilm:'View film →'
+      viewShelf:'3D Shelf',viewPosters:'Posters',openFilm:'View film →',
+      navFeed:'Feed',navDiscover:'Discover',navLibrary:'My library',navStats:'Stats',navForYou:'For you',navSocial:'Social',
+      goHome:'Go to MyMovieList →',pillPublic:'✦ Public showcase',pillChosenOne:'chosen film',pillChosenMany:'chosen films',pillShelfOne:'custom shelf',pillShelfMany:'custom shelves',
+      followerOne:'follower',followerMany:'followers',followingLabel:'following'
     },
     tr:{
       loading:'Vitrin yükleniyor…',public:'HERKESE AÇIK VİTRİN',tagline:'Birkaç film. Benden bir parça.',
@@ -38,10 +41,73 @@
       actorsEyebrow:'OYUNCULAR',actorsHeading:'Favori Oyuncular',actorRole:'Oyuncu',actorOne:'oyuncu',actorMany:'oyuncu',
       studiosEyebrow:'YAPIM STÜDYOLARI',studiosHeading:'Öne Çıkan Stüdyolar',studioRole:'Stüdyo',studioOne:'stüdyo',studioMany:'stüdyo',
       shelvesEyebrow:'ÖZEL RAFLAR',shelvesHeading:'Sergilenen Raflar',shelfOne:'raf',shelfMany:'raf',
-      viewShelf:'3D Raf',viewPosters:'Afişler',openFilm:'İncele →'
+      viewShelf:'3D Raf',viewPosters:'Afişler',openFilm:'İncele →',
+      navFeed:'Akış',navDiscover:'Keşfet',navLibrary:'Kütüphanem',navStats:'İstatistikler',navForYou:'Sana özel',navSocial:'Sosyal',
+      goHome:'Ana sayfaya dön →',pillPublic:'✦ Herkese açık vitrin',pillChosenOne:'seçili film',pillChosenMany:'seçili film',pillShelfOne:'özel raf',pillShelfMany:'özel raf',
+      followerOne:'takipçi',followerMany:'takipçi',followingLabel:'takip'
     }
   };
   const el=(tag,className,text)=>{const node=document.createElement(tag); if(className)node.className=className; if(text!=null)node.textContent=text; return node;};
+  const FLAG_SHAPES={
+    TR:[['rect',{width:24,height:16,fill:'#E30A17'}],['circle',{cx:10,cy:8,r:4.2,fill:'#FFF'}],['circle',{cx:11.1,cy:8,r:3.35,fill:'#E30A17'}],['polygon',{points:'15.2,8 16.6,8.5 15.8,9.7 15.8,8.2 17.1,7.5 15.7,7.5 15.2,6.2 14.8,7.5 13.4,7.5 14.5,8.3 14.1,9.7',fill:'#FFF'}]],
+    US:[['rect',{width:24,height:16,fill:'#B22234'}],['rect',{y:2,width:24,height:2,fill:'#FFF'}],['rect',{y:6,width:24,height:2,fill:'#FFF'}],['rect',{y:10,width:24,height:2,fill:'#FFF'}],['rect',{y:14,width:24,height:2,fill:'#FFF'}],['rect',{width:11,height:9,fill:'#3C3B6E'}]],
+    GB:[['rect',{width:24,height:16,fill:'#012169'}],['path',{d:'M0,0 L24,16 M24,0 L0,16',stroke:'#FFF','stroke-width':3}],['path',{d:'M0,0 L24,16 M24,0 L0,16',stroke:'#C8102E','stroke-width':1.4}],['path',{d:'M12,0 V16 M0,8 H24',stroke:'#FFF','stroke-width':4.6}],['path',{d:'M12,0 V16 M0,8 H24',stroke:'#C8102E','stroke-width':2.6}]],
+    DE:[['rect',{width:24,height:5.4,fill:'#111'}],['rect',{y:5.3,width:24,height:5.4,fill:'#DD0000'}],['rect',{y:10.7,width:24,height:5.3,fill:'#FFCE00'}]],
+    FR:[['rect',{width:8,height:16,fill:'#0055A4'}],['rect',{x:8,width:8,height:16,fill:'#FFF'}],['rect',{x:16,width:8,height:16,fill:'#EF4135'}]],
+    IT:[['rect',{width:8,height:16,fill:'#009246'}],['rect',{x:8,width:8,height:16,fill:'#FFF'}],['rect',{x:16,width:8,height:16,fill:'#CE2B37'}]],
+    ES:[['rect',{width:24,height:16,fill:'#AA151B'}],['rect',{y:4,width:24,height:8,fill:'#F1BF00'}],['rect',{x:5,y:6,width:3,height:4,rx:.6,fill:'#AA151B'}]],
+    NL:[['rect',{width:24,height:5.4,fill:'#AE1C28'}],['rect',{y:5.3,width:24,height:5.4,fill:'#FFF'}],['rect',{y:10.7,width:24,height:5.3,fill:'#21468B'}]],
+    BE:[['rect',{width:8,height:16,fill:'#111'}],['rect',{x:8,width:8,height:16,fill:'#FAE042'}],['rect',{x:16,width:8,height:16,fill:'#ED2939'}]],
+    CH:[['rect',{width:24,height:16,fill:'#D52B1E'}],['rect',{x:10.2,y:3.5,width:3.6,height:9,fill:'#FFF'}],['rect',{x:7.5,y:6.2,width:9,height:3.6,fill:'#FFF'}]],
+    AT:[['rect',{width:24,height:5.4,fill:'#ED2939'}],['rect',{y:5.3,width:24,height:5.4,fill:'#FFF'}],['rect',{y:10.7,width:24,height:5.3,fill:'#ED2939'}]],
+    SE:[['rect',{width:24,height:16,fill:'#006AA7'}],['rect',{x:7,width:3.2,height:16,fill:'#FECC00'}],['rect',{y:6.4,width:24,height:3.2,fill:'#FECC00'}]],
+    NO:[['rect',{width:24,height:16,fill:'#BA0C2F'}],['rect',{x:6.4,width:4.4,height:16,fill:'#FFF'}],['rect',{y:5.8,width:24,height:4.4,fill:'#FFF'}],['rect',{x:7.5,width:2.2,height:16,fill:'#00205B'}],['rect',{y:6.9,width:24,height:2.2,fill:'#00205B'}]],
+    DK:[['rect',{width:24,height:16,fill:'#C60C30'}],['rect',{x:7.2,width:2.8,height:16,fill:'#FFF'}],['rect',{y:6.6,width:24,height:2.8,fill:'#FFF'}]],
+    FI:[['rect',{width:24,height:16,fill:'#FFF'}],['rect',{x:6.8,width:3.6,height:16,fill:'#003580'}],['rect',{y:6.2,width:24,height:3.6,fill:'#003580'}]],
+    PL:[['rect',{width:24,height:8,fill:'#FFF'}],['rect',{y:8,width:24,height:8,fill:'#DC143C'}]],
+    CZ:[['rect',{width:24,height:8,fill:'#FFF'}],['rect',{y:8,width:24,height:8,fill:'#D7141A'}],['polygon',{points:'0,0 11,8 0,16',fill:'#11457E'}]],
+    GR:[['rect',{width:24,height:16,fill:'#0D5EAF'}],['rect',{y:2,width:24,height:1.8,fill:'#FFF'}],['rect',{y:5.6,width:24,height:1.8,fill:'#FFF'}],['rect',{y:9.2,width:24,height:1.8,fill:'#FFF'}],['rect',{y:12.8,width:24,height:1.8,fill:'#FFF'}],['rect',{width:9.5,height:9,fill:'#0D5EAF'}],['rect',{x:3.9,width:1.7,height:9,fill:'#FFF'}],['rect',{y:3.6,width:9.5,height:1.7,fill:'#FFF'}]],
+    PT:[['rect',{width:9.5,height:16,fill:'#006600'}],['rect',{x:9.5,width:14.5,height:16,fill:'#FF0000'}],['circle',{cx:9.5,cy:8,r:3,fill:'#FFCC00'}],['circle',{cx:9.5,cy:8,r:1.8,fill:'#FF0000'}]],
+    IE:[['rect',{width:8,height:16,fill:'#169B62'}],['rect',{x:8,width:8,height:16,fill:'#FFF'}],['rect',{x:16,width:8,height:16,fill:'#FF883E'}]],
+    UA:[['rect',{width:24,height:8,fill:'#005BBB'}],['rect',{y:8,width:24,height:8,fill:'#FFD500'}]],
+    RU:[['rect',{width:24,height:5.4,fill:'#FFF'}],['rect',{y:5.3,width:24,height:5.4,fill:'#0039A6'}],['rect',{y:10.7,width:24,height:5.3,fill:'#D52B1E'}]],
+    RO:[['rect',{width:8,height:16,fill:'#002B7F'}],['rect',{x:8,width:8,height:16,fill:'#FCD116'}],['rect',{x:16,width:8,height:16,fill:'#CE1126'}]],
+    BG:[['rect',{width:24,height:5.4,fill:'#FFF'}],['rect',{y:5.3,width:24,height:5.4,fill:'#00966E'}],['rect',{y:10.7,width:24,height:5.3,fill:'#D62612'}]],
+    HU:[['rect',{width:24,height:5.4,fill:'#CD2A3E'}],['rect',{y:5.3,width:24,height:5.4,fill:'#FFF'}],['rect',{y:10.7,width:24,height:5.3,fill:'#436F4D'}]],
+    AZ:[['rect',{width:24,height:5.4,fill:'#00B5E2'}],['rect',{y:5.3,width:24,height:5.4,fill:'#EF3340'}],['rect',{y:10.7,width:24,height:5.3,fill:'#509E2F'}],['circle',{cx:11.4,cy:8,r:2,fill:'#FFF'}],['circle',{cx:12,cy:8,r:1.5,fill:'#EF3340'}],['circle',{cx:13.8,cy:8,r:.7,fill:'#FFF'}]],
+    CA:[['rect',{width:6,height:16,fill:'#FF0000'}],['rect',{x:6,width:12,height:16,fill:'#FFF'}],['rect',{x:18,width:6,height:16,fill:'#FF0000'}],['polygon',{points:'12,3.5 13.2,6.5 15.5,6.2 14,8.6 15,10 12.6,9.8 12.6,12.5 11.4,12.5 11.4,9.8 9,10 10,8.6 8.5,6.2 10.8,6.5',fill:'#FF0000'}]],
+    MX:[['rect',{width:8,height:16,fill:'#006847'}],['rect',{x:8,width:8,height:16,fill:'#FFF'}],['rect',{x:16,width:8,height:16,fill:'#CE1126'}],['circle',{cx:12,cy:8,r:1.8,fill:'#8B5A2B'}]],
+    BR:[['rect',{width:24,height:16,fill:'#009C3B'}],['polygon',{points:'12,2 21.5,8 12,14 2.5,8',fill:'#FFDF00'}],['circle',{cx:12,cy:8,r:3.4,fill:'#002776'}]],
+    AR:[['rect',{width:24,height:5.4,fill:'#74ACDF'}],['rect',{y:5.3,width:24,height:5.4,fill:'#FFF'}],['rect',{y:10.7,width:24,height:5.3,fill:'#74ACDF'}],['circle',{cx:12,cy:8,r:1.7,fill:'#F6B40E'}]],
+    JP:[['rect',{width:24,height:16,fill:'#FFF'}],['circle',{cx:12,cy:8,r:4.5,fill:'#BC002D'}]],
+    KR:[['rect',{width:24,height:16,fill:'#FFF'}],['circle',{cx:12,cy:8,r:3.8,fill:'#CD2E3A'}],['path',{d:'M8.2,8 A3.8,3.8 0 0,0 15.8,8 A1.9,1.9 0 0,1 12,8 A1.9,1.9 0 0,0 8.2,8 Z',fill:'#0047A0'}]],
+    CN:[['rect',{width:24,height:16,fill:'#DE2910'}],['polygon',{points:'4.5,3 5.2,5 7.2,5 5.6,6.1 6.2,8 4.5,6.8 2.8,8 3.4,6.1 1.8,5 3.8,5',fill:'#FFDE00'}]],
+    IN:[['rect',{width:24,height:5.4,fill:'#FF9933'}],['rect',{y:5.3,width:24,height:5.4,fill:'#FFF'}],['rect',{y:10.7,width:24,height:5.3,fill:'#138808'}],['circle',{cx:12,cy:8,r:1.8,fill:'none',stroke:'#000080','stroke-width':.8}]],
+    AU:[['rect',{width:24,height:16,fill:'#00008B'}],['rect',{width:11,height:7.5,fill:'#012169'}],['path',{d:'M5.5,0 V7.5 M0,3.75 H11',stroke:'#FFF','stroke-width':2.4}],['path',{d:'M5.5,0 V7.5 M0,3.75 H11',stroke:'#C8102E','stroke-width':1.2}],['circle',{cx:17.5,cy:5,r:1,fill:'#FFF'}],['circle',{cx:17.5,cy:11.5,r:1,fill:'#FFF'}]],
+  };
+  function makeFlagNode(code){
+    if(typeof code!=='string' || !/^[A-Z]{2}$/.test(code))return null;
+    let label=code;
+    try{label=new Intl.DisplayNames([locale],{type:'region'}).of(code) || code;}catch{}
+    const shapes=FLAG_SHAPES[code];
+    if(!shapes){
+      const pill=el('span','country-flag country-flag-lg is-code-pill',code);
+      pill.title=label; pill.setAttribute('aria-label',label);
+      return pill;
+    }
+    const wrap=el('span','country-flag country-flag-lg');
+    wrap.title=label; wrap.setAttribute('aria-label',label); wrap.setAttribute('role','img');
+    const ns='http://www.w3.org/2000/svg';
+    const svg=document.createElementNS(ns,'svg');
+    svg.setAttribute('viewBox','0 0 24 16'); svg.setAttribute('aria-hidden','true'); svg.setAttribute('focusable','false');
+    for(const [tag,attrs] of shapes){
+      const s=document.createElementNS(ns,tag);
+      for(const [k,val] of Object.entries(attrs))s.setAttribute(k,String(val));
+      svg.append(s);
+    }
+    wrap.append(svg);
+    return wrap;
+  }
   const safeImage=path=>typeof path==='string' && SAFE_IMAGE.test(path)?path:null;
   const monogram=name=>{
     const parts=String(name||'').trim().split(/\s+/).filter(Boolean);
@@ -92,9 +158,9 @@
     $(labelId).textContent=meta.eyebrow;
     $(headingId).textContent=meta.heading;
     $(countId).textContent=countLabel(items.length,meta.one,meta.many);
-    grid.replaceChildren(...items.map(person=>{
+    grid.replaceChildren(...items.map((person,idx)=>{
       const displayName=person.name||'#'+person.id;
-      const card=el('a','podium-card person-card');
+      const card=el('a','podium-card person-card'+(idx<3?' podium-rank-'+(idx+1):''));
       card.href='https://myshelf.cloud/person/'+Number(person.id);
       const avatar=el('div','person-avatar');
       const profilePath=safeImage(person.profile_path);
@@ -108,6 +174,7 @@
       }else{
         avatar.append(el('span','avatar-monogram',monogram(displayName)));
       }
+      if(idx<3)avatar.append(el('i','podium-rank-pip','#'+(idx+1)));
       const info=el('div','podium-info');
       info.append(el('strong',null,displayName),el('span',null,meta.role));
       const arrow=el('span','podium-arrow','→');
@@ -197,13 +264,14 @@
     open.append(cover,details);
     item.append(spine,open);
     item.addEventListener('click',event=>{
-      if(event.target.closest('a') && item.classList.contains('is-open'))return;
       if(!item.classList.contains('is-open')){
         event.preventDefault();
         const row=item.closest('.shelf-row-3d');
         row?.querySelectorAll('.book-card.is-open').forEach(o=>{if(o!==item)o.classList.remove('is-open');});
         item.classList.add('is-open');
+        return;
       }
+      if(!event.target.closest('a'))location.assign(href);
     });
     return item;
   }
@@ -262,31 +330,132 @@
     }
   }
 
-  function state(kind){const t=texts[locale]; $('profile').hidden=true; $('state').hidden=false; $('state-heading').textContent=t[kind]; $('state-text').textContent=t[kind+'Text']||''; $('retry').hidden=kind!=='error';}
+  function syncChrome(t){
+    document.documentElement.lang=locale;
+    $('language').textContent=locale==='tr'?'English':'Türkçe';
+    $('footer-label').textContent=t.footer;
+    if($('invite-link'))$('invite-link').textContent=t.invite;
+    $('retry').textContent=t.retry;
+    if($('state-home-link'))$('state-home-link').textContent=t.goHome;
+    const navMap=[['nav-feed',t.navFeed],['nav-discover',t.navDiscover],['nav-library',t.navLibrary],['nav-stats',t.navStats],['nav-foryou',t.navForYou],['nav-social',t.navSocial]];
+    for(const [id,label] of navMap){const node=$(id); if(node)node.textContent=label;}
+    syncViewButtons(t);
+  }
+
+  function applyProfileBackdrop(v){
+    const pageWrap=$('page-backdrop'), pageImg=$('page-backdrop-img');
+    const hero=$('profile-hero'), heroWrap=$('hero-backdrop'), heroImg=$('hero-backdrop-img');
+    const pool=[...(Array.isArray(v?.films)?v.films:[]),...((Array.isArray(v?.shelves)?v.shelves:[]).flatMap(sh=>sh.films||[]))];
+    let src=null, isPoster=false;
+    for(const f of pool){
+      const bp=safeImage(f?.backdrop_path);
+      if(bp){src='https://image.tmdb.org/t/p/w1280'+bp;break;}
+    }
+    if(!src){
+      for(const f of pool){
+        const pp=safeImage(f?.poster_path);
+        if(pp){src='https://image.tmdb.org/t/p/w500'+pp;isPoster=true;break;}
+      }
+    }
+    if(src && pageWrap && pageImg){
+      pageImg.src=src;
+      pageImg.classList.toggle('is-poster-fallback',isPoster);
+      pageWrap.hidden=false;
+      document.body.classList.add('has-cinema-backdrop');
+    }else if(pageWrap){
+      pageWrap.hidden=true;
+      document.body.classList.remove('has-cinema-backdrop');
+    }
+    if(src && hero && heroWrap && heroImg){
+      heroImg.src=src;
+      heroImg.classList.toggle('is-poster-fallback',isPoster);
+      heroWrap.hidden=false;
+      hero.classList.add('has-hero-backdrop');
+    }else if(hero && heroWrap){
+      heroWrap.hidden=true;
+      hero.classList.remove('has-hero-backdrop');
+    }
+  }
+
+  function state(kind){
+    const t=texts[locale];
+    applyProfileBackdrop(null);
+    $('profile').hidden=true;
+    $('state').hidden=false;
+    $('state-heading').textContent=t[kind];
+    $('state-text').textContent=t[kind+'Text']||'';
+    $('retry').hidden=kind!=='error';
+    if($('state-home-link'))$('state-home-link').hidden=(kind==='loading');
+  }
   function render(v){
     lastData=v;
     const t=texts[locale];
+    applyProfileBackdrop(v);
     $('state').hidden=true; $('profile').hidden=false;
-    $('name').textContent=v.display_name||t.defaultName; $('avatar').src='/u/_assets/avatars/'+v.avatar_id+'.svg';
+    const nameEl=$('name');
+    nameEl.className='profile-name-row';
+    const nameNodes=[el('span',null,v.display_name||t.defaultName)];
+    const flagNode=makeFlagNode(v.country_code);
+    if(flagNode)nameNodes.push(flagNode);
+    nameEl.replaceChildren(...nameNodes);
+    $('avatar').src='/u/_assets/avatars/'+v.avatar_id+'.svg';
     $('username').hidden=!v.username; $('username').textContent=v.username?'@'+v.username:'';
-    $('badge').textContent=t.public; $('tagline').textContent=t.tagline;
+    const followRow=$('follow-row');
+    if(followRow){
+      if(v.follow_counts && Number.isSafeInteger(v.follow_counts.followers) && Number.isSafeInteger(v.follow_counts.following)){
+        const fmt=n=>{try{return new Intl.NumberFormat(locale==='tr'?'tr-TR':'en-US').format(n);}catch{return String(n);}};
+        const fItem=el('span','profile-follow-stat');
+        fItem.append(el('strong',null,fmt(v.follow_counts.followers)),el('span',null,v.follow_counts.followers===1?t.followerOne:t.followerMany));
+        const iItem=el('span','profile-follow-stat');
+        iItem.append(el('strong',null,fmt(v.follow_counts.following)),el('span',null,t.followingLabel));
+        followRow.replaceChildren(fItem,iItem);
+        followRow.hidden=false;
+      }else{
+        followRow.replaceChildren();
+        followRow.hidden=true;
+      }
+    }
+    $('badge').textContent='MYMOVIELIST · '+t.public;
+    $('tagline').textContent=v.bio||t.tagline;
+    $('tagline').classList.toggle('has-custom-bio',Boolean(v.bio));
+    const badges=$('hero-badges');
+    if(badges){
+      const pills=[el('span','hero-pill',t.pillPublic)];
+      if(v.films.length)pills.push(el('span','hero-pill','🎬 '+countLabel(v.films.length,t.pillChosenOne,t.pillChosenMany)));
+      const shelfCount=(Array.isArray(v.shelves)?v.shelves.filter(sh=>sh?.films?.length):[]).length;
+      if(shelfCount)pills.push(el('span','hero-pill','◈ '+countLabel(shelfCount,t.pillShelfOne,t.pillShelfMany)));
+      badges.replaceChildren(...pills);
+    }
     $('selection-label').textContent=t.selection; $('selection-heading').textContent=t.heading;
     $('selection-count').textContent=countLabel(v.films.length,t.filmOne,t.films);
-    syncViewButtons(t);
-    $('privacy').textContent=t.privacy; if($('invite-link'))$('invite-link').textContent=t.invite;
+    syncChrome(t);
+    $('privacy').textContent=t.privacy;
     $('empty').textContent=t.empty; $('empty').hidden=Boolean(v.films.length || (v.shelves && v.shelves.length));
     renderFilmCollection($('films'),v.films,t,featuredMode);
     renderShelves(v.shelves,t);
     $('counts').hidden=!v.counts; $('counts').replaceChildren();
-    if(v.counts) ['total','watched','favorites','watchlist'].forEach((key,i)=>{const stat=el('div','stat'); stat.append(el('strong',null,v.counts[key]),el('span',null,t.counts[i])); $('counts').append(stat);});
+    if(v.counts) ['total','watched','favorites','watchlist'].forEach((key,i)=>{const stat=el('div','stat stat-tone-'+key); stat.append(el('span',null,t.counts[i]),el('strong',null,v.counts[key])); $('counts').append(stat);});
     renderPeople('directors-section','directors-label','directors-heading','directors-count','directors',v.favorite_directors,{eyebrow:t.directorsEyebrow,heading:t.directorsHeading,role:t.directorRole,one:t.directorOne,many:t.directorMany});
     renderPeople('actors-section','actors-label','actors-heading','actors-count','actors',v.favorite_actors,{eyebrow:t.actorsEyebrow,heading:t.actorsHeading,role:t.actorRole,one:t.actorOne,many:t.actorMany});
     renderStudios(v.top_studios,t);
   }
-  async function load(){controller?.abort(); controller=new AbortController(); const run=++epoch; const t=texts[locale]; document.documentElement.lang=locale; $('language').textContent=locale==='tr'?'English':'Türkçe'; $('footer-label').textContent=t.footer; if($('invite-link'))$('invite-link').textContent=t.invite; $('retry').textContent=t.retry; syncViewButtons(t);
-    const match=location.pathname.match(/^\/u\/([a-z][a-z0-9_]{2,23}|[0-9a-f-]{36})$/i); if(!match){state('home');return;}state('loading');
-    try{const response=await fetch('/u/_api/'+match[1].toLowerCase()+'?language='+locale,{cache:'no-store',signal:controller.signal}); if(run!==epoch)return; if(response.status===404){state('missing');return;}if(!response.ok)throw Error('Unavailable'); const value=await response.json(); if(run===epoch)render(value);}
-    catch(error){if(error.name!=='AbortError' && run===epoch)state('error');}
+  async function load({silent=false}={}){
+    controller?.abort(); controller=new AbortController();
+    const run=++epoch; const t=texts[locale];
+    syncChrome(t);
+    const match=location.pathname.match(/^\/u\/([a-z][a-z0-9_]{2,23}|[0-9a-f-]{36})$/i);
+    if(!match){state('home');return;}
+    if(!silent || !lastData)state('loading');
+    try{
+      const response=await fetch('/u/_api/'+match[1].toLowerCase()+'?language='+locale,{cache:'no-store',signal:controller.signal});
+      if(run!==epoch)return;
+      if(response.status===404){lastData=null;state('missing');return;}
+      if(!response.ok)throw Error('Unavailable');
+      const value=await response.json();
+      if(run===epoch)render(value);
+    }catch(error){
+      if(error.name!=='AbortError' && run===epoch && (!silent || !lastData))state('error');
+    }
   }
   ['view-featured-posters','view-featured-shelf','view-shelves-shelf','view-shelves-posters'].forEach(id=>{
     $(id)?.addEventListener('click',event=>{
@@ -301,7 +470,9 @@
       document.querySelectorAll('.book-card.is-open').forEach(el=>el.classList.remove('is-open'));
     }
   });
-  $('language').addEventListener('click',()=>{locale=locale==='tr'?'en':'tr';load();}); $('retry').addEventListener('click',load);
-  window.addEventListener('pageshow',load); window.addEventListener('pagehide',()=>controller?.abort());
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)load();});
+  $('language').addEventListener('click',()=>{locale=locale==='tr'?'en':'tr';load({silent:Boolean(lastData)});});
+  $('retry').addEventListener('click',()=>load());
+  window.addEventListener('pageshow',()=>{if(!lastData)load();});
+  window.addEventListener('pagehide',()=>controller?.abort());
+  load();
 })();

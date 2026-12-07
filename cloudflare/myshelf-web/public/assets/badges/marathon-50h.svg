@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="50 Hours in the Dark">
+<defs>
+  <linearGradient id="b-m5-rim" x1="18%" y1="3%" x2="82%" y2="97%">
+    <stop stop-color="#f5f8ff"/>
+    <stop offset=".19" stop-color="#dce5f4"/>
+    <stop offset=".37" stop-color="#95a4c2"/>
+    <stop offset=".51" stop-color="#53617d"/>
+    <stop offset=".66" stop-color="#c8d3e7"/>
+    <stop offset=".83" stop-color="#8998b5"/>
+    <stop offset="1" stop-color="#434f6b"/>
+  </linearGradient>
+  <linearGradient id="b-m5-lip" x1="18%" y1="0%" x2="80%" y2="100%">
+    <stop stop-color="#283246"/>
+    <stop offset=".4" stop-color="#55617b"/>
+    <stop offset=".7" stop-color="#96a5c1"/>
+    <stop offset="1" stop-color="#e0e8f8"/>
+  </linearGradient>
+  <linearGradient id="b-m5-silver" x1="23%" y1="0%" x2="73%" y2="100%">
+    <stop stop-color="#f5f8ff"/>
+    <stop offset=".3" stop-color="#d6e0f1"/>
+    <stop offset=".5" stop-color="#95a4c2"/>
+    <stop offset=".7" stop-color="#c5d0e3"/>
+    <stop offset="1" stop-color="#434f6b"/>
+  </linearGradient>
+  <linearGradient id="b-m5-obsidian" x1="35%" y1="0%" x2="60%" y2="100%">
+    <stop stop-color="#242d42"/>
+    <stop offset=".26" stop-color="#344057"/>
+    <stop offset=".4" stop-color="#20283a"/>
+    <stop offset="1" stop-color="#0b0e18"/>
+  </linearGradient>
+  <linearGradient id="b-m5-barrel" x1="0" y1="0" x2="0" y2="1">
+    <stop stop-color="#65748f"/>
+    <stop offset=".2" stop-color="#f5f8ff"/>
+    <stop offset=".4" stop-color="#8d9cb7"/>
+    <stop offset=".6" stop-color="#333e54"/>
+    <stop offset=".8" stop-color="#697892"/>
+    <stop offset="1" stop-color="#242c3e"/>
+  </linearGradient>
+  <radialGradient id="b-m5-bg" cx="39%" cy="43%" r="67%">
+    <stop stop-color="#141b2e"/>
+    <stop offset=".6" stop-color="#101626"/>
+    <stop offset="1" stop-color="#090c16"/>
+  </radialGradient>
+  <linearGradient id="b-m5-beam" gradientUnits="userSpaceOnUse" x1="19" y1="0" x2="83" y2="0">
+    <stop stop-color="#fff9e0" stop-opacity=".96"/>
+    <stop offset=".24" stop-color="#f4d889" stop-opacity=".79"/>
+    <stop offset=".68" stop-color="#e8eefc" stop-opacity=".52"/>
+    <stop offset="1" stop-color="#e8eefc" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="b-m5-ray" gradientUnits="userSpaceOnUse" x1="19" y1="0" x2="79" y2="0">
+    <stop stop-color="#fff9e0"/>
+    <stop offset=".45" stop-color="#ffeabc" stop-opacity=".63"/>
+    <stop offset="1" stop-color="#e8eefc" stop-opacity="0"/>
+  </linearGradient>
+  <radialGradient id="b-m5-glass" cx="36%" cy="40%" r="70%">
+    <stop stop-color="#fff"/>
+    <stop offset=".5" stop-color="#fff9e0"/>
+    <stop offset="1" stop-color="#f4d889"/>
+  </radialGradient>
+  <clipPath id="b-m5-inner"><circle cx="80" cy="80" r="62"/></clipPath>
+  <g id="b-m5-clasp">
+    <path d="M73 10.1 77 9.5 78 8.5H82L83 9.5 87 10.1 84 12 82.7 12.1 81.7 15H78.3L77.3 12.1 76 12Z" fill="url(#b-m5-silver)" stroke="#49546b" stroke-width=".6"/>
+    <path d="M76.6 10.5H83.4M79 12H81" fill="none" stroke="#f5f8ff" stroke-width=".8"/>
+  </g>
+  <g id="b-m5-score" fill="none" stroke-linecap="round">
+    <path d="M77.4 9.9 77.6 14.7M80 10.9V14M82.6 9.9 82.4 14.7" stroke="#526079" stroke-width=".8"/>
+    <path d="m78.3 10 .1 4.2m5-4.2-.2 4.2" stroke="#edf3ff" stroke-width=".5"/>
+  </g>
+  <path id="b-m5-slot" d="M-6.6-7.7Q0-12.2 6.6-7.7Q7.4-6.8 6.4-5.7L3-3.2Q2.3-2.7 1.6-3.1Q0-4-1.6-3.1Q-2.3-2.7-3-3.2L-6.4-5.7Q-7.4-6.8-6.6-7.7Z" fill="#111727" stroke="#e0e8f8" stroke-width=".5"/>
+  <g id="b-m5-reel">
+    <circle r="14.8" fill="#080b13"/>
+    <circle r="14.1" fill="url(#b-m5-silver)" stroke="#e2eaf8" stroke-width=".7"/>
+    <circle r="12.4" fill="#374158"/>
+    <circle r="11.5" fill="url(#b-m5-silver)"/>
+    <use href="#b-m5-slot"/>
+    <use href="#b-m5-slot" transform="rotate(120)"/>
+    <use href="#b-m5-slot" transform="rotate(240)"/>
+    <path d="M-12.6-3.8A13.2 13.2 0 0 1-3.6-12.7" fill="none" stroke="#fff" stroke-width="1" stroke-linecap="round"/>
+    <circle r="2.8" fill="#455069"/>
+    <circle r="1.9" fill="url(#b-m5-glass)" stroke="#a38d66" stroke-width=".5"/>
+  </g>
+  <path id="b-m5-glint" d="M0-3.4 .6-.7 2.8 0 .6.6 0 3.4-.6.6-2.8 0-.6-.7Z" fill="#fff7db"/>
+</defs>
+<circle cx="80" cy="80" r="74" fill="url(#b-m5-rim)"/>
+<circle cx="80" cy="80" r="72.4" fill="url(#b-m5-lip)"/>
+<circle cx="80" cy="80" r="71.1" fill="url(#b-m5-rim)"/>
+<circle cx="80" cy="80" r="66.2" fill="none" stroke="#e2eaf9" stroke-width=".7"/>
+<circle cx="80" cy="80" r="65.1" fill="url(#b-m5-lip)"/>
+<circle cx="80" cy="80" r="63.2" fill="#20283a"/>
+<path d="M13 51A73 73 0 0 1 61.2 9.5" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.1" stroke-linecap="round"/>
+<use href="#b-m5-clasp"/>
+<use href="#b-m5-clasp" transform="rotate(90 80 80)"/>
+<use href="#b-m5-clasp" transform="rotate(180 80 80)"/>
+<use href="#b-m5-clasp" transform="rotate(270 80 80)"/>
+<use href="#b-m5-score" transform="rotate(45 80 80)"/>
+<use href="#b-m5-score" transform="rotate(135 80 80)"/>
+<use href="#b-m5-score" transform="rotate(225 80 80)"/>
+<use href="#b-m5-score" transform="rotate(315 80 80)"/>
+<g clip-path="url(#b-m5-inner)">
+  <circle cx="80" cy="80" r="62" fill="url(#b-m5-bg)"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M23.3 65.4A58.5 58.5 0 0 1 66.8 23" stroke="#293349" stroke-width=".8"/>
+    <path d="M32 113A58.3 58.3 0 0 0 134.9 99.6M38.2 116.9A55.8 55.8 0 0 0 129.7 105.4" stroke="#30394d" stroke-width="1"/>
+    <path d="m72 134 4.4-2.4H84l4.4 2.4M75 136l2.6-1.5h5.2l2.6 1.5" stroke="#465168" stroke-width=".8"/>
+  </g>
+  <g transform="translate(72 91) rotate(-27)">
+    <path d="M19-4.8 90-37V29L19 4.8Z" fill="url(#b-m5-beam)"/>
+    <path d="M19-3.8 88-25V19L19 3.9Z" fill="url(#b-m5-ray)" opacity=".77"/>
+    <path d="M19-1.7 84-12 84 6 19 2Z" fill="url(#b-m5-ray)" opacity=".68"/>
+    <path d="m22-3 56-16-46 14.2Zm1 5L81 13 39 6Zm7-2 45-4-37 4.2Z" fill="#fff9e0" opacity=".32"/>
+    <g fill="#ffebba">
+      <circle cx="31" cy="-3.8" r=".7"/>
+      <circle cx="37.5" cy="5.3" r=".5"/>
+      <circle cx="46" cy="-11.1" r="1.1" opacity=".61"/>
+      <circle cx="49.8" cy="2.1" r=".6"/>
+      <circle cx="54.1" cy="-4" r=".8"/>
+      <circle cx="57.7" cy="10.6" r="1.2" opacity=".45"/>
+      <circle cx="66" cy="-16.4" r=".8"/>
+      <circle cx="69" cy="2.7" r=".5"/>
+      <circle cx="61.7" cy="-8.4" r=".4"/>
+    </g>
+    <use href="#b-m5-glint" transform="translate(38 -4.4) rotate(27) scale(.7)"/>
+    <use href="#b-m5-glint" transform="translate(52.2 6.6) rotate(27) scale(.8)"/>
+    <use href="#b-m5-glint" transform="translate(60.6 -12.6) rotate(27)"/>
+    <use href="#b-m5-glint" transform="translate(69 9.3) rotate(27) scale(.5)"/>
+  </g>
+  <path d="M46 106.4 58.1 104 59.4 110.5 56.2 114H49l-3.4-3.3Z" fill="url(#b-m5-barrel)" stroke="#0c101b" stroke-width="1.2"/>
+  <path d="M48 113h10l2 4.8 7.4 5.5H41.1l5.8-6Z" fill="url(#b-m5-obsidian)" stroke="#9aa7be" stroke-width="1.1"/>
+  <path d="m50.4 114.7-3.8 6.8m8.7-6.8 4.4 6.8" stroke="#aab7ce" stroke-width="1.3"/>
+  <path d="M42.2 122h22.6l2.5 2.5H71l2.2 3.5H39l1.2-3.5h1.2Z" fill="url(#b-m5-barrel)" stroke="#222b3c" stroke-width=".8"/>
+  <path d="M41.6 125.1h28.8" stroke="#d3ddef" stroke-width=".8"/>
+  <path d="M31.4 80.6Q26.7 85.5 32.6 93.4M68.6 62.1C78.2 65.4 77.8 74.9 73.4 80.3Q70.7 84 72 88" fill="none" stroke="#738098" stroke-width="1.6"/>
+  <path d="M69 62.1Q77.5 66.6 75.8 74.7" fill="none" stroke="#e0e6f1" stroke-width=".6"/>
+  <path d="m37.4 81.2 4.2 13.4L48 92 41.4 78Zm19.2-10.5 1.8 18.6 7.2-1.3-4.3-18.1Z" fill="url(#b-m5-barrel)" stroke="#222a3a" stroke-width="1.1"/>
+  <g transform="translate(72 91) rotate(-27)">
+    <path d="M-5-7.4H5.4l2.3 2h6.1L18-7h2V7h-2l-4.2-1.6H7.7l-2.3 2H-5Z" fill="url(#b-m5-barrel)" stroke="#080c15" stroke-width="1.3"/>
+    <path d="M5-7v14m9-12.6V5.6" stroke="#303b51" stroke-width="1.5"/>
+    <path d="M7.2-5v10m9.3-11.1V6.1" stroke="#d5def0" stroke-width="1"/>
+    <ellipse cx="20" rx="3.1" ry="7" fill="#56627b" stroke="#e0e9f9" stroke-width=".9"/>
+    <ellipse cx="20.6" rx="2.2" ry="5.7" fill="url(#b-m5-glass)"/>
+  </g>
+  <path d="m28.4 94.2 3.5-5.3 32.9-7.1 5.9 2.1 4.3 6.6.1 10.2-3.6 4.1-34.7 7.4-5.8-3.7Z" fill="url(#b-m5-obsidian)" stroke="url(#b-m5-silver)" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="m31.8 89.7 33-7 4.5 1.6-33.9 7.4Z" fill="#a6b3ca"/>
+  <path d="m66.5 85.8 4.4-1.1 3.4 6.2v9.7l-3 3.5-2.3.5Z" fill="#111725"/>
+  <path d="m32.4 94.3 27.8-6 3.2 2.4-31 6.6Zm1 4.6 25-5.3 2.3 2-27 5.7Zm.9 4.2 20.6-4.4 2 1.8-22.2 4.7Z" fill="url(#b-m5-silver)"/>
+  <path d="m36.4 109.2 31.8-6.7" stroke="#71809b" fill="none" stroke-width=".9"/>
+  <circle cx="65.6" cy="95.9" r="2.2" fill="#090d16" stroke="#9c8b71" stroke-width=".7"/>
+  <circle cx="65.6" cy="95.9" r="1.3" fill="#f1ba65"/>
+  <use href="#b-m5-reel" transform="translate(39.7 79.2) rotate(-18) scale(.8)"/>
+  <use href="#b-m5-reel" transform="translate(59.6 69.5) rotate(12)"/>
+</g>
+</svg>

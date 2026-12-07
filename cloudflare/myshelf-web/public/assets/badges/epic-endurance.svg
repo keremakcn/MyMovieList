@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Epic Endurance">
+<defs>
+  <linearGradient id="b-ep-rim" x1="12%" y1="4%" x2="84%" y2="96%">
+    <stop stop-color="#ebd0ff"/>
+    <stop offset="17%" stop-color="#ae90e8"/>
+    <stop offset="32%" stop-color="#3a1d6b"/>
+    <stop offset="47%" stop-color="#8b5cf6"/>
+    <stop offset="58%" stop-color="#301847"/>
+    <stop offset="79%" stop-color="#190f2e"/>
+    <stop offset="92%" stop-color="#7956a9"/>
+    <stop offset="100%" stop-color="#3a1d6b"/>
+  </linearGradient>
+  <linearGradient id="b-ep-bevel" x2="88%" y2="100%">
+    <stop stop-color="#352043"/>
+    <stop offset="24%" stop-color="#775392"/>
+    <stop offset="45%" stop-color="#21152f"/>
+    <stop offset="67%" stop-color="#53347a"/>
+    <stop offset="84%" stop-color="#9789d7"/>
+    <stop offset="100%" stop-color="#382445"/>
+  </linearGradient>
+  <linearGradient id="b-ep-lip" x1="25%" y1="0%" x2="69%" y2="100%">
+    <stop stop-color="#fff2c6"/>
+    <stop offset="25%" stop-color="#f5d388"/>
+    <stop offset="48%" stop-color="#9b6c26"/>
+    <stop offset="72%" stop-color="#e4bc76"/>
+    <stop offset="87%" stop-color="#fff2c6"/>
+    <stop offset="100%" stop-color="#9b6c26"/>
+  </linearGradient>
+  <radialGradient id="b-ep-dish" cx="49%" cy="31%" r="73%">
+    <stop stop-color="#302044"/>
+    <stop offset="47%" stop-color="#18102c"/>
+    <stop offset="100%" stop-color="#090612"/>
+  </radialGradient>
+  <linearGradient id="b-ep-aurora" x1="0%" y1="85%" x2="100%" y2="12%">
+    <stop stop-color="#5eead4" stop-opacity=".1"/>
+    <stop offset="18%" stop-color="#5eead4"/>
+    <stop offset="36%" stop-color="#a78bfa"/>
+    <stop offset="54%" stop-color="#d8b4fe" stop-opacity=".2"/>
+    <stop offset="75%" stop-color="#e879f9"/>
+    <stop offset="100%" stop-color="#a78bfa" stop-opacity=".2"/>
+  </linearGradient>
+  <radialGradient id="b-ep-halo">
+    <stop stop-color="#f5d388" stop-opacity=".1"/>
+    <stop offset="43%" stop-color="#ffd98a" stop-opacity=".2"/>
+    <stop offset="56%" stop-color="#ffc962" stop-opacity=".5"/>
+    <stop offset="74%" stop-color="#e5a149" stop-opacity=".2"/>
+    <stop offset="100%" stop-color="#e5a149" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="b-ep-reel" x1="18%" y1="0%" x2="79%" y2="100%">
+    <stop stop-color="#fff8d6"/>
+    <stop offset="26%" stop-color="#f5d388"/>
+    <stop offset="48%" stop-color="#c08422"/>
+    <stop offset="65%" stop-color="#ffe4a1"/>
+    <stop offset="83%" stop-color="#e5b258"/>
+    <stop offset="100%" stop-color="#784b0e"/>
+  </linearGradient>
+  <linearGradient id="b-ep-face" x1="32%" y1="0%" x2="62%" y2="100%">
+    <stop stop-color="#e0d6ff"/>
+    <stop offset="23%" stop-color="#c4b5fd"/>
+    <stop offset="54%" stop-color="#8b5cf6"/>
+    <stop offset="100%" stop-color="#382260"/>
+  </linearGradient>
+  <radialGradient id="b-ep-glass">
+    <stop offset="77%" stop-color="#090612" stop-opacity="0"/>
+    <stop offset="100%" stop-color="#090612" stop-opacity=".5"/>
+  </radialGradient>
+  <clipPath id="b-ep-clip"><circle cx="80" cy="80" r="60.5"/></clipPath>
+</defs>
+<circle cx="80" cy="80" r="74" fill="url(#b-ep-rim)"/>
+<circle cx="80" cy="80" r="73.1" fill="none" stroke="#ebd0ff" stroke-opacity=".6" stroke-width=".6"/>
+<circle cx="80" cy="80" r="69.9" fill="url(#b-ep-bevel)"/>
+<circle cx="80" cy="80" r="65.6" fill="none" stroke="#211329" stroke-width="1"/>
+<g fill="#e7caff">
+  <path d="M72 11 80 6.6 80 11.5 77.9 14.6Z"/>
+  <path d="m149 72 4.4 8-4.9 0-3.1-2.1Z" opacity=".7"/>
+  <path d="m88 149-8 4.4v-4.9l2.1-3.1Z" opacity=".8"/>
+  <path d="m11 88-4.4-8h4.9l3.1 2.1Z" opacity=".7"/>
+</g>
+<path d="m80 6.6 8 4.4-10.1 3.6 2.1-3.1Zm73.4 73.4-4.4 8-3.6-10.1 3.1 2.1ZM80 153.4l-8-4.4 10.1-3.6-2.1 3.1ZM6.6 80l4.4-8 3.6 10.1-3.1-2.1Z" fill="#74529c"/>
+<path d="M19.2 49.2A68.2 68.2 0 0 1 49.2 19.2M110.8 140.8a68.2 68.2 0 0 0 30-30" fill="none" stroke="#dfc3ff" stroke-width=".8" opacity=".7"/>
+<circle cx="80" cy="80" r="63.6" fill="#221527"/>
+<circle cx="80" cy="80" r="63" fill="url(#b-ep-lip)"/>
+<g clip-path="url(#b-ep-clip)">
+  <circle cx="80" cy="80" r="60.5" fill="url(#b-ep-dish)"/>
+  <g fill="url(#b-ep-aurora)">
+    <path d="M12 79C34 77 33 45 55 42S89 56 110 39Q127 24 146 30V42C120 36 120 59 96 56S58 37 45 60S26 85 12 88Z" opacity=".3"/>
+    <path d="M14 80C36 74 35 48 54 44S87 57 107 46S124 28 144 33C121 33 122 48 105 52S77 49 65 47C40 43 43 74 14 83Z" opacity=".8"/>
+    <path d="M17 91C36 79 42 58 55 59S75 70 95 69S122 48 146 55C124 55 119 76 95 74S66 59 54 63S34 85 17 94Z" opacity=".4"/>
+  </g>
+  <path d="M23 77C38 67 39 49 53 45M103 52C119 48 122 36 134 34" fill="none" stroke="url(#b-ep-aurora)" stroke-width=".8"/>
+  <g fill="#eee4ff">
+    <path d="m47 34 .7 3.3 2.7.7-2.7.7L47 42l-.7-3.3-2.7-.7 2.7-.7Zm69 24 .6 2.7 2.3.6-2.3.6-.6 2.7-.6-2.7-2.3-.6 2.3-.6Z"/>
+    <circle cx="59" cy="32" r=".8"/><circle cx="38" cy="54" r=".6"/>
+    <circle cx="30" cy="74" r=".9"/><circle cx="57" cy="68" r=".7"/>
+    <circle cx="69.8" cy="53.7" r=".7"/><circle cx="97" cy="32" r=".6"/>
+    <circle cx="110" cy="40" r=".9"/><circle cx="104" cy="61" r=".6"/>
+    <circle cx="127" cy="67" r=".8"/><circle cx="118" cy="74" r=".5"/>
+  </g>
+  <circle cx="80" cy="57" r="34" fill="url(#b-ep-halo)"/>
+  <path d="M77.3 23.6C72.5 29.1 76.1 36.2 82.9 35.4C85.1 35.2 87 34 88.8 31.9C87.3 37 82.2 39.1 77.7 37.3C72 35.1 71.1 27.8 77.3 23.6Z" fill="url(#b-ep-lip)"/>
+  <path d="m87 24 .8 3.2 2.5.8-2.5.8L87 32l-.8-3.2-2.5-.8 2.5-.8Z" fill="#fff7d6"/>
+  <path fill="url(#b-ep-reel)" fill-rule="evenodd" stroke="#593710" stroke-width=".7" d="M99 57a19 19 0 1 1-38 0 19 19 0 1 1 38 0ZM84.3 46.4a4.3 4.3 0 1 1-8.6 0 4.3 4.3 0 1 1 8.6 0ZM94.5 53.7a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 1 1 8.8 0ZM90.6 65.6a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 1 1 8.8 0ZM78.2 65.6a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 1 1 8.8 0ZM74.3 53.7a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 1 1 8.8 0Z"/>
+  <circle cx="80" cy="57" r="18.4" fill="none" stroke="#ffedb8" stroke-width="1"/>
+  <circle cx="80" cy="57" r="16.6" fill="none" stroke="#855419" stroke-width=".6"/>
+  <circle cx="80" cy="57" r="3.3" fill="#ffedbe" stroke="#b57d28" stroke-width=".8"/>
+  <circle cx="80" cy="57" r="1.5" fill="#533518"/>
+  <path d="m12 112 19-15 12-15 7 9 6 4 11-12 3 1 10-12 10 12 3-1 11 12 6-4 7-9 12 15 19 15v36H12Z" fill="#1f133b"/>
+  <path d="m14 112 17-15 12-15-5 19-11 7-6 12Zm103-30-1 12-10 14 4-17Z" fill="#9074ba"/>
+  <path d="m43 82 7 9 6 4-14 17-4-11Zm74 0 12 15 17 14-18-5-12-12Z" fill="#492f69"/>
+  <path d="m22 127 34-32 11-12 3 1 10-12-6 21 3 6-14 17 2 7-23 18Z" fill="url(#b-ep-face)"/>
+  <path d="m80 72 10 12 3-1 11 12 35 33-30 13-32-42-3-6Z" fill="#2c1a54"/>
+  <path d="m80 72 5 16 11 11-3-16-3 1Z" fill="#7853af"/>
+  <path d="m80 72-6 21-12 14 5-17-18 20 18-27 3 1Z" fill="#c4b5fd"/>
+  <path d="m74 93 3 6-14 17 2 7-17 14 7-22Z" fill="#6d28d9"/>
+  <path d="m77 99 11 7 9 24 12 11-28 6-16-24-2-7Z" fill="#32204e"/>
+  <path d="m80 72 5 16 11 11-4 3 22 22-26-18-11-7-3-6Z" fill="#1f133b"/>
+  <path d="m96 99 8-4 24 22-15-8 1 15-22-22Z" fill="#4e3474"/>
+  <path d="m16 117 14-8 13 3-10 12 16-7-8 14 24-8 16 24H16Zm132-5-20-6-7 11-12-4 5 11-17-4 12 21 39 6Z" fill="#120b24"/>
+  <path d="m55 97 12-14 3 1 10-12-5.3 20.8 2.3 6.2-9.5 11.8" fill="none" stroke="#f9e1ac" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="m80 72 10 12 3-1 8 9M34 94l9-12-2 8m68 3 8-11 6 8" fill="none" stroke="#dcd0f7" stroke-width=".8"/>
+  <circle cx="80" cy="80" r="60.5" fill="url(#b-ep-glass)"/>
+  <path d="M25.4 67.8A56.8 56.8 0 0 1 57.6 28.3C42.6 36.4 31.6 49.4 25.4 67.8Z" fill="#f5e8ff" opacity=".6"/>
+</g>
+</svg>

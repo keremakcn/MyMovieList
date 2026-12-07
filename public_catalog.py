@@ -24,10 +24,15 @@ def present_public_movies(library, picks, locale, title_language="original"):
     def load(mid):
         try:
             details = library.catalog.details(mid)
-            if details.get("original_language") == "tr" or (
-                locale == "tr" and title_language == "localized"
+            if (
+                locale != "en"
+                and library.catalog.background
+                and (
+                    details.get("original_language") == locale
+                    or title_language == "localized"
+                )
             ):
-                library.catalog.turkish_poster(mid)
+                library.catalog.localized_poster(mid, locale)
         except (TMDBError, ValueError, TypeError):
             details = {
                 "tmdb_id": mid,

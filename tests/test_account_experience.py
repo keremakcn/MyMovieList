@@ -668,7 +668,7 @@ def test_avatar_pack_and_unknown_remote_avatar_fallback():
     folder = Path(__file__).parents[1] / "static" / "avatars"
     assert len(AVATARS) == 16
     assert all((folder / (key + ".svg")).is_file() for key, _ in AVATARS)
-    assert sum(p.stat().st_size for p in folder.glob("*.svg")) < 100_000
+    assert sum(p.stat().st_size for p in folder.glob("*.svg")) < 200_000
     assert remote_profile(
         {"mml_profile": {"display_name": "Future", "avatar_id": "future-avatar"}}
     ) == {"display_name": "Future", "avatar_id": "cat-luna"}

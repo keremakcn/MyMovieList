@@ -350,7 +350,7 @@
     border: 1px solid rgba(235, 208, 150, 0.38);
 }
 .social-activity-person strong { overflow-wrap: anywhere; }
-.social-activity-person span {
+.social-activity-person span:not(.country-flag) {
     font-family: var(--font-mono);
     font-size: 0.68rem;
     color: var(--muted);
@@ -616,3 +616,205 @@
     .social-activity-poster { width: 68px; height: 102px; }
     .public-showcase-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 }
+
+/* Inline Community Post / Review Translation */
+.review-translate-wrap {
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+}
+.review-translate-wrap[hidden] {
+    display: none;
+}
+.review-translate-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    min-height: 26px;
+    border-radius: 999px;
+    border: 1px solid rgba(202, 183, 255, 0.22);
+    background: rgba(202, 183, 255, 0.08);
+    color: #cfc0ff;
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.2;
+    box-shadow: none;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.review-translate-btn:hover:not(:disabled) {
+    background: rgba(202, 183, 255, 0.16);
+    border-color: rgba(202, 183, 255, 0.42);
+    color: #fff;
+    box-shadow: none;
+    transform: none;
+}
+.review-translate-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+.review-translate-ico {
+    font-size: 0.82rem;
+    line-height: 1;
+}
+.review-translated-box {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 11px;
+    border: 1px solid rgba(202, 183, 255, 0.18);
+    border-left: 3px solid #c9b6ff;
+    background: rgba(188, 166, 255, 0.07);
+}
+.review-translated-box[hidden] {
+    display: none;
+}
+.review-translated-meta {
+    margin: 0 0 4px;
+    font-size: 0.71rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: rgba(206, 192, 252, 0.85);
+}
+.review-translated-meta.is-same {
+    margin: 0;
+    font-weight: 600;
+    color: rgba(196, 192, 220, 0.78);
+}
+.review-translated-text {
+    margin: 0;
+    font-size: 0.91rem;
+    line-height: 1.5;
+    color: #f3f0fc;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* Inline First-Post Welcome Composer on /feed (Desktop & Android) */
+.feed-composer-card.is-first-post-welcome {
+    position: relative;
+    scroll-margin-top: 84px;
+    background: radial-gradient(ellipse 88% 75% at 0% 0%, rgba(196, 177, 255, 0.17), transparent 62%),
+                radial-gradient(ellipse 68% 75% at 100% 100%, rgba(229, 199, 135, 0.12), transparent 62%),
+                rgba(20, 21, 34, 0.92);
+    border: 1px solid rgba(196, 177, 255, 0.34);
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.fp-welcome-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 4px;
+}
+.fp-welcome-copy {
+    min-width: 0;
+}
+.fp-welcome-eyebrow {
+    display: block;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: #e5c787;
+    margin-bottom: 4px;
+}
+.fp-welcome-copy h2 {
+    font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+    font-size: clamp(1.22rem, 2.5vw, 1.48rem);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    color: #f6f3ee;
+    margin: 0 0 4px;
+}
+.fp-welcome-copy p {
+    font-size: 0.82rem;
+    color: #b2b1c4;
+    line-height: 1.48;
+    margin: 0;
+}
+.fp-welcome-dismiss {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.05);
+    color: #a8a7ba;
+    font-size: 18px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.fp-welcome-dismiss:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+}
+.fp-welcome-submit {
+    padding-inline: 16px;
+}
+
+/* Self-Service Account Deletion & 30-Day Freeze Page */
+.delete-account-page .form-card {
+    margin-bottom: 16px;
+}
+.delete-status-card.is-frozen,
+.delete-status-card.is-recovery {
+    border-color: rgba(229, 199, 135, 0.42);
+    background: radial-gradient(ellipse 85% 90% at 0% 0%, rgba(229, 199, 135, 0.14), transparent 65%), rgba(24, 22, 34, 0.92);
+}
+.delete-danger-card {
+    border-color: rgba(248, 113, 113, 0.34);
+}
+.delete-steps-list {
+    margin: 12px 0 18px;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: #d6d4e2;
+}
+.delete-confirm-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(248, 113, 113, 0.08);
+    border: 1px solid rgba(248, 113, 113, 0.25);
+    font-size: 0.84rem;
+    line-height: 1.45;
+    cursor: pointer;
+}
+.delete-confirm-check input {
+    margin-top: 3px;
+    flex-shrink: 0;
+}
+.delete-form-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+.danger-button {
+    background: #dc2626 !important;
+    color: #fff !important;
+    border: 1px solid rgba(254, 202, 202, 0.28) !important;
+}
+.danger-button:hover {
+    background: #b91c1c !important;
+}
+.danger-link {
+    color: #fca5a5 !important;
+}
+.danger-outline-btn {
+    border-color: rgba(248, 113, 113, 0.38) !important;
+    color: #fca5a5 !important;
+}
+

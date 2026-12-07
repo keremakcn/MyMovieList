@@ -1,5 +1,19 @@
-<article class="discovery-card" data-discovery-movie="{{ movie.tmdb_id }}">
-    <a class="discovery-poster" href="{{ url_for('catalog_movie', tmdb_id=movie.tmdb_id, back=current_url) }}" tabindex="-1" aria-hidden="true">
+{% set disc_detail_url = url_for('catalog_movie', tmdb_id=movie.tmdb_id, back=current_url) %}
+{% set disc_edit_url = url_for('edit', movie_id=movie.library.id, next=current_url) if movie.library else '' %}
+{% set disc_library_url = url_for('movie', movie_id=movie.library.id, back=current_url) if movie.library else '' %}
+<article class="discovery-card{{ ' is-in-library' if movie.library }}"
+         data-discovery-movie="{{ movie.tmdb_id }}"
+         data-display-title="{{ movie.title }}"
+         data-year="{{ movie.year or '' }}"
+         data-poster="{{ movie.poster_url or '' }}"
+         data-score="{{ movie.score_percent if movie.score_percent is not none else '' }}"
+         data-detail-url="{{ disc_detail_url }}"
+         data-in-library="{{ 1 if movie.library else 0 }}"
+         data-library-id="{{ movie.library.id if movie.library else '' }}"
+         data-library-status="{{ movie.library.status if movie.library else '' }}"
+         data-edit-url="{{ disc_edit_url }}"
+         data-library-url="{{ disc_library_url }}">
+    <a class="discovery-poster" href="{{ disc_detail_url }}" tabindex="-1" aria-hidden="true">
         {% if movie.poster_url %}
             <img src="{{ movie.poster_url }}" alt="" width="180" height="270" loading="lazy" decoding="async">
         {% else %}
@@ -9,12 +23,20 @@
             <span class="discovery-library-badge">{{ t('Watched' if movie.library.status == 'Watched' else 'In your library') }}</span>
         {% endif %}
     </a>
+    <button type="button"
+            class="discovery-quick-add{{ ' is-saved' if movie.library }}"
+            data-discovery-quick-add
+            aria-label="{{ t('{title} — In library', title=movie.title) if movie.library else t('{title} — Add to Want to Watch', title=movie.title) }}">{{ '✓' if movie.library else '+' }}</button>
     <div class="discovery-card-body">
         <div class="discovery-card-meta">
             <span>{{ movie.year or t("TBA") }}</span>
             {% if movie.score_percent is not none %}<span class="discovery-score" aria-label="{{ t("Rating {score} percent", score=movie.score_percent) }}">{{ icon('star', 12) }} {{ movie.score_percent }}%</span>{% endif %}
+            <button type="button"
+                    class="discovery-more-btn"
+                    data-discovery-menu
+                    aria-label="{{ t('Quick actions for {title}', title=movie.title) }}">⋯</button>
         </div>
-        <h3><a href="{{ url_for('catalog_movie', tmdb_id=movie.tmdb_id, back=current_url) }}">{{ movie.title }}</a></h3>
+        <h3><a href="{{ disc_detail_url }}">{{ movie.title }}</a></h3>
         {% with compact_movie_action=true %}{% include '_movie_action.html' %}{% endwith %}
     </div>
 </article>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% block title %}
-    {{ 'Ana Sayfa' if ui_language == 'tr' else 'Home' }} · MyMovieList
+    {{ t('Home') }} · MyMovieList
 {% endblock %}
 {% block page_backdrop %}
     {% set hero_bg = (home_backdrop.url if home_backdrop is mapping else home_backdrop) or (spotlight_films[0].backdrop_url if spotlight_films else '') or (spotlight_films[0].poster_url if spotlight_films else '') %}
@@ -35,7 +35,7 @@
         </div>
         <div class="home-spotlight-grid">
             <div class="home-spotlight-copy">
-                <p class="eyebrow">{{ 'VİZYONDA · KİŞİSEL SİNEMAN' if ui_language == 'tr' else 'NOW SHOWING · YOUR SCREENING ROOM' }}</p>
+                <p class="eyebrow">{{ t('NOW SHOWING · YOUR SCREENING ROOM') }}</p>
                 <h1>{{ t("Good films.") }} <span>{{ t("Kept close.") }}</span></h1>
                 <p class="home-spotlight-subtitle">{{ t("Keep the films you love, the notes you write, and the moments you want to remember.") }}</p>
 
@@ -123,7 +123,7 @@
     <section class="home-resume-section" aria-labelledby="home-resume-heading">
         <div class="section-heading">
             <div>
-                <h2 id="home-resume-heading">{{ 'Rafına Devam Et' if ui_language == 'tr' else 'Continue on your shelf' }}</h2>
+                <h2 id="home-resume-heading">{{ t('Continue on your shelf') }}</h2>
             </div>
             <div class="section-heading-meta">
                 <a class="text-button" href="/">{{ t("Your library") }} {{ icon('arrow', 14) }}</a>
@@ -198,11 +198,11 @@
         <section class="home-watchlist-section" aria-labelledby="home-watchlist-heading">
             <div class="section-heading">
                 <div class="home-trending-title-wrap">
-                    <h2 id="home-watchlist-heading">{{ 'Sıradaki Filmin?' if ui_language == 'tr' else 'Up next on your watchlist' }}</h2>
+                    <h2 id="home-watchlist-heading">{{ t('Up next on your watchlist') }}</h2>
                     <span class="home-trending-badge">{{ t("Want to watch") }}</span>
                 </div>
                 <div class="section-heading-meta">
-                    <a class="text-button" href="{{ url_for('index', status='Watchlist') }}">{{ 'Tüm izleme listesi' if ui_language == 'tr' else 'Full watchlist' }} {{ icon('arrow', 14) }}</a>
+                    <a class="text-button" href="{{ url_for('index', status='Watchlist') }}">{{ t('Full watchlist') }} {{ icon('arrow', 14) }}</a>
                 </div>
             </div>
             <div class="profile-film-row home-recent-row">
@@ -287,7 +287,7 @@
             <div class="section-heading">
                 <div class="home-trending-title-wrap">
                     <h2 id="home-popular-heading">{{ t("Popular right now") }}</h2>
-                    <span class="home-trending-badge">{{ 'Dünya çapında' if ui_language == 'tr' else 'Worldwide' }}</span>
+                    <span class="home-trending-badge">{{ t('Worldwide') }}</span>
                 </div>
                 <div class="section-heading-meta">
                     <a class="text-button" href="/discover/popular">{{ t("View all") }} {{ icon('arrow', 14) }}</a>
@@ -320,7 +320,7 @@
         <section class="home-trending-section home-now-playing-section" aria-labelledby="home-now-playing-heading">
             <div class="section-heading">
                 <div class="home-trending-title-wrap">
-                    <h2 id="home-now-playing-heading">{{ 'Vizyonda & Yeni Çıkanlar' if ui_language == 'tr' else 'Now playing & new releases' }}</h2>
+                    <h2 id="home-now-playing-heading">{{ t('Now playing & new releases') }}</h2>
                     <span class="home-trending-badge">{{ t("New releases") }}</span>
                 </div>
                 <div class="section-heading-meta">
@@ -354,7 +354,7 @@
         <section class="home-trending-section home-classics-section" aria-labelledby="home-top-rated-heading">
             <div class="section-heading">
                 <div class="home-trending-title-wrap">
-                    <h2 id="home-top-rated-heading">{{ 'Sinema Tarihinin Zirvesi' if ui_language == 'tr' else 'Highest rated classics' }}</h2>
+                    <h2 id="home-top-rated-heading">{{ t('Highest rated classics') }}</h2>
                     <span class="home-trending-badge">{{ t("Highest rated") }}</span>
                 </div>
                 <div class="section-heading-meta">
@@ -397,7 +397,7 @@
         <section class="home-watchlist-section home-top-picks-section" aria-labelledby="home-top-library-heading">
             <div class="section-heading">
                 <div class="home-trending-title-wrap">
-                    <h2 id="home-top-library-heading">{{ 'Kütüphanendeki Başyapıtların' if ui_language == 'tr' else 'Your highest rated gems' }}</h2>
+                    <h2 id="home-top-library-heading">{{ t('Your highest rated gems') }}</h2>
                     <span class="home-trending-badge">★ 8–10</span>
                 </div>
                 <div class="section-heading-meta">

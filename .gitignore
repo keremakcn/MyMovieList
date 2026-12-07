@@ -82,6 +82,7 @@ Desktop.ini
 .gradle/
 .kotlin/
 android/local.properties
+android/app/google-services.json
 keystore.properties
 *.jks
 *.keystore

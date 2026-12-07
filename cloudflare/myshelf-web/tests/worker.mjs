@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import worker,{seal} from '../worker.mjs';
+import worker,{seal,purgeDueAccountDeletions} from '../worker.mjs';
 
 const A='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',B='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
 const env={SESSION_SECRET:'11'.repeat(32),SUPABASE_URL:'https://example.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',AUTH_LIMITER:{limit:async()=>({success:true})},API_LIMITER:{limit:async()=>({success:true})},ASSETS:{fetch:async()=>new Response('<html>public shell</html>',{headers:{'Content-Type':'text/html'}})}};
@@ -316,4 +316,197 @@ test('Google onboarding profile/setup validates display name, claims username on
     if(url.endsWith('/mml_claim_username'))return ok({status:'taken'});
     return ok({});
   });
+});
+
+test('follow 3-level bell, notifications, and fail-closed FCM push webhook enforce contracts',async()=>{
+  await mock(async calls=>{
+    const cookie=await sessionCookie(),headers={Cookie:cookie,'X-MyShelf-Owner':A};
+    // Set follow + push bell
+    const fRes=await worker.fetch(request('follows/set',{username:'sinema_dostu',following:true,notify_level:'push'},headers),env);
+    assert.equal(fRes.status,200);
+    assert.equal((await fRes.json()).notify_level,'push');
+    assert(calls.some(c=>c.url.endsWith('/mml_set_follow') && JSON.parse(c.options.body).p_notify_level==='push'));
+
+    // Reject invalid bell level
+    const badBell=await worker.fetch(request('follows/set',{username:'sinema_dostu',following:true,notify_level:'siren'},headers),env);
+    assert.equal(badBell.status,422);
+
+    // Read own follow list & notifications
+    const mine=await worker.fetch(new Request('https://myshelf.cloud/api/follows/mine?tab=following',{headers:{Cookie:cookie}}),env);
+    assert.equal(mine.status,200);
+    assert.equal((await mine.json()).following_count,1);
+
+    const unread=await worker.fetch(new Request('https://myshelf.cloud/api/notifications/unread',{headers:{Cookie:cookie}}),env);
+    assert.equal(unread.status,200);
+    assert.equal((await unread.json()).unread_count,2);
+
+    // Update reply push preference & register push token
+    const pref=await worker.fetch(request('notifications/prefs',{reply_push:true,reply_in_app:true,follow_in_app:false},headers),env);
+    assert.equal(pref.status,200);
+    const reg=await worker.fetch(request('push/register',{token:'fcm_device_token_1234567890abcdef',platform:'android',locale:'tr'},headers),env);
+    assert.equal(reg.status,200);
+
+    // Push webhook dispatch fails closed without matching X-Push-Secret
+    const pushEnv={...env,PUSH_WEBHOOK_SECRET:'super-secret-hook-value',SUPABASE_SERVICE_ROLE_KEY:'service-role-key'};
+    const denied=await worker.fetch(new Request('https://myshelf.cloud/api/push/dispatch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({record:{id:'11111111-1111-4111-8111-111111111111'}})}),pushEnv);
+    assert.equal(denied.status,403);
+
+    // Valid secret claims notification cleanly and skips gracefully when FCM key not yet configured
+    const okHook=await worker.fetch(new Request('https://myshelf.cloud/api/push/dispatch',{method:'POST',headers:{'Content-Type':'application/json','X-Push-Secret':'super-secret-hook-value'},body:JSON.stringify({record:{id:'11111111-1111-4111-8111-111111111111'}})}),pushEnv);
+    assert.equal(okHook.status,200);
+    assert.equal((await okHook.json()).skipped,'fcm_unconfigured');
+  },url=>{
+    if(url.endsWith('/mml_set_follow'))return ok({username:'sinema_dostu',following:true,notify_level:'push',follower_count:4,following_count:2});
+    if(url.endsWith('/mml_my_follow_lists'))return ok({tab:'following',follower_count:1,following_count:1,rows:[]});
+    if(url.endsWith('/mml_unread_notification_count'))return ok({unread_count:2});
+    if(url.endsWith('/mml_update_notification_prefs'))return ok({reply_push:true,reply_in_app:true,follow_in_app:false});
+    if(url.endsWith('/mml_register_push_token'))return ok({registered:true,platform:'android'});
+    if(url.endsWith('/mml_claim_push_notification'))return ok({send:true,notification_id:'11111111-1111-4111-8111-111111111111',tokens:[{token:'fcm_device_token_1234567890abcdef',platform:'android',locale:'tr'}],title_tr:'Test',body_tr:'Test',title_en:'Test',body_en:'Test',route:'/feed',channel:'mml_replies'});
+    return ok({});
+  });
+});
+
+test('direct messages routes, film cards, privacy policy settings, moderation, and /messages SPA shell enforce contracts',async()=>{
+  await mock(async calls=>{
+    const cookie=await sessionCookie(),headers={Cookie:cookie,'X-MyShelf-Owner':A};
+
+    // /messages and /messages/:handle resolve cleanly to app shell
+    const shell1=await worker.fetch(new Request('https://myshelf.cloud/messages'),env);
+    assert.equal(shell1.status,200);
+    const shell2=await worker.fetch(new Request('https://myshelf.cloud/messages/sinema_dostu'),env);
+    assert.equal(shell2.status,200);
+
+    // Unread count & thread list
+    const unread=await worker.fetch(new Request('https://myshelf.cloud/api/dm/unread',{headers:{Cookie:cookie}}),env);
+    assert.equal(unread.status,200);
+    assert.equal((await unread.json()).unread_count,3);
+
+    const threads=await worker.fetch(new Request('https://myshelf.cloud/api/dm/threads',{headers:{Cookie:cookie}}),env);
+    assert.equal(threads.status,200);
+    assert.equal((await threads.json()).dm_policy,'mutual');
+
+    // Send text + emoji + validated film card
+    const sent=await worker.fetch(request('dm/send',{username:'sinema_dostu',body:'Bunu izle! 🎬🔥',movie_tmdb_id:603,movie_title:'The Matrix',movie_year:1999,movie_poster_path:'/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg'},headers),env);
+    assert.equal(sent.status,200);
+    assert(calls.some(c=>c.url.endsWith('/mml_dm_send_message') && JSON.parse(c.options.body).p_movie_tmdb_id===603));
+
+    // Reject empty message and external links before contacting Supabase
+    const emptyRes=await worker.fetch(request('dm/send',{username:'sinema_dostu',body:'   '},headers),env);
+    assert.equal(emptyRes.status,422);
+    assert.equal((await emptyRes.json()).error,'empty_message');
+
+    const linkRes=await worker.fetch(request('dm/send',{username:'sinema_dostu',body:'Bak https://evil.example'},headers),env);
+    assert.equal(linkRes.status,422);
+    assert.equal((await linkRes.json()).error,'links_not_allowed');
+
+    // Update DM privacy settings and reject invalid policy
+    const polOk=await worker.fetch(request('dm/settings',{dm_policy:'everyone'},headers),env);
+    assert.equal(polOk.status,200);
+    const polBad=await worker.fetch(request('dm/settings',{dm_policy:'public_all'},headers),env);
+    assert.equal(polBad.status,422);
+
+    // Report, Instagram-style emoji reaction toggle, granular notif prefs, and hide thread
+    const rxOk=await worker.fetch(request('dm/react',{message_id:'22222222-2222-4222-8222-222222222222',emoji:'❤️'},headers),env);
+    assert.equal(rxOk.status,200);
+    assert.equal((await rxOk.json()).my_reaction,'❤️');
+    const rxBad=await worker.fetch(request('dm/react',{message_id:'22222222-2222-4222-8222-222222222222',emoji:'💩'},headers),env);
+    assert.equal(rxBad.status,422);
+    const granPref=await worker.fetch(request('notifications/prefs',{like_in_app:false,thread_reply_in_app:true},headers),env);
+    assert.equal(granPref.status,200);
+    assert(calls.some(c=>c.url.endsWith('/mml_update_notification_prefs') && JSON.parse(c.options.body).p_like_in_app===false));
+    const rep=await worker.fetch(request('dm/report',{message_id:'22222222-2222-4222-8222-222222222222',reason:'spam',details:''},headers),env);
+    assert.equal(rep.status,200);
+    const hid=await worker.fetch(request('dm/hide',{username:'sinema_dostu'},headers),env);
+    assert.equal(hid.status,200);
+  },url=>{
+    if(url.endsWith('/mml_dm_unread_count'))return ok({unread_count:3,dm_policy:'mutual',dm_push:true});
+    if(url.endsWith('/mml_dm_list_threads'))return ok({unread_count:3,dm_policy:'mutual',dm_push:true,threads:[]});
+    if(url.endsWith('/mml_dm_send_message'))return ok({thread_id:'11111111-1111-4111-8111-111111111111',message:{id:'22222222-2222-4222-8222-222222222222',is_mine:true,body:'Bunu izle! 🎬🔥',movie_tmdb_id:603}});
+    if(url.endsWith('/mml_dm_update_settings'))return ok({dm_policy:'everyone',dm_push:true});
+    if(url.endsWith('/mml_dm_toggle_reaction'))return ok({message_id:'22222222-2222-4222-8222-222222222222',my_reaction:'❤️',reactions:[{emoji:'❤️',count:1,mine:true}]});
+    if(url.endsWith('/mml_update_notification_prefs'))return ok({like_in_app:false,thread_reply_in_app:true});
+    if(url.endsWith('/mml_dm_report_message'))return ok({reported:true});
+    if(url.endsWith('/mml_dm_hide_thread'))return ok({hidden:true,unread_count:0});
+    return ok({});
+  });
+});
+
+test('self-service account deletion endpoints, /delete-account SPA shell, and 30-day cron purge enforce contracts',async()=>{
+  await mock(async calls=>{
+    const cookie=await sessionCookie(),headers={Cookie:cookie,'X-MyShelf-Owner':A};
+
+    // 1. /delete-account resolves cleanly to SPA shell
+    const shell=await worker.fetch(new Request('https://myshelf.cloud/delete-account'),env);
+    assert.equal(shell.status,200);
+
+    // 2. Status check returns scheduled=false initially
+    const st=await worker.fetch(new Request('https://myshelf.cloud/api/account/deletion-status',{headers:{Cookie:cookie}}),env);
+    assert.equal(st.status,200);
+    assert.equal((await st.json()).scheduled,false);
+
+    // 3. Request deletion without confirm=true is rejected before touching Supabase
+    const bad=await worker.fetch(request('account/request-deletion',{reason:'bye'},headers),env);
+    assert.equal(bad.status,422);
+    assert.equal((await bad.json()).error,'confirmation_required');
+
+    // 4. Confirmed deletion freezes account, logs out globally, and clears session cookie
+    const reqDel=await worker.fetch(request('account/request-deletion',{confirm:true,reason:'break'},headers),env);
+    assert.equal(reqDel.status,200);
+    const reqJson=await reqDel.json();
+    assert.equal(reqJson.scheduled,true);
+    assert.equal(reqJson.signed_out,true);
+    assert.equal(reqJson.days_remaining,30);
+    assert((reqDel.headers.get('Set-Cookie') || '').includes('Max-Age=0'));
+    assert(calls.some(c=>c.url.endsWith('/mml_request_account_deletion') && JSON.parse(c.options.body).p_reason==='break'));
+
+    // 5. Cancel deletion restores frozen account
+    const cancelRes=await worker.fetch(request('account/cancel-deletion',{},headers),env);
+    assert.equal(cancelRes.status,200);
+    assert.equal((await cancelRes.json()).restored,true);
+
+    // 6. Daily Cron purge calls Supabase Admin DELETE /auth/v1/admin/users/:id for due users
+    const purgeResult=await purgeDueAccountDeletions({...env,SUPABASE_SERVICE_ROLE_KEY:'srv-key-test'});
+    assert.deepEqual(purgeResult,{checked:1,deleted:1,failed:0});
+    assert(calls.some(c=>c.url.endsWith(`/auth/v1/admin/users/${B}`) && c.options.method==='DELETE'));
+  },(url,options)=>{
+    if(url.endsWith('/mml_account_deletion_status'))return ok({scheduled:false,requested_at:null,scheduled_for:null,days_remaining:0});
+    if(url.endsWith('/mml_request_account_deletion'))return ok({scheduled:true,requested_at:'2026-12-06T12:00:00Z',scheduled_for:'2027-01-05T12:00:00Z',days_remaining:30});
+    if(url.endsWith('/mml_cancel_account_deletion'))return ok({scheduled:false,restored:true});
+    if(url.endsWith('/mml_due_account_deletions'))return ok([{user_id:B,scheduled_for:'2026-12-05T00:00:00Z'}]);
+    if(url.endsWith(`/auth/v1/admin/users/${B}`) && options.method==='DELETE')return ok({});
+    return ok({});
+  });
+});
+
+
+test('PWA manifest link is injected only for iOS User-Agents and withheld on PC and Android', async () => {
+  const htmlStub = '<!doctype html><html><head><title>MyMovieList</title></head><body>ok</body></html>';
+  const assetEnv = {
+    ...env,
+    ASSETS: { fetch: async () => new Response(htmlStub, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }) },
+  };
+  const winRes = await worker.fetch(new Request('https://myshelf.cloud/library', {
+    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' },
+  }), assetEnv);
+  assert.equal(winRes.status, 200);
+  assert.ok(!(await winRes.text()).includes('manifest.webmanifest'));
+  assert.ok((winRes.headers.get('Vary') || '').includes('User-Agent'));
+
+  const androidRes = await worker.fetch(new Request('https://myshelf.cloud/library', {
+    headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36' },
+  }), assetEnv);
+  assert.equal(androidRes.status, 200);
+  assert.ok(!(await androidRes.text()).includes('manifest.webmanifest'));
+
+  const iphoneRes = await worker.fetch(new Request('https://myshelf.cloud/library', {
+    headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1' },
+  }), assetEnv);
+  assert.equal(iphoneRes.status, 200);
+  assert.ok((await iphoneRes.text()).includes('<link rel="manifest" href="/manifest.webmanifest">'));
+
+  const ipadRes = await worker.fetch(new Request('https://myshelf.cloud/library', {
+    headers: { 'User-Agent': 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1' },
+  }), assetEnv);
+  assert.equal(ipadRes.status, 200);
+  assert.ok((await ipadRes.text()).includes('<link rel="manifest" href="/manifest.webmanifest">'));
 });

@@ -8,25 +8,25 @@
 
 [English](README.md) | **Türkçe**
 
-**Sürüm 4.3.0 — Topluluk Film Yorumları, Sosyal Akış, Spoiler Perdesi ve UGC Güvenliği:** kütüphanendeki özel not kasası %100 gizli kalırken, her film detay sayfasının altında topluluk yorumu bırakabilir (film başına düzenlenebilir/silinebilir 1 ana yorum, isteğe bağlı 1–10 puan seçici, bulanık **Spoiler içerir** perdesi, **♡ beğeni** ve tek seviye alt cevaplar) ve istersen **"Sosyal akışta da paylaş"** (varsayılan kapalı) seçeneğiyle yeni **Sosyal → Akış** sekmesinde paylaşabilirsin; Web, Windows ve Android genelinde kırmızı çizgi moderasyon filtresi, uygulama içi **Şikayet Et** (3 spoiler bildiriminde otomatik bulanıklaştırma, 3 nefret/spam bildiriminde otomatik gizleme) ve **Kullanıcıyı Engelle** araçlarıyla birlikte.
+**Sürüm 4.4.0 — Twitter Tarzı Sinema Akışı, #Etiketler, Trendler Paneli, Emoji ve GIPHY GIF Desteği:** Web’de Keşfet’in solunda, Masaüstü ve Android’de Kütüphane’nin hemen altında yer alan **Akış (`/feed`)** bölümünde film seçmeden de `#etiket`, emoji ve link tabanlı PG-13 GIPHY GIF’lerle sinema sohbeti başlatabilir ya da istediğin filmi bulanık arka planlı afiş kartı ve 1–10 puanla paylaşabilirsin; canlı **Konuşulan Konular / Konuşulan Filmler** paneli (`012_feed_topics_and_gifs.sql`), film detay yorumları, bulanık **Spoiler içerir** perdesi, uygulama içi **Şikayet Et** ve **Kullanıcıyı Engelle** araçlarıyla birlikte.
 
 ## Başlarken
 
-Windows ve Android `4.3.0` sürüm paketleri doğrudan bu kaynaktan derlenir. macOS paketleri de aynı `4.3.0` kaynağını paylaşır.
+Windows ve Android `4.4.0` sürüm paketleri doğrudan bu kaynaktan derlenir. macOS paketleri de aynı `4.4.0` kaynağını paylaşır.
 
-**Windows — v4.3.0**
+**Windows — v4.4.0**
 
-1. Sürüm sayfasının **Assets** bölümünden `MyMovieList-v4.3.0-windows.zip` dosyasını indir.
-2. Arşivi çıkar ve `MyMovieList-v4.3.0.exe` dosyasını aç. Python kurman gerekmez.
+1. Sürüm sayfasının **Assets** bölümünden `MyMovieList-v4.4.0-windows.zip` dosyasını indir.
+2. Arşivi çıkar ve `MyMovieList-v4.4.0.exe` dosyasını aç. Python kurman gerekmez.
 3. Bir film arayıp kütüphanene ekle. Keşif için ek ayar gerekmez.
 
-**Android — 4.3.0-android-beta.1**
+**Android — 4.4.0-android-beta.1**
 
-**Assets** bölümünden `MyMovieList-4.3.0-android-beta.1.apk` (`versionCode 20`) dosyasını indirip telefonunda aç (Play Store için eşleşen `.aab` paketi de derlenir). Android 7.0 veya üzeri, 64 bit ARM cihaz ve güncel Android System WebView gerekir. Android uygulaması kendi başına çalışır, kütüphaneni ve afiş önbelleğini telefonda saklar; Google veya e-posta ile giriş yaparsan hesap kütüphaneni Windows ve Web ile özel olarak eşitler. Hesap açmak isteğe bağlıdır. [Android ayrıntıları](ANDROID.md).
+**Assets** bölümünden `MyMovieList-4.4.0-android-beta.1.apk` (`versionCode 21`) dosyasını indirip telefonunda aç (Play Store için eşleşen `.aab` paketi de derlenir). Android 7.0 veya üzeri, 64 bit ARM cihaz ve güncel Android System WebView gerekir. Android uygulaması kendi başına çalışır, kütüphaneni ve afiş önbelleğini telefonda saklar; Google veya e-posta ile giriş yaparsan hesap kütüphaneni Windows ve Web ile özel olarak eşitler. Hesap açmak isteğe bağlıdır. [Android ayrıntıları](ANDROID.md).
 
-**macOS — v4.3.0 beta**
+**macOS — v4.4.0 beta**
 
-macOS 15 veya üzeri gerekir. Apple Silicon (M serisi) için `arm64`, Intel için `x86_64` DMG'yi seç; açıp MyMovieList'i **Applications** klasörüne taşı. `4.3.0` kaynakları Topluluk Yorumları ve Sosyal Akış'ı (`011_community_reviews.sql`), Ana Sayfa öncelikli ön-yüklemeyi, çift tamponlu Sana Özel önerilerini, canlı dinamik aramayı, Sinematik Ana Sayfa lobisini, Özel 3D Rafları, doğrudan `myshelf.cloud` Google girişini, sergilenen 3D profil raflarını, interaktif sinema istatistiklerini, Letterboxd/IMDb içe aktarmayı, otomatik not kaydını, zamanlı eşitlemeyi ve paketlenmiş HTTPS sertifikalarını içerir. DMG dosyaları bu sürümden macOS iş akışıyla derlenir; bu betalar Apple tarafından noterlenmemiştir. [Mac derleme ve kurulum ayrıntıları](MACOS.md).
+macOS 15 veya üzeri gerekir. Apple Silicon (M serisi) için `arm64`, Intel için `x86_64` DMG'yi seç; açıp MyMovieList'i **Applications** klasörüne taşı. `4.4.0` kaynakları Twitter tarzı Sinema Akışı, `#etiketler`, Trendler paneli, Emoji ve GIPHY GIF desteğini (`012_feed_topics_and_gifs.sql`), Topluluk Yorumlarını (`011_community_reviews.sql`), Ana Sayfa öncelikli ön-yüklemeyi, çift tamponlu Sana Özel önerilerini, canlı dinamik aramayı, Sinematik Ana Sayfa lobisini, Özel 3D Rafları, doğrudan `myshelf.cloud` Google girişini, sergilenen 3D profil raflarını, interaktif sinema istatistiklerini, Letterboxd/IMDb içe aktarmayı, otomatik not kaydını, zamanlı eşitlemeyi ve paketlenmiş HTTPS sertifikalarını içerir. DMG dosyaları bu sürümden macOS iş akışıyla derlenir; bu betalar Apple tarafından noterlenmemiştir. [Mac derleme ve kurulum ayrıntıları](MACOS.md).
 
 ## Web
 

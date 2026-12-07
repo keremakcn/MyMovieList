@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Festival Week">
+<defs>
+  <linearGradient id="b-s7-rim" x1="17%" y1="6%" x2="83%" y2="94%">
+    <stop stop-color="#fff5c7"/>
+    <stop offset="0.2" stop-color="#e8ba54"/>
+    <stop offset="0.4" stop-color="#a36a1b"/>
+    <stop offset="0.5" stop-color="#fff0a6"/>
+    <stop offset="0.6" stop-color="#e8ba54"/>
+    <stop offset="0.83" stop-color="#7d5114"/>
+    <stop offset="1" stop-color="#c18a33"/>
+  </linearGradient>
+  <linearGradient id="b-s7-channel" x1="15%" y1="0%" x2="85%" y2="100%">
+    <stop stop-color="#614013"/>
+    <stop offset="0.3" stop-color="#98651f"/>
+    <stop offset="0.5" stop-color="#d4a34b"/>
+    <stop offset="0.7" stop-color="#82551b"/>
+    <stop offset="1" stop-color="#edc56c"/>
+  </linearGradient>
+  <radialGradient id="b-s7-dish" cx="48%" cy="43%" r="59%">
+    <stop stop-color="#1d150c"/>
+    <stop offset="0.7" stop-color="#171009"/>
+    <stop offset="1" stop-color="#0b0806"/>
+  </radialGradient>
+  <radialGradient id="b-s7-aura">
+    <stop stop-color="#ffae36" stop-opacity="0.45"/>
+    <stop offset="0.5" stop-color="#ed801b" stop-opacity="0.2"/>
+    <stop offset="1" stop-color="#da6913" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="b-s7-shaft">
+    <stop stop-color="#523209"/>
+    <stop offset="0.2" stop-color="#e8ba54"/>
+    <stop offset="0.4" stop-color="#fff5c7"/>
+    <stop offset="0.5" stop-color="#d39a34"/>
+    <stop offset="0.8" stop-color="#9e691a"/>
+    <stop offset="1" stop-color="#523209"/>
+  </linearGradient>
+  <linearGradient id="b-s7-collar" x2="0%" y2="100%">
+    <stop stop-color="#fff5c7"/>
+    <stop offset="0.3" stop-color="#edc064"/>
+    <stop offset="0.7" stop-color="#bd832b"/>
+    <stop offset="1" stop-color="#714512"/>
+  </linearGradient>
+  <linearGradient id="b-s7-flame-outer" x1="34%" y1="0%" x2="68%" y2="100%">
+    <stop stop-color="#ff9e2c"/>
+    <stop offset="0.6" stop-color="#e0530a"/>
+    <stop offset="1" stop-color="#9a2c04"/>
+  </linearGradient>
+  <linearGradient id="b-s7-flame-gold" x1="55%" y1="0%" x2="45%" y2="100%">
+    <stop stop-color="#ffe066"/>
+    <stop offset="0.6" stop-color="#ffc443"/>
+    <stop offset="1" stop-color="#f59e0b"/>
+  </linearGradient>
+  <linearGradient id="b-s7-core" x1="50%" y1="0%" x2="50%" y2="100%">
+    <stop stop-color="#fff1a8"/>
+    <stop offset="1" stop-color="#fffef2"/>
+  </linearGradient>
+  <clipPath id="b-s7-clip"><circle cx="80" cy="80" r="62"/></clipPath>
+</defs>
+<circle cx="80" cy="80" r="74" fill="url(#b-s7-rim)"/>
+<circle cx="80" cy="80" r="72.8" fill="none" stroke="#654111" stroke-width="0.7"/>
+<circle cx="80" cy="80" r="71.5" fill="url(#b-s7-channel)" stroke="#fff0ac" stroke-width="0.8"/>
+<circle cx="80" cy="80" r="67.9" fill="none" stroke="#644013" stroke-width="0.7"/>
+<circle cx="80" cy="80" r="66.5" fill="url(#b-s7-rim)" stroke="#e8ba54" stroke-width="0.8"/>
+<g fill="url(#b-s7-rim)" stroke="#79501b" stroke-width="0.6" stroke-linejoin="round">
+  <path d="M69 11.7 74 11V9.8L77.5 9.5V8H82.5V9.5L86 9.8V11L91 11.7 85 13H75Z"/>
+  <path transform="rotate(90 80 80)" d="M69 11.7 74 11V9.8L77.5 9.5V8H82.5V9.5L86 9.8V11L91 11.7 85 13H75Z"/>
+  <path transform="rotate(180 80 80)" d="M69 11.7 74 11V9.8L77.5 9.5V8H82.5V9.5L86 9.8V11L91 11.7 85 13H75Z"/>
+  <path transform="rotate(270 80 80)" d="M69 11.7 74 11V9.8L77.5 9.5V8H82.5V9.5L86 9.8V11L91 11.7 85 13H75Z"/>
+</g>
+<g fill="#f9d985" stroke="#82551a" stroke-width="0.6">
+  <path transform="rotate(45 80 80)" d="m74 10.8 6-2 6 2-6 1.8Z"/>
+  <path transform="rotate(135 80 80)" d="m74 10.8 6-2 6 2-6 1.8Z"/>
+  <path transform="rotate(225 80 80)" d="m74 10.8 6-2 6 2-6 1.8Z"/>
+  <path transform="rotate(315 80 80)" d="m74 10.8 6-2 6 2-6 1.8Z"/>
+</g>
+<path d="M12.6 52.6A72.8 72.8 0 0 1 59.1 10.3" fill="none" stroke="#fff8d8" stroke-width="1.1" stroke-linecap="round"/>
+<circle cx="80" cy="80" r="64.8" fill="#604017"/>
+<circle cx="80" cy="80" r="63" fill="none" stroke="url(#b-s7-rim)" stroke-width="2.2"/>
+<g clip-path="url(#b-s7-clip)">
+  <circle cx="80" cy="80" r="62" fill="url(#b-s7-dish)"/>
+  <path fill="#e5b454" opacity="0.07" d="m79 83-58-56 8-4Zm0 1L5 55l3-8Zm-1 2L9 78l-1-6Zm1 1-66 17-2-6Zm0 1-48 43-5-4Zm0 0-21 57-5-3Zm2-5 50-60 8 4Zm0 1 71-37 3 8Zm1 2 70-14-1 6Zm-1 1 68 11-2 6Zm0 1 53 39-5 4Zm0 0 26 54-5 3Z"/>
+  <ellipse cx="80" cy="56" rx="48" ry="42" fill="url(#b-s7-aura)"/>
+  <circle cx="80" cy="80" r="61.5" fill="none" stroke="#070503" stroke-width="2.3"/>
+  <path d="M32.5 46.4A58.2 58.2 0 0 1 72 22.4" fill="none" stroke="#fff5c7" stroke-width="1.2" stroke-linecap="round" opacity="0.14"/>
+  <g fill="#ffda78">
+    <path d="m48 46 1.1 3.6 2.8 1-2.8 1.1-1.1 3.7-1.1-3.7-2.8-1.1 2.8-1Z"/>
+    <path d="m110 38 1 3.2 2.6 0.9-2.6 1-1 3.2-1-3.2-2.5-1 2.5-0.9Z"/>
+    <path d="m63 33 1.7 3.2-1.7 3.3-1.6-3.3Zm54 22 1.5 2.8-1.5 2.7-1.4-2.7Z"/>
+    <circle cx="43.5" cy="63.5" r="1.2"/>
+    <circle cx="55" cy="41" r="0.9"/>
+    <circle cx="96.2" cy="29.7" r="1.2"/>
+    <circle cx="112" cy="66" r="1"/>
+  </g>
+  <path fill="url(#b-s7-flame-outer)" d="M68 76C58 71 53 63 55 54c0.6-3.2 2-6.3 4.1-9-1.4 7.3 1.8 10.3 5.8 13.2C62 48 68.5 42.5 75 36.6c5.4-4.9 8.8-9 7.2-14.3C92 27.6 94 36.9 88.5 46.6c6-2.9 10-7.3 9.8-13.1 7.4 8.6 6.7 17.1-0.1 25.2 4.2-1.5 7-4.8 8.1-8.5 2.3 10-2.9 20.5-13.5 25.8Z"/>
+  <path fill="url(#b-s7-flame-gold)" d="M70.5 75.5C62.2 70.8 58.4 64.6 58 58c3.2 4.8 7 6.2 11.6 8.4C62.4 50.7 78 46.6 84.9 32.7c2.8 8.8-4.4 14.2-2.6 20.8 3.3-4.1 8.4-5.6 11.5-11.1 2.1 8.1-5.3 14.1-5.5 20.7 5.3-1.9 9.5-5.5 12.1-10.6 0.7 10.8-5.7 18.3-12.6 23Z"/>
+  <path fill="url(#b-s7-core)" d="M75.4 75.8c-6.9-5.7-8.4-11.2-6.8-17.1 1.3 3.6 3.3 5.2 5.8 6.7C72.2 55.6 79 51.9 80.8 46c2.6 7.4-2.3 11.8-0.2 16.7 3.3-1.8 5.4-4.7 6.8-8.1 2 6.1-3.5 10.8-3.1 14.2 3.3-1.1 6-3.6 8.1-6.6-0.6 6.2-4.1 10-8.7 13.6Z"/>
+  <path d="m69.8 87.2 20.4 0-4.8 37.3-5.4 7.1-5.4-7.1Z" fill="url(#b-s7-shaft)" stroke="#50300d" stroke-width="1"/>
+  <path d="m72.8 91.2 3.1 1.4 1.7 29.4-1.7 2Zm7.2 1.4 2.3-1-1.2 31.7-1.1 2.2Z" fill="#fff0b5"/>
+  <path d="m76.1 92.2 1.5 0.5 1.3 31-1.3-1.7Zm8.9-0.2 2.4-1.2-3.2 32.8-1.9 1.5Z" fill="#795019"/>
+  <path d="m72.6 123.3 7.4 1.1 7.4-1.1-0.8 4.3-6.6 7.6-6.6-7.6Z" fill="url(#b-s7-shaft)" stroke="#684215" stroke-width="0.7"/>
+  <path d="m73.4 127.6 6.6 1.2v6.4Zm-0.8-4.3 7.4 1.1 7.4-1.1-1.4 2.2-6 0.8-6-0.8Z" fill="url(#b-s7-collar)"/>
+  <path d="M54 70.7 66 74l14 0.5 14-0.5 12-3.3-4.5 8.9-8.3 3.4-6.5 5.8H73.3L66.8 83l-8.3-3.4Z" fill="url(#b-s7-shaft)" stroke="#664014" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="m55.6 72.4 8.7 3.1 4.8 7.2-8.7-4.6Zm48.8 0-8.7 3.1-4.8 7.2 8.7-4.6Z" fill="url(#b-s7-collar)"/>
+  <path d="M61 72.2Q80 75.1 99 72.2l-5.6 10Q80 85.4 66.6 82.2Z" fill="url(#b-s7-collar)"/>
+  <path d="M63.5 75Q80 77.7 96.5 75l-2.7 5Q80 82.8 66.2 80Z" fill="#86551a"/>
+  <path d="m66 76.1 3.5 0.4 1 3-3-0.4Zm7.1 0.8 4.6 0.2 0.3 3.1-4.1-0.2Zm9.2 0.2 4.6-0.2-0.8 3.1-4.1 0.2Zm8.2-0.6 3.5-0.4-1.5 3-3 0.4Z" fill="#ffdf88"/>
+  <path d="M61.3 72.1Q80 74.8 98.7 72.1" fill="none" stroke="#fff6c8" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M67.3 82.5Q80 85.4 92.7 82.5l-2.6 3.7Q80 88.3 69.9 86.2Zm3.1 5Q80 89.5 89.6 87.5l-1.1 3.8Q80 93.2 71.5 91.3Z" fill="url(#b-s7-collar)"/>
+</g>
+</svg>

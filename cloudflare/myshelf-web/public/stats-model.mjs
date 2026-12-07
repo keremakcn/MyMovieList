@@ -1,12 +1,7 @@
 // Pure local Cinema Statistics engine for MyShelf Web.
 import {entryTitle,entryYear,foldTitle,tmdbIdOf} from './library-model.mjs';
 import {GENRES} from './recommendation-model.mjs';
-
-const TR_GENRES={
-  28:'Aksiyon',12:'Macera',16:'Animasyon',35:'Komedi',80:'Suç',99:'Belgesel',18:'Dram',
-  10751:'Aile',14:'Fantastik',36:'Tarih',27:'Korku',10402:'Müzik',9648:'Gizem',
-  10749:'Romantik',878:'Bilim-Kurgu',10770:'TV Filmi',53:'Gerilim',10752:'Savaş',37:'Western',
-};
+import {genreLabel,intlLocale,normalizeLang} from './locales-meta.mjs';
 
 const round1=value=>Math.round(value*10)/10;
 const validRating=r=>Number.isInteger(r) && r>=1 && r<=10;
@@ -47,14 +42,15 @@ function lookup(map,key){
 function resolvedMetadata(entry,metadataMap,lang='en',titleMode='original'){
   const id=tmdbIdOf(entry);
   if(id===null)return null;
-  const fallback=lang==='tr' ? 'en' : 'tr';
-  const primary=lookup(metadataMap,lang+':'+id);
+  const nLang=normalizeLang(lang);
+  const fallback=nLang==='en' ? 'tr' : 'en';
+  const primary=lookup(metadataMap,nLang+':'+id);
   const secondary=lookup(metadataMap,fallback+':'+id);
   const generic=lookup(metadataMap,'tmdb:'+id) || lookup(metadataMap,String(id));
   const features=lookup(metadataMap,'recommendation-features:'+id);
   if(!primary && !secondary && !generic && !features)return null;
   const origLang=String(primary?.original_language || secondary?.original_language || generic?.original_language || '').toLowerCase();
-  const preferOriginalArt=lang==='tr' && titleMode==='original' && origLang!=='tr';
+  const preferOriginalArt=nLang!=='en' && titleMode==='original' && origLang!==nLang;
   return {...features,...generic,...secondary,...primary,
     runtime:primary?.runtime ?? secondary?.runtime ?? generic?.runtime ?? null,
     genres:primary?.genres?.length ? primary.genres : secondary?.genres?.length ? secondary.genres : generic?.genres || null,
@@ -73,17 +69,16 @@ function extractGenres(entry,meta,lang='en'){
   if(custom){
     if(typeof custom.genre==='string')raw.push(...custom.genre.split(','));
   }else if(meta){
-    const dict=lang==='tr' ? TR_GENRES : GENRES;
     if(Array.isArray(meta.genres) && meta.genres.length){
       for(const g of meta.genres){
         if(typeof g==='string')raw.push(g);
         else if(g && typeof g==='object'){
           if(typeof g.name==='string' && g.name.trim())raw.push(g.name);
-          else if(Number.isInteger(g.id) && dict[g.id])raw.push(dict[g.id]);
+          else if(Number.isInteger(g.id) && GENRES[g.id])raw.push(genreLabel(g.id,lang));
         }
       }
     }else if(Array.isArray(meta.genre_ids) && meta.genre_ids.length){
-      for(const id of meta.genre_ids)if(dict[id])raw.push(dict[id]);
+      for(const id of meta.genre_ids)if(GENRES[id])raw.push(genreLabel(id,lang));
     }else if(typeof meta.genre==='string'){
       raw.push(...meta.genre.split(','));
     }
@@ -101,7 +96,7 @@ function extractGenres(entry,meta,lang='en'){
 
 function rankPeople(entries,metaByKey,extractor,lang){
   const byPerson=new Map();
-  const collator=new Intl.Collator(lang==='tr' ? 'tr' : 'en',{sensitivity:'base'});
+  const collator=new Intl.Collator(intlLocale(lang),{sensitivity:'base'});
   for(const entry of entries){
     const meta=metaByKey.get(entry.key);
     const list=extractor(meta);
@@ -140,7 +135,7 @@ function rankPeople(entries,metaByKey,extractor,lang){
 
 function rankStudios(entries,metaByKey,lang){
   const byStudio=new Map();
-  const collator=new Intl.Collator(lang==='tr' ? 'tr' : 'en',{sensitivity:'base'});
+  const collator=new Intl.Collator(intlLocale(lang),{sensitivity:'base'});
   for(const entry of entries){
     const meta=metaByKey.get(entry.key);
     const list=Array.isArray(meta?.production_companies) ? meta.production_companies : Array.isArray(meta?.entities?.companies) ? meta.entities.companies : [];
@@ -194,22 +189,48 @@ function makeRecordRef(entry,metadataMap,meta,lang,runtimeOverride=null,titleMod
   };
 }
 
-export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Date().getFullYear(),titleMode='original'}={}){
+export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Date().getFullYear(),titleMode='original',scope=null}={}){
   const currentYear=new Date().getFullYear();
-  const targetYear=Number.isInteger(year) && year>=1800 && year<=2200 ? year : currentYear;
+  const normScope=scope==='all' || scope==='year' ? scope : null;
   const rawList=Array.isArray(entries) ? entries : Object.values(entries || {});
-  const active=rawList.filter(x=>x && x.data && !x.data.deleted_at);
+  const allActive=rawList.filter(x=>x && x.data && !x.data.deleted_at);
+  const seenYears=new Set([currentYear]);
+  const datedYears=new Set();
+  for(const entry of allActive){
+    const d=entry.data;
+    if(d.status==='Watched' && typeof d.watched_date==='string'){
+      const m=DATE_RE.exec(d.watched_date);
+      if(m){
+        const wy=Number(m[1]);
+        if(wy>=1800 && wy<=2200){seenYears.add(wy);datedYears.add(wy);}
+      }
+    }
+  }
+  const latestActiveYear=datedYears.size ? Math.max(...datedYears) : currentYear;
+  const targetYear=normScope==='all'
+    ? (Number.isInteger(year) && year>=1800 && year<=2200 && datedYears.has(year) ? year : latestActiveYear)
+    : (Number.isInteger(year) && year>=1800 && year<=2200 ? year : currentYear);
+  seenYears.add(targetYear);
+  const active=normScope==='year'
+    ? allActive.filter(entry=>{
+        const d=entry.data;
+        if(d.status!=='Watched' || typeof d.watched_date!=='string')return false;
+        const m=DATE_RE.exec(d.watched_date);
+        return Boolean(m && Number(m[1])===targetYear);
+      })
+    : allActive;
   const metaByKey=new Map(active.map(e=>[e.key,resolvedMetadata(e,metadataMap,lang,titleMode)]));
 
-  let watched=0,watchlist=0,favorites=0,rated=0,ratingSum=0,withNotes=0,watchedThisYear=0,totalMinutes=0,runtimeCount=0;
+  let watched=0,watchlist=0,favorites=0,rated=0,ratingSum=0,withNotes=0,watchedThisYear=0,totalMinutes=0,runtimeCount=0,datedWatched=0;
   const ratingCounts=new Array(11).fill(0);
   const ratingValues=[];
   const monthCounts=new Array(12).fill(0);
   const weekdayCounts=new Array(7).fill(0);
   const runtimeBucketCounts={short:0,feature:0,extended:0,epic:0};
-  const seenYears=new Set([currentYear,targetYear]);
   const exactDayEpochs=new Set();
   const dailyCounts=new Map();
+  const dailyMinutes=new Map();
+  const dailyKeys=new Map();
   const tmdbPairs=[];
   const watchedEntries=[];
   let longestRecord=null,shortestRecord=null,oldestRecord=null,newestRecord=null;
@@ -238,13 +259,19 @@ export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Da
         : (Number.isFinite(scorePct) && scorePct>0 && scorePct<=100 ? scorePct/10 : null);
       if(tmdbScore!==null)tmdbPairs.push([d.rating,tmdbScore]);
     }
+    const rawRuntime=isWatched ? Number(meta?.runtime) : NaN;
+    const validRt=(isWatched && Number.isFinite(rawRuntime) && rawRuntime>0 && rawRuntime<=MAX_RUNTIME) ? Math.round(rawRuntime) : 0;
     if(isWatched && typeof d.watched_date==='string'){
       const match=DATE_RE.exec(d.watched_date);
       if(match){
+        datedWatched++;
         const wYear=Number(match[1]),wMonth=Number(match[2]);
         if(wYear>=1800 && wYear<=2200)seenYears.add(wYear);
         if(wYear===targetYear && wMonth>=1 && wMonth<=12){
           watchedThisYear++;
+          if(normScope!=='all')monthCounts[wMonth-1]++;
+        }
+        if(normScope==='all' && wMonth>=1 && wMonth<=12){
           monthCounts[wMonth-1]++;
         }
         if(match[3] && wYear>=1800 && wYear<=2200 && wMonth>=1 && wMonth<=12){
@@ -256,15 +283,17 @@ export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Da
             if(wYear===targetYear){
               const isoDay=`${String(wYear).padStart(4,'0')}-${String(wMonth).padStart(2,'0')}-${String(wDay).padStart(2,'0')}`;
               dailyCounts.set(isoDay,(dailyCounts.get(isoDay) || 0)+1);
+              if(validRt>0)dailyMinutes.set(isoDay,(dailyMinutes.get(isoDay) || 0)+validRt);
+              if(!dailyKeys.has(isoDay))dailyKeys.set(isoDay,[]);
+              dailyKeys.get(isoDay).push(entry.key);
             }
           }
         }
       }
     }
     if(isWatched){
-      const runtime=Number(meta?.runtime);
-      if(Number.isFinite(runtime) && runtime>0 && runtime<=MAX_RUNTIME){
-        const rt=Math.round(runtime);
+      if(validRt>0){
+        const rt=validRt;
         totalMinutes+=rt;
         runtimeCount++;
         if(rt<90)runtimeBucketCounts.short++;
@@ -311,7 +340,7 @@ export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Da
   }));
 
   // Top genres from watched films, falling back to all active films if watched films have no genres.
-  const collator=new Intl.Collator(lang==='tr' ? 'tr' : 'en',{sensitivity:'base'});
+  const collator=new Intl.Collator(intlLocale(lang),{sensitivity:'base'});
   const collectGenres=source=>{
     const map=new Map();
     for(const entry of source){
@@ -438,13 +467,15 @@ export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Da
   });
   const genreRadar={rings:radarRings,axes:radarAxes,polygon:radarPoly.join(' '),hasData:radarPeak>0};
 
-  // Precompute 53-week x 7-day SVG watch heatmap coordinates
+  // Precompute 53-week x 7-day SVG watch heatmap coordinates using fixed cinema scale
+  // (1 -> lvl 1, 2 -> lvl 2, 3 -> lvl 3, 4+ -> lvl 4) so bulk-import outlier days never wash out normal days.
+  const BULK_DAY_MIN_FILMS=6;
+  const BULK_DAY_MIN_MINUTES=720;
   const jan1=new Date(Date.UTC(targetYear,0,1));
   const dec31=new Date(Date.UTC(targetYear,11,31));
   const jan1Dow=(jan1.getUTCDay()+6)%7;
   let cursorMs=jan1.getTime()-jan1Dow*86400000;
-  const heatPeak=Math.max(0,...dailyCounts.values());
-  const heatCells=[],monthMarkers=[],seenHeatMonths=new Set();
+  const heatCells=[],monthMarkers=[],seenHeatMonths=new Set(),bulkDays=[];
   let col=0;
   while(cursorMs<=dec31.getTime() && col<54){
     for(let dow=0;dow<7;dow++){
@@ -453,22 +484,31 @@ export function computeCinemaStats(entries,metadataMap={},{lang='en',year=new Da
         const m=cur.getUTCMonth()+1,d=cur.getUTCDate();
         const iso=`${String(targetYear).padStart(4,'0')}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
         const cnt=dailyCounts.get(iso) || 0;
-        const lvl=cnt===0 ? 0 : (heatPeak<=1 ? 4 : Math.min(4,Math.max(1,Math.ceil(cnt*4/heatPeak))));
+        const mins=dailyMinutes.get(iso) || 0;
+        const lvl=cnt<=0 ? 0 : Math.min(4,cnt);
+        const isBulk=cnt>=BULK_DAY_MIN_FILMS || mins>=BULK_DAY_MIN_MINUTES;
+        if(isBulk)bulkDays.push({date:iso,count:cnt,minutes:mins,keys:dailyKeys.get(iso) || []});
         if(d<=7 && !seenHeatMonths.has(m)){seenHeatMonths.add(m);monthMarkers.push({month:m,x:28+col*13});}
-        heatCells.push({date:iso,count:cnt,level:lvl,x:28+col*13,y:18+dow*13});
+        heatCells.push({date:iso,count:cnt,level:lvl,isBulk,x:28+col*13,y:18+dow*13});
       }
     }
     cursorMs+=7*86400000;
     col++;
   }
-  const watchHeatmap={width:28+col*13+8,height:18+7*13+6,cells:heatCells,monthMarkers,activeDays:dailyCounts.size};
+  bulkDays.sort((a,b)=>b.date.localeCompare(a.date));
+  const undatedWatched=Math.max(0,watched-datedWatched);
+  const watchHeatmap={width:28+col*13+8,height:18+7*13+6,cells:heatCells,monthMarkers,activeDays:dailyCounts.size,bulkDays,datedWatched,undatedWatched};
 
   return {
+    scope:normScope,
     year:targetYear,
+    libraryTotal:allActive.length,
     availableYears:[...seenYears].sort((a,b)=>b-a),
     totals:{
       total:active.length,
       watched,
+      datedWatched,
+      undatedWatched,
       watchlist,
       favorites,
       rated,
@@ -521,13 +561,13 @@ export function studioMonogram(name){
   if(!cleaned)return '◈';
   const parts=cleaned.split(/[\s\-/&·]+/).filter(Boolean);
   if(parts.length===1){
-    const tok=parts[0].replace(/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]/g,'');
+    const tok=parts[0].replace(/[^\p{L}\p{N}]/gu,'');
     return (tok.length<=3 ? tok : tok.slice(0,2)).toUpperCase() || '◈';
   }
   const skip=new Set(['the','of','and','pictures','productions','films','film','studios','studio','entertainment','company','inc','llc']);
   const kept=parts.filter(p=>!skip.has(p.toLowerCase().replace(/\.$/,'')));
   const src=kept.length ? kept : parts;
-  const letters=src.slice(0,2).map(p=>p.replace(/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]/g,'').slice(0,1)).join('');
+  const letters=src.slice(0,2).map(p=>p.replace(/[^\p{L}\p{N}]/gu,'').slice(0,1)).join('');
   return letters.toUpperCase() || cleaned.slice(0,2).toUpperCase();
 }
 
@@ -557,8 +597,17 @@ function buildMonthlyWave(monthlyActivity){
 // Privacy-safe view extras for Web /stats: NEVER reads or includes personal notes.
 export function buildWebStatsExtras(entries,metadataMap,stats,{lang='en',titleMode='original'}={}){
   const targetYear=stats.year;
+  const isAllScope=stats.scope==='all';
   const rawList=Array.isArray(entries) ? entries : Object.values(entries || {});
-  const active=rawList.filter(x=>x && x.data && !x.data.deleted_at);
+  const allActive=rawList.filter(x=>x && x.data && !x.data.deleted_at);
+  const active=stats.scope==='year'
+    ? allActive.filter(entry=>{
+        const d=entry.data;
+        if(d.status!=='Watched' || typeof d.watched_date!=='string')return false;
+        const m=DATE_RE.exec(d.watched_date);
+        return Boolean(m && Number(m[1])===targetYear);
+      })
+    : allActive;
   const metaByKey=new Map(active.map(e=>[e.key,resolvedMetadata(e,metadataMap,lang,titleMode)]));
 
   const byDate=Object.create(null);
@@ -606,7 +655,7 @@ export function buildWebStatsExtras(entries,metadataMap,stats,{lang='en',titleMo
       const match=DATE_RE.exec(d.watched_date);
       if(match){
         const wYear=Number(match[1]),wMonth=Number(match[2]);
-        if(wYear===targetYear && wMonth>=1 && wMonth<=12)byMonth[String(wMonth)].push(film);
+        if((isAllScope || wYear===targetYear) && wMonth>=1 && wMonth<=12)byMonth[String(wMonth)].push(film);
         if(match[3] && wYear>=1800 && wYear<=2200 && wMonth>=1 && wMonth<=12){
           const wDay=Number(match[3]);
           const dt=new Date(Date.UTC(wYear,wMonth-1,wDay));

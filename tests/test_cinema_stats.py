@@ -19,6 +19,8 @@ def test_empty_library_stats_and_encouraging_empty_state(app, client):
     assert stats["totals"] == {
         "total": 0,
         "watched": 0,
+        "dated_watched": 0,
+        "undated_watched": 0,
         "watchlist": 0,
         "favorites": 0,
         "rated": 0,
@@ -326,3 +328,148 @@ def test_packaging_allowlists_include_cinema_stats():
     gradle = (root / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
     assert "'cinema_stats.py'" in gradle
     assert "cinema_stats" in verify_macos.MODULES
+
+
+
+def test_fixed_heatmap_scale_bulk_day_detection_and_dateless_archive_endpoints(
+    app, client
+):
+    db = app.extensions["db"]
+    # Insert 7 films on one bulk day (2026-04-02), 2 films on a normal day (2026-04-10),
+    # 1 film on another normal day (2026-04-11), plus 2 undated archive films.
+    for idx in range(1, 8):
+        db.add_custom(
+            {
+                "title": f"Bulk Film {idx}",
+                "year": 2020,
+                "status": "Watched",
+                "watched_date": "2026-04-02",
+            }
+        )
+    for idx in range(1, 3):
+        db.add_custom(
+            {
+                "title": f"Normal Pair {idx}",
+                "year": 2021,
+                "status": "Watched",
+                "watched_date": "2026-04-10",
+            }
+        )
+    db.add_custom(
+        {
+            "title": "Single Night",
+            "year": 2022,
+            "status": "Watched",
+            "watched_date": "2026-04-11",
+        }
+    )
+    for idx in range(1, 3):
+        db.add_custom(
+            {
+                "title": f"Undated Classic {idx}",
+                "year": 1995,
+                "status": "Watched",
+                "watched_date": None,
+            }
+        )
+
+    stats = compute_cinema_stats(db, year=2026)
+    hm = stats["watch_heatmap"]
+    cells = {c["date"]: c for c in hm["cells"]}
+    assert cells["2026-04-11"]["level"] == 1
+    assert cells["2026-04-10"]["level"] == 2
+    assert cells["2026-04-02"]["level"] == 4
+    assert cells["2026-04-02"]["is_bulk"] is True
+    assert cells["2026-04-10"]["is_bulk"] is False
+    assert hm["dated_watched"] == 10
+    assert hm["undated_watched"] == 2
+    assert len(hm["bulk_days"]) == 1 and hm["bulk_days"][0]["date"] == "2026-04-02"
+
+    # Stats HTML renders bulk-day cleanup guard & undated archive note (default All-time view)
+    html_all = client.get("/stats").get_data(as_text=True)
+    assert 'data-flask-bulk-clear-date="2026-04-02"' in html_all
+    assert "undated archive films" in html_all
+    html_2026 = client.get("/stats?year=2026").get_data(as_text=True)
+    assert 'data-flask-bulk-clear-date="2026-04-02"' in html_2026
+
+    # Clear that bulk day's dates via POST /movies/clear-date -> films stay watched, heatmap cleans up!
+    csrf = client.get("/stats?year=2026").get_data(as_text=True)
+    token = re.search(r'name="csrf-token"\s+content="([^"]+)"', csrf).group(1)
+    cleared = client.post(
+        "/movies/clear-date",
+        json={"date": "2026-04-02"},
+        headers={"X-CSRF-Token": token},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json["count"] == 7
+
+    after = compute_cinema_stats(db, year=2026)
+    assert after["totals"]["watched"] == 12
+    assert after["watch_heatmap"]["dated_watched"] == 3
+    assert after["watch_heatmap"]["undated_watched"] == 9
+    assert after["watch_heatmap"]["bulk_days"] == []
+
+    # Dateless toggle & bulk archive wall endpoints
+    app.extensions["tmdb"].get = lambda path, **params: (
+        {
+            "results": [
+                {"id": 603, "title": "The Matrix", "release_date": "1999-03-31", "poster_path": "/m.jpg"},
+                {"id": 157336, "title": "Interstellar", "release_date": "2014-11-05", "poster_path": "/i.jpg"},
+            ],
+            "total_pages": 1,
+        }
+        if "discover/" in path or "search/" in path or "trending/" in path
+        else dict(MOVIE, id=int(path.split("/")[-1]), title=f"Film {path.split('/')[-1]}")
+    )
+    wall = client.get("/api/archive-wall?preset=top_rated")
+    assert wall.status_code == 200
+    assert [r["id"] for r in wall.json["results"]] == [603, 157336]
+
+    bulk_add = client.post(
+        "/movies/bulk-add-watched",
+        json={"tmdb_ids": [603, 157336]},
+        headers={"X-CSRF-Token": token},
+    )
+    assert bulk_add.status_code == 200 and bulk_add.json["count"] == 2
+    saved = {
+        r["tmdb_id"]: r
+        for r in db.query("SELECT tmdb_id, status, watched_date FROM movies WHERE tmdb_id IN (603, 157336)")
+    }
+    assert saved[603]["status"] == "Watched" and saved[603]["watched_date"] is None
+    assert saved[157336]["status"] == "Watched" and saved[157336]["watched_date"] is None
+
+    # Individual dateless toggle via /status/<id> with dateless=1 keeps watched_date=None
+    wl_id = db.add_custom({"title": "Watchlist Film", "year": 2024, "status": "Watchlist"})
+    res_status = post(client, f"/status/{wl_id}", value="Watched", dateless="1")
+    assert res_status.status_code == 200
+    assert res_status.json["status"] == "Watched" and res_status.json["watched_date"] is None
+
+
+
+def test_stats_defaults_to_all_time_and_filters_when_year_selected(app, client):
+    db = app.extensions["db"]
+    db.add_custom({"title": "Watched 2025", "year": 2020, "status": "Watched", "watched_date": "2025-03-10", "rating": 9})
+    db.add_custom({"title": "Watched 2026", "year": 2024, "status": "Watched", "watched_date": "2026-03-15", "rating": 8})
+    db.add_custom({"title": "Undated Past", "year": 1994, "status": "Watched", "watched_date": None, "rating": 10})
+
+    # Default /stats uses scope="all" (All pill active) and includes undated film!
+    all_html = client.get("/stats").get_data(as_text=True)
+    assert 'class="stats-year-pill is-active"' in all_html
+    assert 'href="/stats"' in all_html
+    assert "All-time watch cadence" in all_html
+
+    all_stats = compute_cinema_stats(db, scope="all")
+    assert all_stats["scope"] == "all"
+    assert all_stats["totals"]["watched"] == 3
+    assert all_stats["monthly_activity"][2]["count"] == 2  # March 2025 + March 2026
+
+    # Explicit /stats?year=2026 filters strictly to 2026 watched films while preserving year pills
+    y26_stats = compute_cinema_stats(db, year=2026, scope="year")
+    assert y26_stats["scope"] == "year"
+    assert y26_stats["library_total"] == 3
+    assert y26_stats["totals"]["watched"] == 1
+    assert 2025 in y26_stats["available_years"] and 2026 in y26_stats["available_years"]
+
+    y26_html = client.get("/stats?year=2026").get_data(as_text=True)
+    assert "2026 watch cadence" in y26_html
+    assert 'href="/stats?year=2025"' in y26_html

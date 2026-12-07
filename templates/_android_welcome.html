@@ -1,0 +1,405 @@
+{% set has_title_choice = ui_language != 'en' %}
+{% set total_slides = 6 if has_title_choice else 5 %}
+<dialog id="android-welcome-dialog"
+        class="welcome-tour-dialog"
+        aria-labelledby="welcome-tour-title"
+        data-auto-open="{{ '1' if show_android_welcome else '0' }}"
+        data-starter-url="{{ '/starter' if should_launch_starter else '' }}"
+        data-slide-announce="{{ t('Slide {n} of {total}') }}">
+    <div class="welcome-tour-shell">
+        <h1 id="welcome-tour-title" class="sr-only">{{ t('Welcome to MyMovieList') }}</h1>
+        <header class="welcome-tour-header">
+            <span class="welcome-brand-chip">
+                <img src="{{ url_for('static', filename='branding/mymovielist-256.png') }}" width="24" height="24" alt="">
+                <span>MyMovieList<span class="brand-dot">.</span></span>
+            </span>
+            <button type="button" class="welcome-skip-btn" data-welcome-close>
+                {{ t('Skip') }}
+            </button>
+        </header>
+
+        <section class="welcome-carousel"
+                 aria-roledescription="carousel"
+                 aria-label="{{ t('App walkthrough') }}">
+            <div class="welcome-track"
+                 tabindex="0"
+                 role="group"
+                 aria-label="{{ t('Walkthrough slides') }}"
+                 data-welcome-track>
+
+                <!-- Slide 1 / {{ total_slides }}: Personal Cinema Archive + Interactive View Switcher -->
+                <div class="welcome-slide"
+                     role="group"
+                     aria-roledescription="slide"
+                     aria-label="{{ t('{n} of {total}', n=1, total=total_slides) }}"
+                     data-marker-name="{{ t('Slide 1: Your cinema') }}">
+                    <div class="welcome-art welcome-art-archive" data-welcome-archive-stage>
+                        <div class="welcome-art-glow" aria-hidden="true"></div>
+                        <div class="welcome-poster-fan is-mode-shelf" data-welcome-fan aria-hidden="true">
+                            <figure class="welcome-fan-card is-left">
+                                <img src="https://image.tmdb.org/t/p/w342/qJ2tW6WMUDux911r6m7haRef0WH.jpg" alt="" loading="eager" decoding="async" draggable="false">
+                            </figure>
+                            <figure class="welcome-fan-card is-center">
+                                <img src="https://image.tmdb.org/t/p/w342/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg" alt="" loading="eager" decoding="async" draggable="false">
+                            </figure>
+                            <figure class="welcome-fan-card is-right">
+                                <img src="https://image.tmdb.org/t/p/w342/3bhkrj58Vtu7enYsRolD1fZdja1.jpg" alt="" loading="eager" decoding="async" draggable="false">
+                            </figure>
+                        </div>
+                        <span class="welcome-float-pill is-gold" aria-hidden="true">★ 10/10</span>
+                        <span class="welcome-float-pill is-mint" aria-hidden="true">✓ {{ t('Watched') }}</span>
+                        <span class="welcome-float-pill is-vault" aria-hidden="true">🔒 {{ t('Private notes') }}</span>
+                        <div class="welcome-mode-strip" role="group" aria-label="{{ t('View mode preview') }}">
+                            <button type="button" class="welcome-mode-chip is-active" data-welcome-mode="shelf" aria-pressed="true">{{ t('3D Shelf') }}</button>
+                            <button type="button" class="welcome-mode-chip" data-welcome-mode="cards" aria-pressed="false">{{ t('Journal') }}</button>
+                            <button type="button" class="welcome-mode-chip" data-welcome-mode="posters" aria-pressed="false">{{ t('Posters') }}</button>
+                        </div>
+                    </div>
+                    <div class="welcome-copy">
+                        <p class="eyebrow">{{ t('WELCOME') }}</p>
+                        <h2>{{ t('Your personal cinema archive.') }}</h2>
+                        <p>{{ t('Rate what you have watched, browse in 3 views, and keep personal notes in your private vault. Start immediately without an account.') }}</p>
+                    </div>
+                </div>
+
+                <!-- Slide 2 / {{ total_slides }}: Live Interactive Real-Poster 3D Bookshelf -->
+                <div class="welcome-slide"
+                     role="group"
+                     aria-roledescription="slide"
+                     aria-label="{{ t('{n} of {total}', n=2, total=total_slides) }}"
+                     data-marker-name="{{ t('Slide 2: 3D Bookshelf') }}">
+                    <div class="welcome-art welcome-art-shelf">
+                        <div class="welcome-art-glow" aria-hidden="true"></div>
+                        {% set demo_books = [
+                            {'id': 'inception', 'title': 'Inception', 'year': '2010', 'rating': '9', 'cls': 'is-s1', 'poster': 'https://image.tmdb.org/t/p/w342/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg', 'open': false},
+                            {'id': 'dune2', 'title': 'Dune: Part Two', 'year': '2024', 'rating': '9', 'cls': 'is-s2', 'poster': 'https://image.tmdb.org/t/p/w342/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg', 'open': false},
+                            {'id': 'darkknight', 'title': 'The Dark Knight', 'year': '2008', 'rating': '10', 'cls': 'is-s3', 'poster': 'https://image.tmdb.org/t/p/w342/qJ2tW6WMUDux911r6m7haRef0WH.jpg', 'open': true},
+                            {'id': 'godfather', 'title': 'The Godfather', 'year': '1972', 'rating': '10', 'cls': 'is-s4', 'poster': 'https://image.tmdb.org/t/p/w342/3bhkrj58Vtu7enYsRolD1fZdja1.jpg', 'open': false},
+                            {'id': 'parasite', 'title': 'Parasite', 'year': '2019', 'rating': '10', 'cls': 'is-s5', 'poster': 'https://image.tmdb.org/t/p/w342/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg', 'open': false}
+                        ] %}
+                        <div class="welcome-demo-shelf"
+                             role="list"
+                             aria-label="{{ t('Interactive 3D shelf demo') }}"
+                             data-welcome-demo-shelf>
+                            {% for b in demo_books %}
+                            <div class="welcome-demo-book {{ b.cls }}{{ ' is-open' if b.open }}"
+                                 role="listitem"
+                                 tabindex="0"
+                                 data-demo-book="{{ b.id }}"
+                                 data-demo-title="{{ b.title }}"
+                                 aria-expanded="{{ 'true' if b.open else 'false' }}"
+                                 aria-label="{{ b.title }} ({{ b.year }})">
+                                <div class="welcome-demo-spine">
+                                    <img class="welcome-demo-spine-art" src="{{ b.poster }}" alt="" loading="eager" decoding="async" draggable="false">
+                                    <em class="welcome-demo-num">#0{{ loop.index }}</em>
+                                    <b class="welcome-demo-title">{{ b.title }}</b>
+                                    <span class="welcome-demo-star">★{{ b.rating }}</span>
+                                </div>
+                                <div class="welcome-demo-cover" aria-hidden="true">
+                                    <img class="welcome-demo-cover-img" src="{{ b.poster }}" alt="" loading="eager" decoding="async" draggable="false">
+                                    <div class="welcome-demo-cover-meta">
+                                        <strong>{{ b.title }}</strong>
+                                        <span>{{ b.year }} · ★{{ b.rating }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div class="welcome-shelf-ledge" aria-hidden="true"></div>
+                        <span class="welcome-gesture-pill"
+                              data-welcome-demo-pill
+                              data-idle-text="{{ t('Tap to open · Press & hold to drag') }}"
+                              data-opened-text="{{ t('Nice! Now press & hold any spine to drag') }}"
+                              data-reordered-text="{{ t('✓ Reordered — just as smooth on your real shelf!') }}">
+                            {{ t('Tap to open · Press & hold to drag') }}
+                        </span>
+                    </div>
+                    <div class="welcome-copy">
+                        <p class="eyebrow">{{ t('3D SHELF EXPERIENCE') }}</p>
+                        <h2>{{ t('A living 3D bookshelf.') }}</h2>
+                        <p>{{ t('Tap once to pull a book open, tap again for details. Press and hold any spine to drag and arrange your shelf your way.') }}</p>
+                    </div>
+                </div>
+
+                <!-- Slide 3 / {{ total_slides }}: Cinema Passport, Taste DNA & 1-Tap Recommendation Demo -->
+                <div class="welcome-slide"
+                     role="group"
+                     aria-roledescription="slide"
+                     aria-label="{{ t('{n} of {total}', n=3, total=total_slides) }}"
+                     data-marker-name="{{ t('Slide 3: For you and stats') }}">
+                    <div class="welcome-art welcome-art-stats">
+                        <div class="welcome-art-glow" aria-hidden="true"></div>
+                        <div class="welcome-passport-card">
+                            <div class="welcome-passport-top">
+                                <span class="welcome-passport-kicker">{{ t('CINEMA PASSPORT') }}</span>
+                                <span class="welcome-passport-avg">148 {{ t('Films') }} · ★ 8.6</span>
+                            </div>
+                            <div class="welcome-dna-bars" aria-hidden="true">
+                                <div class="welcome-dna-row">
+                                    <span>{{ t('Sci-Fi') }}</span>
+                                    <div class="welcome-dna-track"><i class="is-b1"></i></div>
+                                    <b>42%</b>
+                                </div>
+                                <div class="welcome-dna-row">
+                                    <span>{{ t('Crime') }}</span>
+                                    <div class="welcome-dna-track"><i class="is-b2"></i></div>
+                                    <b>31%</b>
+                                </div>
+                                <div class="welcome-dna-row">
+                                    <span>{{ t('Drama') }}</span>
+                                    <div class="welcome-dna-track"><i class="is-b3"></i></div>
+                                    <b>27%</b>
+                                </div>
+                            </div>
+                            <div class="welcome-rec-strip">
+                                <img class="welcome-rec-poster" src="https://image.tmdb.org/t/p/w185/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg" alt="" width="34" height="51" loading="eager" decoding="async" draggable="false">
+                                <div class="welcome-rec-info">
+                                    <small>{{ t('For you · 94% match') }}</small>
+                                    <strong>Blade Runner 2049</strong>
+                                    <span class="welcome-import-mini">Letterboxd · IMDb</span>
+                                </div>
+                                <button type="button"
+                                        class="welcome-rec-add"
+                                        data-welcome-rec-add
+                                        aria-pressed="false"
+                                        data-idle="{{ t('+ Save') }}"
+                                        data-saved="{{ t('✓ Saved') }}">
+                                    {{ t('+ Save') }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="welcome-copy">
+                        <p class="eyebrow">{{ t('FOR YOU & STATS') }}</p>
+                        <h2>{{ t('Taste-aware picks & stats.') }}</h2>
+                        <p>{{ t('Explore your cinema stats, shareable Cinema Passport, and private on-device film recommendations. Import Letterboxd or IMDb in one tap.') }}</p>
+                    </div>
+                </div>
+
+                <!-- Slide 4 / {{ total_slides }}: Live Interactive Social Feed + DM Film Card Demo -->
+                <div class="welcome-slide"
+                     role="group"
+                     aria-roledescription="slide"
+                     aria-label="{{ t('{n} of {total}', n=4, total=total_slides) }}"
+                     data-marker-name="{{ t('Slide 4: Feed and direct messages') }}">
+                    <div class="welcome-art welcome-art-social">
+                        <div class="welcome-art-glow" aria-hidden="true"></div>
+                        <div class="welcome-social-stack" data-welcome-social-demo>
+                            <div class="welcome-social-post">
+                                <div class="welcome-social-head">
+                                    <img class="welcome-social-av" src="{{ url_for('static', filename='avatars/cat-lilac.svg') }}" width="26" height="26" alt="" draggable="false">
+                                    <div class="welcome-social-who">
+                                        <strong>Elif</strong>
+                                        <small>@elif · {{ t('2m') }}</small>
+                                    </div>
+                                    <span class="welcome-social-film-chip">🎬 Parasite</span>
+                                </div>
+                                <div class="welcome-social-spoiler-row">
+                                    <span class="welcome-social-spoiler-text is-blurred" data-welcome-spoiler-text>
+                                        {{ t('That staircase shot sums up the whole film!') }}
+                                    </span>
+                                    <button type="button"
+                                            class="welcome-social-spoiler-btn"
+                                            data-welcome-spoiler-btn
+                                            aria-pressed="false"
+                                            data-show="{{ t('⚠ Reveal') }}"
+                                            data-hide="{{ t('Hide') }}">
+                                        {{ t('⚠ Reveal') }}
+                                    </button>
+                                </div>
+                                <div class="welcome-social-actions">
+                                    <button type="button"
+                                            class="welcome-social-like"
+                                            data-welcome-like-btn
+                                            aria-pressed="false"
+                                            aria-label="{{ t('Like') }}">
+                                        <span class="welcome-like-stage" aria-hidden="true">
+                                            <span class="welcome-like-ring"></span>
+                                            <span class="welcome-like-sparks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                                            <svg class="welcome-like-svg" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.9c0 5.6-7.5 10.2-7.5 10.2Z"/></svg>
+                                        </span>
+                                        <span class="welcome-like-count" data-welcome-like-count>24</span>
+                                    </button>
+                                    <button type="button"
+                                            class="welcome-social-send"
+                                            data-welcome-send-btn
+                                            aria-label="{{ t('Send via DM') }}">
+                                        <span class="welcome-send-plane" aria-hidden="true">
+                                            <svg viewBox="0 0 20 20"><path d="M17.5 2.5 9 11M17.5 2.5l-5 15-3.5-6.5L2.5 7.5l15-5Z"/></svg>
+                                        </span>
+                                        <span data-welcome-send-label
+                                              data-idle="{{ t('Send') }}"
+                                              data-sent="{{ t('Sent!') }}">{{ t('Send') }}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="welcome-dm-card" data-welcome-dm-card>
+                                <img class="welcome-dm-poster" src="https://image.tmdb.org/t/p/w185/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg" alt="" width="28" height="42" loading="eager" decoding="async" draggable="false">
+                                <div class="welcome-dm-copy">
+                                    <small>💬 DM · @kerem</small>
+                                    <strong>Dune: Part Two</strong>
+                                </div>
+                                <button type="button"
+                                        class="welcome-dm-react-btn"
+                                        data-welcome-dm-react
+                                        aria-pressed="false"
+                                        aria-label="{{ t('React with ❤️') }}">
+                                    <span data-welcome-dm-heart>♡</span>
+                                    <b data-welcome-dm-rcount hidden>1</b>
+                                </button>
+                                <button type="button"
+                                        class="welcome-dm-add-btn"
+                                        data-welcome-dm-add
+                                        aria-pressed="false"
+                                        data-idle="{{ t('+ List') }}"
+                                        data-saved="{{ t('✓ Added') }}">
+                                    {{ t('+ List') }}
+                                </button>
+                            </div>
+                        </div>
+                        <span class="welcome-gesture-pill is-compact"
+                              data-welcome-social-pill
+                              data-idle-text="{{ t('Try it: like, reveal spoiler, or react ❤️') }}"
+                              data-done-text="{{ t('✓ Live! Feed & DMs feel just this snappy') }}">
+                            {{ t('Try it: like, reveal spoiler, or react ❤️') }}
+                        </span>
+                    </div>
+                    <div class="welcome-copy">
+                        <p class="eyebrow">{{ t('COMMUNITY & DMs') }}</p>
+                        <h2>{{ t('Share in Feed, send films in DM.') }}</h2>
+                        <p>{{ t('Post spoiler-safe thoughts, burst-like reviews, and send film cards via DM. Add received films in one tap and react with emojis.') }}</p>
+                    </div>
+                </div>
+
+                {% if has_title_choice %}
+                <!-- Slide 5 / 6 (All non-EN locales): Interactive Film Title & Poster Language Choice -->
+                <div class="welcome-slide"
+                     role="group"
+                     aria-roledescription="slide"
+                     aria-label="{{ t('{n} of {total}', n=5, total=total_slides) }}"
+                     data-marker-name="{{ t('Slide 5: Film title and poster language') }}">
+                    <div class="welcome-art welcome-art-tlang" data-welcome-tlang-stage>
+                        <div class="welcome-art-glow" aria-hidden="true"></div>
+                        <div class="welcome-tlang-grid" role="group" aria-label="{{ t('Choose film title and poster language') }}">
+                            <button type="button"
+                                    class="welcome-tlang-card{{ ' is-selected' if title_language == 'original' }}"
+                                    data-welcome-title-lang="original"
+                                    aria-pressed="{{ 'true' if title_language == 'original' else 'false' }}">
+                                <span class="welcome-tlang-posters" aria-hidden="true">
+                                    <img src="{{ locale_meta.pair1_orig_poster }}" alt="" width="44" height="66" loading="eager" decoding="async" draggable="false">
+                                    <img src="{{ locale_meta.pair2_orig_poster }}" alt="" width="44" height="66" loading="eager" decoding="async" draggable="false">
+                                </span>
+                                <span class="welcome-tlang-copy">
+                                    <strong>{{ locale_meta.pair1_orig }} · {{ locale_meta.pair2_orig }}</strong>
+                                    <small>{{ t('Original title & original poster') }}</small>
+                                </span>
+                                <span class="welcome-tlang-check" aria-hidden="true">✓</span>
+                            </button>
+                            <button type="button"
+                                    class="welcome-tlang-card{{ ' is-selected' if title_language == 'localized' }}"
+                                    data-welcome-title-lang="localized"
+                                    aria-pressed="{{ 'true' if title_language == 'localized' else 'false' }}">
+                                <span class="welcome-tlang-posters" aria-hidden="true">
+                                    <img src="{{ locale_meta.pair1_loc_poster }}" alt="" width="44" height="66" loading="eager" decoding="async" draggable="false">
+                                    <img src="{{ locale_meta.pair2_loc_poster }}" alt="" width="44" height="66" loading="eager" decoding="async" draggable="false">
+                                </span>
+                                <span class="welcome-tlang-copy">
+                                    <strong>{{ locale_meta.pair1_loc }} · {{ locale_meta.pair2_loc }}</strong>
+                                    <small>{{ t('{language} title & localized poster', language=locale_meta.native) }}</small>
+                                </span>
+                                <span class="welcome-tlang-check" aria-hidden="true">✓</span>
+                            </button>
+                        </div>
+                        <span class="welcome-gesture-pill is-compact"
+                              data-welcome-tlang-pill
+                              data-saved-original="{{ t('✓ Original titles & posters selected') }}"
+                              data-saved-localized="{{ t('✓ {language} titles & posters selected', language=locale_meta.native) }}">
+                            {{ t('You can change this anytime in Settings') }}
+                        </span>
+                    </div>
+                    <div class="welcome-copy">
+                        <p class="eyebrow">{{ t('CHOOSE YOUR STYLE') }}</p>
+                        <h2>{{ t('The Godfather or {godfather}?', godfather=locale_meta.godfather) }}</h2>
+                        <p>{{ t('Would you rather see foreign films with their original title & poster or localized in {language}? Local classics like {classic} always keep their original title.', language=locale_meta.native, classic=locale_meta.native_classic) }}</p>
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Final Slide: Cross-Device Sync, Offline Posters & Selective Showcase -->
+                <div class="welcome-slide"
+                     role="group"
+                     aria-roledescription="slide"
+                     aria-label="{{ t('{n} of {total}', n=total_slides, total=total_slides) }}"
+                     data-marker-name="{{ t('Slide {n}: Sync and privacy', n=total_slides) }}">
+                    <div class="welcome-art welcome-art-sync" aria-hidden="true">
+                        <div class="welcome-art-glow"></div>
+                        <div class="welcome-sync-orbit">
+                            <span class="welcome-sync-node">📱 Android</span>
+                            <span class="welcome-sync-arrow">⇄</span>
+                            <span class="welcome-sync-node is-accent">☁ myshelf.cloud</span>
+                            <span class="welcome-sync-arrow">⇄</span>
+                            <span class="welcome-sync-node">💻 Windows</span>
+                        </div>
+                        <div class="welcome-sync-cards">
+                            <div class="welcome-sync-mini-card">
+                                <span class="welcome-showcase-dot"></span>
+                                <div>
+                                    <strong>myshelf.cloud/u/…</strong>
+                                    <small>{{ t('Only your 6 showcase picks are public') }}</small>
+                                </div>
+                            </div>
+                            <div class="welcome-sync-mini-card is-offline">
+                                <span class="welcome-offline-ico">⚡</span>
+                                <div>
+                                    <strong>{{ t('Offline ready') }}</strong>
+                                    <small>{{ t('Posters cache on-device · Notes stay private') }}</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="welcome-copy">
+                        <p class="eyebrow">{{ t('SYNC & PRIVACY') }}</p>
+                        <h2>{{ t('Everywhere with you, always yours.') }}</h2>
+                        <p>{{ t('Optionally sign in to sync across phone, desktop, and web; posters cache locally for offline access. Only your chosen showcase is shared.') }}</p>
+                    </div>
+                </div>
+
+            </div>
+
+            <p class="sr-only" role="status" aria-live="polite" data-welcome-status></p>
+
+            <footer class="welcome-tour-footer">
+                <nav class="welcome-markers" aria-label="{{ t('Choose a slide') }}" data-welcome-markers>
+                    {% for i in range(total_slides) %}
+                    <button type="button" class="welcome-marker" data-welcome-slide="{{ i }}"{% if i == 0 %} aria-current="true"{% endif %} aria-label="{{ t('Go to slide {n}', n=i + 1) }}"><span></span></button>
+                    {% endfor %}
+                </nav>
+
+                <div class="welcome-nav-row" data-welcome-step-actions>
+                    <button type="button" class="secondary-button welcome-prev-btn" data-welcome-prev disabled>
+                        {{ t('Back') }}
+                    </button>
+                    <button type="button" class="welcome-next-btn" data-welcome-next>
+                        {{ t('Next →') }}
+                    </button>
+                </div>
+
+                <div class="welcome-final-row" data-welcome-final-actions hidden>
+                    <button type="button" class="welcome-start-btn" data-welcome-finish>
+                        {% if should_launch_starter %}
+                            {{ t('Build your library →') }}
+                        {% else %}
+                            {{ t('Start exploring') }}
+                        {% endif %}
+                    </button>
+                    <a class="secondary-button welcome-signin-btn"
+                       href="{{ url_for('accounts.account', flow='signin') }}"
+                       data-welcome-signin>
+                        {{ t('Have an account? Sign in') }}
+                    </a>
+                </div>
+            </footer>
+        </section>
+    </div>
+</dialog>

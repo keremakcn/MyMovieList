@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from account_profile import AVATAR_IDS, showcase_settings, validate_profile
 from account_username import normalize_username
+from country_flags import normalize_country_code
 from name_policy import name_allowed
 
 PUBLIC_ORIGIN = "https://profiles.myshelf.cloud"
@@ -52,6 +53,8 @@ def validate_public_profile(value):
     required = {"found", "share_id", "display_name", "avatar_id", "films"}
     optional = {
         "username",
+        "country_code",
+        "bio",
         "counts",
         "favorite_actors",
         "favorite_directors",
@@ -95,6 +98,21 @@ def validate_public_profile(value):
     )
     if "username" in value:
         result["username"] = value["username"]
+    if "country_code" in value:
+        code = normalize_country_code(value["country_code"])
+        if not code:
+            raise ValueError("Invalid public profile.")
+        result["country_code"] = code
+    if "bio" in value:
+        raw_bio = value["bio"]
+        if not isinstance(raw_bio, str) or any(
+            unicodedata.category(c).startswith("C") for c in raw_bio
+        ):
+            raise ValueError("Invalid public profile.")
+        bio = unicodedata.normalize("NFC", " ".join(raw_bio.split()))
+        if not 1 <= len(bio) <= 160:
+            raise ValueError("Invalid public profile.")
+        result["bio"] = bio
     if "counts" in value:
         counts = value["counts"]
         if (
@@ -296,7 +314,7 @@ class SharingStore:
         show_studios = bool(selection.get("show_studios"))
         show_shelves = bool(selection.get("show_shelves"))
         shelf_ids = selection.get("shared_shelf_ids") or []
-        return {
+        data = {
             "display_name": profile["display_name"],
             "avatar_id": profile["avatar_id"],
             "tmdb_ids": [int(key[5:]) for key in keys if key in found],
@@ -308,6 +326,10 @@ class SharingStore:
             "show_shelves": show_shelves,
             "shared_shelves": self._shared_shelves_payload(shelf_ids) if show_shelves else [],
         }
+        if profile.get("country_code"):
+            data["country_code"] = profile["country_code"]
+        data["bio"] = profile.get("bio", "")
+        return data
 
     def queue(self, action, profile=None):
         if action not in ("publish", "unpublish", "update"):

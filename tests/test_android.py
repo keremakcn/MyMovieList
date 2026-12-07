@@ -66,3 +66,99 @@ def test_android_data_is_private_and_survives_restart(android_app, tmp_path):
     reopened = Database(app.config["DATABASE"])
     reopened.migrate()
     assert reopened.query("SELECT * FROM movies") == before
+
+
+def test_android_starter_picker_replaces_auto_sample_and_saves(android_app):
+    app, token = android_app
+    client = app.test_client()
+    client.get("/_native/start", headers={"X-Native-Token": token})
+
+    # Fresh signed-out Android with 0 films shows clean welcome tour -> /starter handoff (no auto fake movies)
+    resp = client.get("/")
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert 'data-sample-mode="0"' in body
+    assert 'data-starter-url="/starter"' in body
+    assert "/starter" in body
+    assert app.extensions["db"].query("SELECT * FROM movies") == []
+
+    # Opt-in ?sample=1 still works without touching SQLite
+    sample_resp = client.get("/?sample=1")
+    assert sample_resp.status_code == 200
+    assert 'data-sample-mode="1"' in sample_resp.get_data(as_text=True)
+    assert app.extensions["db"].query("SELECT * FROM movies") == []
+
+    # Full-screen /starter page renders cleanly
+    starter_resp = client.get("/starter")
+    assert starter_resp.status_code == 200
+    starter_html = starter_resp.get_data(as_text=True)
+    assert 'id="starter-picker"' in starter_html
+    assert "data-starter-search" in starter_html
+
+    # Batch saving Watched + Watchlist films persists to SQLite & marks starter_picker_seen
+    with client.session_transaction() as sess:
+        csrf = sess["csrf_token"]
+    save = client.post(
+        "/api/starter/save",
+        json={
+            "items": [
+                {
+                    "tmdb_id": 27205,
+                    "status": "Watched",
+                    "title": "Inception",
+                    "year": 2010,
+                    "poster_url": "https://image.tmdb.org/t/p/w342/xlaY2zyzMfkhk0HSC5VUwzoZPU1.jpg",
+                },
+                {
+                    "tmdb_id": 680,
+                    "status": "Watchlist",
+                    "title": "Pulp Fiction",
+                    "year": 1994,
+                    "poster_url": "https://image.tmdb.org/t/p/w342/vQWk5YBFWF4bZaofAbv0tShwBvQ.jpg",
+                },
+            ]
+        },
+        headers={"X-CSRF-Token": csrf, "Accept": "application/json"},
+    )
+    assert save.status_code == 200
+    save_data = save.get_json()
+    assert save_data["ok"] is True
+    assert save_data["added"] == 2
+    assert save_data["watched"] == 1
+    assert save_data["watchlist"] == 1
+
+    rows = app.extensions["db"].query("SELECT tmdb_id, status FROM movies ORDER BY tmdb_id")
+    assert [(r["tmdb_id"], r["status"]) for r in rows] == [(680, "Watchlist"), (27205, "Watched")]
+
+    # Library now renders user's real films + guest cloud-save invitation, and starter handoff is done
+    after = client.get("/").get_data(as_text=True)
+    assert "Inception" in after
+    assert "Pulp Fiction" in after
+    assert "data-guest-cloud-banner" in after
+    assert 'data-starter-url=""' in after
+
+
+def test_android_starter_skip_marks_seen_and_for_you_is_clean(android_app):
+    app, token = android_app
+    client = app.test_client()
+    client.get("/_native/start", headers={"X-Native-Token": token})
+    assert 'data-starter-url="/starter"' in client.get("/").get_data(as_text=True)
+
+    with client.session_transaction() as sess:
+        csrf = sess["csrf_token"]
+    skip = client.post(
+        "/api/starter/skip",
+        headers={"X-CSRF-Token": csrf, "Accept": "application/json"},
+    )
+    assert skip.status_code == 200
+    assert skip.get_json()["ok"] is True
+
+    after = client.get("/").get_data(as_text=True)
+    assert 'data-starter-url=""' in after
+    assert app.extensions["db"].query("SELECT * FROM movies") == []
+
+    # For You page should NOT render the removed shape/choose-favorites prompts
+    rec_html = client.get("/recommendations").get_data(as_text=True)
+    assert "taste-invitation" not in rec_html
+    assert 'href="/taste"' not in rec_html
+

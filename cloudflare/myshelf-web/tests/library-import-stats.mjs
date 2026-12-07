@@ -541,6 +541,8 @@ test('computeCinemaStats handles empty libraries and computes ratings, minutes, 
   assert.deepEqual(stats.totals,{
     total:5,
     watched:4,
+    datedWatched:4,
+    undatedWatched:0,
     watchlist:1,
     favorites:2,
     rated:4,

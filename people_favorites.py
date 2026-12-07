@@ -5,6 +5,7 @@ import re
 from uuid import uuid4
 
 from field_sync import clock_now, observe
+from i18n import SUPPORTED_LANGUAGES
 from personal_data import timestamp
 
 ROLES = ("actor", "director")
@@ -227,7 +228,7 @@ class PersonFavorites:
         if (
             type(person_id) is not int
             or not 1 <= person_id <= 9999999999
-            or locale not in ("en", "tr")
+            or locale not in SUPPORTED_LANGUAGES
         ):
             raise ValueError("Invalid person identity.")
         if value.get("id", person_id) != person_id:

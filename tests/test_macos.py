@@ -188,7 +188,7 @@ def test_missing_keychain_sdk_never_creates_a_token_file(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "preferred,expected",
-    [(["tr-TR", "en-US"], "tr"), (["en-US", "tr-TR"], "en"), (["de-DE"], "en")],
+    [(["tr-TR", "en-US"], "tr"), (["en-US", "tr-TR"], "en"), (["de-DE"], "de"), (["ja-JP"], "en")],
 )
 def test_mac_uses_ui_language_before_shell_locale(monkeypatch, preferred, expected):
     monkeypatch.setattr(sys, "platform", "darwin")

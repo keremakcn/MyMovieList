@@ -1,5 +1,6 @@
 import {ALGORITHM_VERSION,validCandidate,buildProfile,profileFingerprint,rankCandidates,todayUTC} from './recommendation-model.mjs';
 import {equal} from './sync-model.mjs';
+import {normalizeLang,tmdbLang} from './locales-meta.mjs';
 const POOL_KEY='recommendation-public-catalog-v3',TTL=12*60*60*1000,LIMIT=1200;
 const genres=['28|12','35|10749','18|36|10752|37|10770','878|14','16|10751','27|53','99|10402','80|9648'];
 const languages=['ja','ko','fr','es','hi','tr','de','it'];
@@ -104,39 +105,42 @@ export function createRecommender(store,fetchCatalog,{online=()=>navigator.onLin
       rating:row.rating,favorite:row.favorite}));
   }
   async function localizeMovies(results,lang,titleMode,isCurrent,{fetchOverviews=false}={}){
-    const wantTurkishTitles=lang==='tr' && titleMode==='localized';
-    const wantTurkishFetch=(wantTurkishTitles || (lang==='tr' && fetchOverviews)) && online();
-    const metaKeys=results.flatMap(raw=>lang==='tr'?['tr:'+raw.id,'en:'+raw.id]:['en:'+raw.id]);
+    const nLang=normalizeLang(lang);
+    const isLocalizedLang=nLang!=='en';
+    const wantLocalizedTitles=isLocalizedLang && titleMode==='localized';
+    const wantLocalizedFetch=(wantLocalizedTitles || (isLocalizedLang && fetchOverviews)) && online();
+    const metaKeys=results.flatMap(raw=>isLocalizedLang?[nLang+':'+raw.id,'en:'+raw.id]:['en:'+raw.id]);
     const cachedMeta=await batchMetadata(metaKeys);
-    if(!wantTurkishFetch){
+    if(!wantLocalizedFetch){
       return results.map(raw=>{
-        const trM=lang==='tr'?cachedMeta['tr:'+raw.id]:null;
+        const locM=isLocalizedLang?cachedMeta[nLang+':'+raw.id]:null;
         const enM=cachedMeta['en:'+raw.id];
-        const overview=(trM?.overview || raw.overview || enM?.overview || '').trim();
-        const backdrop_path=raw.backdrop_path || trM?.backdrop_path || enM?.backdrop_path || null;
-        const title=lang==='tr' && raw.original_language==='tr'
+        const overview=(locM?.overview || raw.overview || enM?.overview || '').trim();
+        const backdrop_path=raw.backdrop_path || locM?.backdrop_path || enM?.backdrop_path || null;
+        const title=isLocalizedLang && raw.original_language===nLang
           ? raw.original_title
-          : (wantTurkishTitles ? (trM?.title || raw.title) : raw.title);
-        return {...raw,title,overview,backdrop_path,overview_lang:trM?.overview?'tr':(overview?'en':'')};
+          : (wantLocalizedTitles ? (locM?.title || raw.title) : raw.title);
+        return {...raw,title,overview,backdrop_path,overview_lang:locM?.overview?nLang:(overview?'en':'')};
       });
     }
+    const apiLang=tmdbLang(nLang);
     const localized=[];
     for(let n=0;n<results.length;n+=4){
       if(!isCurrent())throw Error('stale_view');
       const batch=await Promise.all(results.slice(n,n+4).map(async raw=>{
-        let m=cachedMeta['tr:'+raw.id] || await store.metadata('tr:'+raw.id);
+        let m=cachedMeta[nLang+':'+raw.id] || await store.metadata(nLang+':'+raw.id);
         const enM=cachedMeta['en:'+raw.id];
-        if(m?.localized_language!=='tr' && online())try{
-          const translated=await fetchCatalog(`catalog/movie/${raw.id}?language=tr-TR`);
+        if(m?.localized_language!==nLang && online())try{
+          const translated=await fetchCatalog(`catalog/movie/${raw.id}?language=${apiLang}`);
           if(translated.id!==raw.id)throw Error('invalid_response');
-          m={...translated,localized_language:'tr'};await store.cacheMetadata('tr:'+raw.id,m);
+          m={...translated,localized_language:nLang};await store.cacheMetadata(nLang+':'+raw.id,m);
         }catch{}
-        const title=raw.original_language==='tr'
+        const title=raw.original_language===nLang
           ? raw.original_title
-          : (wantTurkishTitles ? (m?.title || raw.title) : raw.title);
+          : (wantLocalizedTitles ? (m?.title || raw.title) : raw.title);
         const overview=(m?.overview || raw.overview || enM?.overview || '').trim();
         const backdrop_path=raw.backdrop_path || m?.backdrop_path || enM?.backdrop_path || null;
-        return {...raw,title,overview,backdrop_path,overview_lang:m?.overview?'tr':(overview?'en':'')};
+        return {...raw,title,overview,backdrop_path,overview_lang:m?.overview?nLang:(overview?'en':'')};
       }));
       localized.push(...batch);
     }
@@ -154,7 +158,7 @@ export function createRecommender(store,fetchCatalog,{online=()=>navigator.onLin
     const picks=Array.isArray(entry.reserve) && entry.reserve.length ? entry.reserve : (entry.movies || []);
     if(picks.length)sessions.set(owner+':'+mode,{picks,fingerprint:entry.fingerprint || ''});
   }
-  async function recommend(owner,{mode='balanced',lang='en',titleMode='localized',refresh=false,isCurrent=()=>true,progress=()=>{},enrichBudget=24}={}){
+  async function recommend(owner,{mode='balanced',lang='en',titleMode='localized',refresh=false,isCurrent=()=>true,progress=()=>{},enrichBudget=24,fetchOverviews=false}={}){
     let work=await store.read(owner);
     progress('profile');let profile=buildProfile(await libraryEvidence(work,lang,isCurrent)),fingerprint=profileFingerprint(profile);
     if(!isCurrent())throw Error('stale_view');
@@ -192,7 +196,7 @@ export function createRecommender(store,fetchCatalog,{online=()=>navigator.onLin
     }
     const results=current.picks.filter(m=>!excluded.has(m.id)).slice(0,10);
     await recordHistory(owner,mode,results.map(m=>m.id));
-    const localized=await localizeMovies(results,lang,titleMode,isCurrent);
+    const localized=await localizeMovies(results,lang,titleMode,isCurrent,{fetchOverviews});
     return {movies:localized,reserve:current.picks,profile,fingerprint:current.fingerprint,profile_changed:current.fingerprint!==fingerprint,unavailable};
   }
   async function prepareNext(owner,{mode='balanced',lang='en',titleMode='localized',isCurrent=()=>true,avoidIds=[],fetchOverviews=false}={}){

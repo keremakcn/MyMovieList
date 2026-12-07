@@ -12,8 +12,8 @@
     <form class="account-form username-form" action="{{ url_for('accounts.choose_username') }}" method="post" data-loading="{{ t('Checking username…') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="username">{{ t('Username') }}</label>
-        <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="24" pattern="[A-Za-z][A-Za-z0-9_]{2,23}" value="{{ username_draft }}" required aria-describedby="username-note username-address" data-username-input>
-        <p class="settings-note" id="username-note">{{ t('Use 3–24 letters, numbers or underscores, starting with a letter.') }} {{ t('Choose carefully: your username is unique and stays the same.') }}</p>
+        <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="24" pattern="[A-Za-z](?!.*__)[A-Za-z0-9_]{1,22}[A-Za-z0-9]" value="{{ username_draft }}" required aria-describedby="username-note username-address" data-username-input>
+        <p class="settings-note" id="username-note">{{ t('3–24 characters · Start with a letter · Letters, numbers and single underscores (_) · Cannot end with _ or use __.') }} {{ t('Choose carefully: your username is unique and stays the same.') }}</p>
         <p class="username-address" id="username-address" data-username-address>https://myshelf.cloud/u/<span data-username-preview>{{ username_draft|lower or t('your_username') }}</span></p>
         <p class="settings-note">{{ t('Choosing a username does not make your profile public. An internet connection is needed to reserve it.') }}</p>
         <button class="secondary" type="submit" {% if not handle.ready or not handle.checked or handle.error %}disabled{% endif %}><span data-submit-label>{{ t('Choose username') }}</span></button>
@@ -40,5 +40,5 @@
 {% include '_account_conflicts.html' %}
 <section class="form-card account-security-card" aria-labelledby="security-heading">
     <h2 id="security-heading">{{ t('Account security') }}</h2>
-    <div class="profile-security"><a class="text-link" href="{{ url_for('accounts.account',flow='recover') }}">{{ t('Reset password') }}</a><form action="{{ url_for('accounts.signout') }}" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="secondary" type="submit">{{ t('Sign out') }}</button></form></div>
+    <div class="profile-security"><a class="text-link" href="{{ url_for('accounts.account',flow='recover') }}">{{ t('Reset password') }}</a><a class="text-link danger-link" href="{{ url_for('accounts.delete_account_page') }}">{{ t('Delete account') }}</a><form action="{{ url_for('accounts.signout') }}" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="secondary" type="submit">{{ t('Sign out') }}</button></form></div>
 </section>

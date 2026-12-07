@@ -53,7 +53,7 @@ if __name__ == "__main__":
         run_smoke_test()
         raise SystemExit(0)
     # The application factory selects the installed platform's persistent library.
-    application = create_app()
+    application = create_app({"DESKTOP_APP": True})
     server = create_server(application, host="127.0.0.1", port=0, threads=12)
     server_thread = threading.Thread(target=server.run, daemon=True)
     server_thread.start()

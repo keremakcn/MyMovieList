@@ -5,7 +5,7 @@ import re
 
 from name_policy import require_allowed_name
 
-USERNAME = re.compile(r"[a-z][a-z0-9_]{2,23}\Z", re.ASCII)
+USERNAME = re.compile(r"[a-z][a-z0-9_]{1,22}[a-z0-9]\Z", re.ASCII)
 RESERVED = frozenset(
     [
         "admin",
@@ -33,6 +33,55 @@ RESERVED = frozenset(
         "official",
         "null",
         "undefined",
+        "feed",
+        "social",
+        "discover",
+        "explore",
+        "stats",
+        "library",
+        "movies",
+        "movie",
+        "film",
+        "films",
+        "search",
+        "terms",
+        "privacy",
+        "mod",
+        "moderator",
+        "staff",
+        "team",
+        "owner",
+        "founder",
+        "verify",
+        "verified",
+        "security",
+        "status",
+        "guest",
+        "anonymous",
+        "deleted",
+        "unknown",
+        "home",
+        "index",
+        "app",
+        "web",
+        "mobile",
+        "android",
+        "ios",
+        "desktop",
+        "download",
+        "static",
+        "assets",
+        "public",
+        "private",
+        "user",
+        "users",
+        "recommendations",
+        "people",
+        "taste",
+        "reviews",
+        "review",
+        "shelves",
+        "shelf",
     ]
 )
 PUBLIC_ORIGIN = "https://myshelf.cloud"
@@ -44,7 +93,7 @@ def normalize_username(value, *, writing=False):
             "Use 3–24 letters, numbers or underscores, starting with a letter."
         )
     value = value.strip().lower()
-    if not USERNAME.fullmatch(value):
+    if not USERNAME.fullmatch(value) or "__" in value:
         raise ValueError(
             "Use 3–24 letters, numbers or underscores, starting with a letter."
         )

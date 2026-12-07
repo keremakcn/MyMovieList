@@ -1,5 +1,6 @@
 // Obsidian Screening Room UX Engine for MyShelf Web PWA (100% CSP-safe, zero inline HTML style attributes).
 import {displayMovieTitle,entryTitle,entryYear,foldTitle,tmdbIdOf} from './library-model.mjs';
+import {LOCALE_META,SUPPORTED_LANGS,normalizeLang,tmdbLang} from './locales-meta.mjs';
 
 export const NOIR_SILHOUETTE_SVG=
   `<svg class="noir-silhouette-svg" viewBox="0 0 64 80" fill="none" aria-hidden="true">`+
@@ -13,13 +14,15 @@ export const NOIR_SILHOUETTE_SVG=
 
 export function withTransition(fn){
   if(typeof document!=='undefined' && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-    document.startViewTransition(()=>fn());
+    // Invoke synchronously without returning an async Promise so startViewTransition
+    // cross-fades straight to the 0ms skeleton instead of freezing the old page during fetch.
+    document.startViewTransition(()=>{fn();});
   }else{
     fn();
   }
 }
 
-export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSync,toast,openMovie,switchLanguage,switchTitleMode,setLibraryView,openImport}){
+export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSync,toast,openMovie,switchLanguage,openLanguageMenu,switchTitleMode,setLibraryView,openImport,onReorderShelf,onRefresh}){
   const mq=window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduceMotion=mq.matches;
   mq.addEventListener?.('change',ev=>{reduceMotion=ev.matches;});
@@ -82,39 +85,22 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
     if(label)setAmbientSeed(label);
   },true);
 
-  let shelfObserver=null,observedGrid=null,shelfLayoutRaf=0;
+  let shelfObserver=null,observedGrid=null,shelfLayoutRaf=0,lastShelfOpts=null;
   function unwrapShelfRows(grid){
     if(!grid)return;
-    const rows=[...grid.querySelectorAll(':scope > .shelf-row')];
-    if(!rows.length)return;
+    const wrappers=[...grid.querySelectorAll(':scope > .shelf-row, :scope > .shelf-tier')];
+    if(!wrappers.length)return;
     const frag=document.createDocumentFragment();
-    for(const row of rows){
-      while(row.firstElementChild)frag.appendChild(row.firstElementChild);
-      row.remove();
+    for(const wrap of wrappers){
+      for(const card of wrap.querySelectorAll('.movie-card')){
+        if(card.dataset.shelfClone==='1')continue;
+        frag.appendChild(card);
+      }
+      wrap.remove();
     }
     grid.appendChild(frag);
   }
-  function layoutShelfRows(grid=document.getElementById('library-grid')){
-    if(!grid || !grid.isConnected)return;
-    if(!grid.classList.contains('view-shelf')){
-      unwrapShelfRows(grid);
-      return;
-    }
-    const cards=[...grid.querySelectorAll('.movie-card')];
-    if(!cards.length)return;
-    const styles=getComputedStyle(grid);
-    const padX=(parseFloat(styles.paddingLeft) || 0)+(parseFloat(styles.paddingRight) || 0);
-    const available=Math.max(280,(grid.clientWidth || window.innerWidth)-padX-4);
-    const narrow=window.innerWidth<=720;
-    const collapsed=narrow ? 52 : 64;
-    const gap=8;
-    const perRow=Math.max(1,Math.floor((available+gap)/(collapsed+gap)));
-    const existingRows=[...grid.querySelectorAll(':scope > .shelf-row')];
-    if(existingRows.length && existingRows.every((r,idx)=>r.children.length===(idx<existingRows.length-1 ? perRow : cards.length-idx*perRow))){
-      if(existingRows.reduce((s,r)=>s+r.children.length,0)===cards.length && grid.children.length===existingRows.length){
-        return;
-      }
-    }
+  function buildRowsFrag(cards,perRow){
     const frag=document.createDocumentFragment();
     for(let i=0;i<cards.length;i+=perRow){
       const row=document.createElement('div');
@@ -123,6 +109,97 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
       if(end-i===perRow && end-i>=4)row.classList.add('is-full-row');
       for(let j=i;j<end;j++)row.appendChild(cards[j]);
       frag.appendChild(row);
+    }
+    return frag;
+  }
+  function layoutShelfRows(grid=document.getElementById('library-grid'),opts={}){
+    if(!grid || !grid.isConnected)return;
+    if(!grid.classList.contains('view-shelf')){
+      unwrapShelfRows(grid);
+      return;
+    }
+    if(opts && ('shelves' in opts || 'activeShelf' in opts)){
+      lastShelfOpts=opts;
+    }
+    const merged=lastShelfOpts && !('shelves' in opts) ? {...lastShelfOpts,...opts} : opts;
+    const {force=false,shelves=[],activeShelf=null,otherLabel='Other films',editLabel='Edit shelves',filmWord='films',filmWordOne='film'}=merged || {};
+    const cards=[...grid.querySelectorAll('.movie-card')].filter(c=>c.dataset.shelfClone!=='1');
+    if(!cards.length)return;
+    const styles=getComputedStyle(grid);
+    const padX=(parseFloat(styles.paddingLeft) || 0)+(parseFloat(styles.paddingRight) || 0);
+    const available=Math.max(280,(grid.clientWidth || window.innerWidth)-padX-4);
+    const narrow=window.innerWidth<=720;
+    const collapsed=narrow ? 52 : 64;
+    const gap=8;
+    const perRow=Math.max(1,Math.floor((available+gap)/(collapsed+gap)));
+
+    const useTiers=activeShelf===null && Array.isArray(shelves) && shelves.length>0;
+    let tiers=[];
+    if(useTiers){
+      const byKey=new Map(cards.map(c=>[c.dataset.key,c]));
+      const assigned=new Set();
+      shelves.forEach((sh,idx)=>{
+        const tierCards=[];
+        for(const rk of sh.record_keys || []){
+          const card=byKey.get(rk);
+          if(!card)continue;
+          if(assigned.has(rk)){
+            const clone=card.cloneNode(true);
+            clone.dataset.shelfClone='1';
+            tierCards.push(clone);
+          }else{
+            assigned.add(rk);
+            tierCards.push(card);
+          }
+        }
+        if(tierCards.length)tiers.push({shelf:sh,index:idx,cards:tierCards});
+      });
+      if(tiers.length){
+        const rest=cards.filter(c=>!assigned.has(c.dataset.key));
+        if(rest.length)tiers.push({shelf:null,index:-1,cards:rest});
+      }
+    }
+
+    const sig=`${perRow}|${cards.length}|${tiers.map(x=>`${x.index}:${x.cards.length}`).join(',')}`;
+    if(!force && grid.dataset.shelfSig===sig && grid.querySelector(':scope > .shelf-row, :scope > .shelf-tier')){
+      return;
+    }
+    grid.dataset.shelfSig=sig;
+
+    const frag=document.createDocumentFragment();
+    if(tiers.length){
+      for(const tier of tiers){
+        const sec=document.createElement('section');
+        sec.className='shelf-tier';
+        sec.dataset.tierShelfIndex=tier.shelf ? String(tier.index) : '';
+        const head=document.createElement('header');
+        head.className='shelf-tier-header';
+        const titleWrap=document.createElement('div');
+        titleWrap.className='shelf-tier-title-wrap';
+        const plaque=document.createElement('span');
+        plaque.className='shelf-tier-plaque';
+        plaque.setAttribute('aria-hidden','true');
+        plaque.textContent='◈';
+        const h3=document.createElement('h3');
+        h3.textContent=tier.shelf ? tier.shelf.name : otherLabel;
+        const countBadge=document.createElement('span');
+        countBadge.className='shelf-tier-count';
+        countBadge.textContent=`${tier.cards.length} ${tier.cards.length===1?filmWordOne:filmWord}`;
+        titleWrap.append(plaque,h3,countBadge);
+        head.append(titleWrap);
+        if(tier.shelf){
+          const editBtn=document.createElement('button');
+          editBtn.type='button';
+          editBtn.className='shelf-tier-edit';
+          editBtn.dataset.openWebShelf=String(tier.index);
+          editBtn.textContent=editLabel;
+          head.append(editBtn);
+        }
+        sec.append(head,buildRowsFrag(tier.cards,perRow));
+        frag.appendChild(sec);
+      }
+    }else{
+      frag.appendChild(buildRowsFrag(cards,perRow));
     }
     grid.replaceChildren(frag);
     if(typeof ResizeObserver!=='undefined' && observedGrid!==grid){
@@ -169,26 +246,44 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
     card.style.setProperty('--glare-opacity','1');
   },{passive:true});
 
-  // 3D Spatial Shelf interaction: hover opens & auto-closes cleanly on desktop; clicking opens details without sticking open
+  // 3D Spatial Shelf interaction:
+  // - Desktop (hover): hover opens & auto-closes cleanly; click opens details
+  // - Touch / mobile: 1st tap opens the book, 2nd tap on open book opens movie details, tap outside closes
   const canHover=()=>window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const openCardMovie=card=>{
+    const openBtn=card?.querySelector('.poster-open');
+    if(openBtn?.dataset.movie)openMovie(Number(openBtn.dataset.movie));
+    else if(openBtn?.dataset.custom)openMovie(null,openBtn.dataset.custom);
+  };
   document.addEventListener('click',ev=>{
-    const spine=ev.target.closest('.shelf-spine-face');
-    if(spine){
-      const card=spine.closest('.movie-card');
-      const grid=card?.closest('.view-shelf');
-      if(!card || !grid)return;
+    const card=ev.target.closest('.view-shelf .movie-card');
+    if(card){
+      const grid=card.closest('.view-shelf');
+      if(!grid)return;
       if(canHover()){
-        grid.querySelectorAll('.movie-card.is-shelf-open').forEach(c=>c.classList.remove('is-shelf-open'));
-        const openBtn=card.querySelector('.poster-open');
-        if(openBtn?.dataset.movie)openMovie(Number(openBtn.dataset.movie));
-        else if(openBtn?.dataset.custom)openMovie(null,openBtn.dataset.custom);
-        if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+        if(ev.target.closest('.shelf-spine-face')){
+          grid.querySelectorAll('.movie-card.is-shelf-open').forEach(c=>c.classList.remove('is-shelf-open'));
+          openCardMovie(card);
+          if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+          return;
+        }
+      }else{
+        const isAction=Boolean(ev.target.closest('button:not(.poster-open):not(.plain-title), input, select, textarea, form'));
+        const open=card.classList.contains('is-shelf-open');
+        if(!open){
+          ev.preventDefault();
+          ev.stopPropagation();
+          grid.querySelectorAll('.movie-card.is-shelf-open').forEach(c=>c.classList.remove('is-shelf-open'));
+          card.classList.add('is-shelf-open');
+          return;
+        }
+        if(isAction)return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        card.classList.remove('is-shelf-open');
+        openCardMovie(card);
         return;
       }
-      const open=card.classList.contains('is-shelf-open');
-      grid.querySelectorAll('.movie-card.is-shelf-open').forEach(c=>c.classList.remove('is-shelf-open'));
-      if(!open)card.classList.add('is-shelf-open');
-      return;
     }
     const openCards=document.querySelectorAll('.view-shelf .movie-card.is-shelf-open');
     if(openCards.length && !ev.target.closest('.view-shelf .movie-card')){
@@ -202,13 +297,343 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
     }
     const shelfCopy=ev.target.closest('.view-shelf .card-copy-wrap');
     if(shelfCopy && !ev.target.closest('button,a')){
-      const card=shelfCopy.closest('.movie-card');
-      const openBtn=card?.querySelector('.poster-open');
-      document.querySelectorAll('.view-shelf .movie-card.is-shelf-open').forEach(c=>c.classList.remove('is-shelf-open'));
-      if(openBtn?.dataset.movie)openMovie(Number(openBtn.dataset.movie));
-      else if(openBtn?.dataset.custom)openMovie(null,openBtn.dataset.custom);
+      const c=shelfCopy.closest('.movie-card');
+      document.querySelectorAll('.view-shelf .movie-card.is-shelf-open').forEach(x=>x.classList.remove('is-shelf-open'));
+      openCardMovie(c);
     }
-  });
+  },true);
+
+  // 2b. Universal Press-and-Hold 3D Shelf Drag-to-Reorder (Fluid 60fps FLIP + Touch-Safe)
+  if(typeof onReorderShelf==='function'){
+    let holdTimer=0,pendingHold=null,dragState=null,suppressClickUntil=0,autoScrollRaf=0,lastFrameTime=0,liveRegionEl=null;
+    const HOLD_MS=200,MOVE_CANCEL=10,HYSTERESIS=10;
+    const SPRING_EASE='cubic-bezier(0.22, 1.12, 0.36, 1)';
+    const SLIDE_EASE='cubic-bezier(0.22, 1, 0.36, 1)';
+
+    const announce=msg=>{
+      if(!msg)return;
+      if(!liveRegionEl || !liveRegionEl.isConnected){
+        liveRegionEl=document.createElement('p');
+        liveRegionEl.className='sr-only';
+        liveRegionEl.setAttribute('role','status');
+        liveRegionEl.setAttribute('aria-live','polite');
+        document.body.append(liveRegionEl);
+      }
+      liveRegionEl.textContent='';
+      setTimeout(()=>{if(liveRegionEl)liveRegionEl.textContent=msg;},60);
+    };
+    const moveNode=(parent,item,ref)=>{
+      if('moveBefore' in Element.prototype){
+        try{parent.moveBefore(item,ref);return;}catch{}
+      }
+      if(ref)ref.before(item);
+      else parent.append(item);
+    };
+    const getScopeCards=scope=>[...scope.querySelectorAll('.movie-card')];
+    const renumberScope=(scope,shelfIdx)=>{
+      if(shelfIdx!==null)return;
+      getScopeCards(scope).forEach((c,i)=>{
+        const num=c.querySelector('.shelf-spine-num');
+        if(num)num.textContent='#'+String(i+1).padStart(3,'0');
+      });
+    };
+    const applyOrderToRows=(scope,ordered,perRow)=>{
+      const rows=[...scope.querySelectorAll(':scope > .shelf-row')];
+      if(!rows.length){ordered.forEach(c=>moveNode(scope,c,null));return;}
+      const step=Math.max(1,perRow);
+      rows.forEach((row,rIdx)=>{
+        const slice=ordered.slice(rIdx*step,(rIdx+1)*step);
+        row.classList.toggle('is-full-row',slice.length===step && slice.length>=4);
+        slice.forEach((card,pos)=>{
+          const cur=row.children[pos] || null;
+          if(cur!==card)moveNode(row,card,cur);
+        });
+      });
+    };
+    const flipScope=(scope,ordered,perRow,skipCard)=>{
+      const all=getScopeCards(scope);
+      const before=new Map(all.map(c=>[c,c.getBoundingClientRect()]));
+      applyOrderToRows(scope,ordered,perRow);
+      if(reduceMotion)return;
+      for(const c of all){
+        if(c===skipCard)continue;
+        const prev=before.get(c),next=c.getBoundingClientRect();
+        const dx=prev.left-next.left,dy=prev.top-next.top;
+        if(Math.abs(dx)>0.5 || Math.abs(dy)>0.5){
+          c.getAnimations?.().forEach(a=>a.cancel());
+          c.animate([{transform:`translate3d(${dx}px, ${dy}px, 0)`},{transform:'none'}],{duration:240,easing:SLIDE_EASE});
+        }
+      }
+    };
+    const stopScroll=()=>{if(autoScrollRaf){cancelAnimationFrame(autoScrollRaf);autoScrollRaf=0;}lastFrameTime=0;};
+    const renderGhost=()=>{
+      if(!dragState?.ghost)return;
+      dragState.ghostRaf=0;
+      const gx=dragState.px-dragState.ox,gy=dragState.py-dragState.oy;
+      dragState.ghost.style.transform=`translate3d(${gx.toFixed(1)}px, ${gy.toFixed(1)}px, 0) rotate(${dragState.tilt.toFixed(2)}deg) scale(1.06)`;
+    };
+    const findTargetIdx=(scope,card,x,y)=>{
+      const cards=getScopeCards(scope);
+      const curIdx=cards.indexOf(card);
+      if(curIdx<0 || cards.length<2)return curIdx;
+      const rows=[...scope.querySelectorAll(':scope > .shelf-row')];
+      let targetRow=null;
+      if(rows.length>1){
+        let bestDist=Infinity;
+        for(const row of rows){
+          const rr=row.getBoundingClientRect();
+          if(rr.height<=0)continue;
+          if(y>=rr.top && y<=rr.bottom){targetRow=row;break;}
+          const d=y<rr.top ? (rr.top-y) : (y-rr.bottom);
+          if(d<bestDist){bestDist=d;targetRow=row;}
+        }
+      }
+      const candidates=targetRow ? [...targetRow.querySelectorAll('.movie-card')] : cards;
+      if(!candidates.length)return curIdx;
+      const rowIndices=candidates.map(c=>cards.indexOf(c));
+      const curInRow=candidates.indexOf(card);
+      for(let i=0;i<candidates.length;i++){
+        const c=candidates[i];
+        if(c===card)continue;
+        const r=c.getBoundingClientRect();
+        if(r.width<=0)continue;
+        const mid=r.left+r.width/2,gIdx=rowIndices[i];
+        if(curInRow>=0){
+          if(i<curInRow && x<mid-HYSTERESIS)return gIdx;
+          if(i>curInRow && x>mid+HYSTERESIS){
+            let rightmost=gIdx;
+            for(let k=i+1;k<candidates.length;k++){
+              const rk=candidates[k].getBoundingClientRect();
+              if(x>rk.left+rk.width/2+HYSTERESIS)rightmost=rowIndices[k];
+            }
+            return rightmost;
+          }
+        }else if(x<mid){
+          return gIdx>curIdx ? Math.max(0,gIdx-1) : gIdx;
+        }
+      }
+      return curInRow<0 ? rowIndices[rowIndices.length-1] : curIdx;
+    };
+    const updateSlot=(x,y)=>{
+      if(!dragState)return;
+      const {scope,card,perRow,shelfIdx,pid}=dragState;
+      const cards=getScopeCards(scope);
+      const curIdx=cards.indexOf(card);
+      const nextIdx=findTargetIdx(scope,card,x,y);
+      if(nextIdx===curIdx || nextIdx<0 || nextIdx>=cards.length)return;
+      const nextOrder=cards.filter(c=>c!==card);
+      nextOrder.splice(nextIdx,0,card);
+      flipScope(scope,nextOrder,perRow,card);
+      if(pid!=null && !card.hasPointerCapture?.(pid)){try{card.setPointerCapture(pid);}catch{}}
+      renumberScope(scope,shelfIdx);
+      dragState.moved=true;
+      try{navigator.vibrate?.(6);}catch{}
+    };
+    const tickScroll=now=>{
+      if(!dragState){autoScrollRaf=0;lastFrameTime=0;return;}
+      const dt=lastFrameTime ? Math.min(40,now-lastFrameTime) : 16;
+      lastFrameTime=now;
+      const edge=88,vh=window.innerHeight,py=dragState.py;
+      let speed=0;
+      if(py<edge)speed=-((edge-py)/edge)*0.85;
+      else if(py>vh-edge)speed=((py-(vh-edge))/edge)*0.85;
+      if(speed){window.scrollBy(0,Math.round(speed*dt));updateSlot(dragState.px,dragState.py);}
+      autoScrollRaf=requestAnimationFrame(tickScroll);
+    };
+    const persistWebOrder=(scope,shelfIdx,ordered,movedCard)=>{
+      renumberScope(scope,shelfIdx);
+      const keys=ordered.map(c=>c.dataset.entryKey).filter(Boolean);
+      if(shelfIdx!==null && lastShelfOpts?.shelves?.[shelfIdx]){
+        const sh=lastShelfOpts.shelves[shelfIdx];
+        const existing=Array.isArray(sh.record_keys) ? sh.record_keys : [];
+        const kSet=new Set(keys);
+        let j=0;
+        sh.record_keys=existing.map(k=>kSet.has(k) ? keys[j++] : k);
+      }
+      const pos=ordered.indexOf(movedCard)+1;
+      const title=movedCard.dataset.displayTitle || '';
+      announce(t('shelfMovedPos').replace('{title}',title).replace('{pos}',String(pos)));
+      onReorderShelf(keys,{shelfIndex:shelfIdx});
+    };
+    const activate=(card,grid,pid,ptype,x,y)=>{
+      card.classList.remove('is-hold-arming');
+      const tier=card.closest('.shelf-tier');
+      const scope=tier || grid;
+      const rawTierIdx=tier ? tier.dataset.tierShelfIndex : '';
+      const shelfIdx=rawTierIdx!=='' && Number.isInteger(Number(rawTierIdx)) ? Number(rawTierIdx) : (Number.isInteger(state.activeShelf) ? state.activeShelf : null);
+      const origCards=getScopeCards(scope);
+      const firstRow=scope.querySelector(':scope > .shelf-row');
+      const perRow=firstRow ? Math.max(1,firstRow.querySelectorAll('.movie-card').length) : Math.max(1,origCards.length);
+
+      grid.querySelectorAll('.movie-card.is-shelf-open').forEach(c=>c.classList.remove('is-shelf-open'));
+      if(document.activeElement instanceof HTMLElement && grid.contains(document.activeElement))document.activeElement.blur();
+
+      grid.classList.add('is-reordering-shelf');
+      document.body.classList.add('is-shelf-dragging');
+
+      const spine=card.querySelector('.shelf-spine-face') || card;
+      const r=spine.getBoundingClientRect();
+      const gw=Math.max(48,Math.round(r.width || (window.innerWidth<=720?52:64)));
+      const gh=Math.max(180,Math.round(r.height || 288));
+      const ghost=document.createElement('div');
+      ghost.className='shelf-drag-ghost';
+      ghost.setAttribute('aria-hidden','true');
+      ghost.append(spine.cloneNode(true));
+      ghost.style.setProperty('--drag-w',gw+'px');
+      ghost.style.setProperty('--drag-h',gh+'px');
+      document.body.append(ghost);
+
+      const ox=Math.round(gw/2);
+      const rawOy=y-r.top;
+      const oy=(rawOy>=16 && rawOy<=gh-16) ? Math.round(rawOy) : Math.round(gh/2);
+      dragState={pid,ptype,card,grid,scope,shelfIdx,perRow,origCards,ghost,ox,oy,px:x,py:y,lastX:x,tilt:0,moved:false,ghostRaf:0};
+      try{window.getSelection?.()?.removeAllRanges?.();}catch{}
+      card.classList.add('is-shelf-drag-source');
+      if(pid!=null){try{card.setPointerCapture(pid);}catch{}}
+      renderGhost();
+      if(!reduceMotion){
+        ghost.animate(
+          [{transform:`translate3d(${r.left.toFixed(1)}px, ${r.top.toFixed(1)}px, 0) scale(1)`},{transform:`translate3d(${(x-ox).toFixed(1)}px, ${(y-oy).toFixed(1)}px, 0) scale(1.06)`}],
+          {duration:160,easing:SPRING_EASE}
+        );
+      }
+      try{navigator.vibrate?.(18);}catch{}
+      suppressClickUntil=Date.now()+800;
+      stopScroll();autoScrollRaf=requestAnimationFrame(tickScroll);
+    };
+    const finishDrag=commit=>{
+      clearTimeout(holdTimer);holdTimer=0;stopScroll();
+      if(!dragState)return;
+      const st=dragState;dragState=null;
+      if(st.ghostRaf)cancelAnimationFrame(st.ghostRaf);
+      const releaseRect=st.ghost?.getBoundingClientRect();
+      const tiltAtRelease=st.tilt || 0;
+      if(!commit && st.moved){
+        flipScope(st.scope,st.origCards,st.perRow,st.card);
+        renumberScope(st.scope,st.shelfIdx);
+      }
+      st.card.classList.remove('is-shelf-drag-source');
+      st.grid.classList.remove('is-reordering-shelf');
+      document.body.classList.remove('is-shelf-dragging');
+      st.ghost?.remove();
+      if(st.pid!=null){try{if(st.card.hasPointerCapture?.(st.pid))st.card.releasePointerCapture(st.pid);}catch{}}
+      suppressClickUntil=Date.now()+420;
+      const finalRect=st.card.getBoundingClientRect();
+      if(!reduceMotion && releaseRect && finalRect.width>0){
+        const dx=releaseRect.left-finalRect.left,dy=releaseRect.top-finalRect.top;
+        if(Math.abs(dx)>0.5 || Math.abs(dy)>0.5){
+          st.card.getAnimations?.().forEach(a=>a.cancel());
+          st.card.animate(
+            [{transform:`translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${tiltAtRelease.toFixed(1)}deg) scale(1.06)`},{transform:'none'}],
+            {duration:340,easing:SPRING_EASE}
+          );
+        }
+      }
+      if(!commit){announce(t('shelfReorderCancelled'));return;}
+      if(!st.moved)return;
+      st.card.classList.add('is-just-dropped');
+      setTimeout(()=>st.card.classList.remove('is-just-dropped'),500);
+      const finalOrder=getScopeCards(st.scope);
+      if(!finalOrder.every((c,i)=>c===st.origCards[i])){
+        persistWebOrder(st.scope,st.shelfIdx,finalOrder,st.card);
+      }
+    };
+    const cancelHold=()=>{
+      if(!pendingHold)return;
+      clearTimeout(holdTimer);holdTimer=0;
+      pendingHold.card?.classList.remove('is-hold-arming');
+      pendingHold=null;
+    };
+    const moveActive=(x,y)=>{
+      if(!dragState)return;
+      const vx=x-dragState.lastX;
+      dragState.lastX=x;dragState.px=x;dragState.py=y;
+      dragState.tilt=dragState.tilt*0.75+Math.max(-6.5,Math.min(6.5,vx*0.38))*0.25;
+      if(!dragState.ghostRaf)dragState.ghostRaf=requestAnimationFrame(renderGhost);
+      updateSlot(x,y);
+    };
+    document.addEventListener('pointerdown',ev=>{
+      if(ev.pointerType==='mouse' && ev.button!==0)return;
+      if(dragState)return;
+      const card=ev.target.closest('#library-grid.view-shelf .movie-card');
+      if(!card)return;
+      const grid=card.closest('#library-grid.view-shelf');
+      if(!grid || !card.dataset.entryKey)return;
+      if(ev.target.closest('button:not(.poster-open):not(.plain-title),input,select,textarea,form'))return;
+      if(card.classList.contains('is-shelf-open') && !ev.target.closest('.shelf-spine-face'))return;
+      cancelHold();
+      const sx=ev.clientX,sy=ev.clientY,pid=ev.pointerId,ptype=ev.pointerType;
+      card.classList.add('is-hold-arming');
+      pendingHold={card,grid,pid,ptype,sx,sy,lx:sx,ly:sy};
+      holdTimer=setTimeout(()=>{
+        if(!pendingHold || pendingHold.pid!==pid || !card.isConnected)return;
+        const cur=pendingHold;pendingHold=null;
+        activate(cur.card,cur.grid,cur.pid,cur.ptype,cur.lx,cur.ly);
+      },HOLD_MS);
+    },{passive:true});
+    document.addEventListener('pointermove',ev=>{
+      if(pendingHold && ev.pointerId===pendingHold.pid){
+        pendingHold.lx=ev.clientX;pendingHold.ly=ev.clientY;
+        if(Math.hypot(ev.clientX-pendingHold.sx,ev.clientY-pendingHold.sy)>MOVE_CANCEL)cancelHold();
+        return;
+      }
+      if(!dragState || ev.pointerId!==dragState.pid)return;
+      moveActive(ev.clientX,ev.clientY);
+    },{passive:true});
+    document.addEventListener('touchmove',ev=>{
+      if(!dragState)return;
+      if(ev.cancelable)ev.preventDefault();
+      const t=ev.touches?.[0];
+      if(t)moveActive(t.clientX,t.clientY);
+    },{passive:false});
+    document.addEventListener('touchend',ev=>{
+      if(pendingHold && pendingHold.ptype==='touch')cancelHold();
+      if(dragState && dragState.ptype==='touch' && (!ev.touches || ev.touches.length===0))finishDrag(true);
+    });
+    document.addEventListener('touchcancel',()=>{
+      if(pendingHold && pendingHold.ptype==='touch')cancelHold();
+      if(dragState && dragState.ptype==='touch')finishDrag(false);
+    });
+    document.addEventListener('pointerup',ev=>{
+      if(pendingHold && ev.pointerId===pendingHold.pid)cancelHold();
+      if(dragState && ev.pointerId===dragState.pid)finishDrag(true);
+    });
+    document.addEventListener('pointercancel',ev=>{
+      if(pendingHold && ev.pointerId===pendingHold.pid)cancelHold();
+      if(dragState && ev.pointerId===dragState.pid && dragState.ptype!=='touch')finishDrag(false);
+    });
+    document.addEventListener('keydown',ev=>{
+      if(ev.key==='Escape' && dragState){ev.preventDefault();ev.stopPropagation();finishDrag(false);return;}
+      if(!ev.altKey || (ev.key!=='ArrowLeft' && ev.key!=='ArrowRight'))return;
+      const card=document.activeElement?.closest?.('#library-grid.view-shelf .movie-card');
+      if(!card)return;
+      const grid=card.closest('#library-grid.view-shelf');
+      if(!grid)return;
+      const tier=card.closest('.shelf-tier');
+      const scope=tier || grid;
+      const cards=getScopeCards(scope);
+      const idx=cards.indexOf(card);
+      const nextIdx=idx+(ev.key==='ArrowLeft'?-1:1);
+      if(idx<0 || nextIdx<0 || nextIdx>=cards.length)return;
+      ev.preventDefault();
+      const firstRow=scope.querySelector(':scope > .shelf-row');
+      const perRow=firstRow ? Math.max(1,firstRow.querySelectorAll('.movie-card').length) : cards.length;
+      const rawTierIdx=tier ? tier.dataset.tierShelfIndex : '';
+      const shelfIdx=rawTierIdx!=='' && Number.isInteger(Number(rawTierIdx)) ? Number(rawTierIdx) : (Number.isInteger(state.activeShelf) ? state.activeShelf : null);
+      const nextOrder=cards.filter(c=>c!==card);
+      nextOrder.splice(nextIdx,0,card);
+      const focusedEl=document.activeElement;
+      flipScope(scope,nextOrder,perRow,null);
+      card.scrollIntoView({block:'nearest',inline:'nearest'});
+      if(focusedEl instanceof HTMLElement)focusedEl.focus({preventScroll:true});
+      persistWebOrder(scope,shelfIdx,nextOrder,card);
+    },true);
+    document.addEventListener('dragstart',ev=>{if(dragState || pendingHold || ev.target?.closest?.('#library-grid.view-shelf'))ev.preventDefault();},true);
+    document.addEventListener('contextmenu',ev=>{if(dragState || pendingHold)ev.preventDefault();});
+    document.addEventListener('click',ev=>{
+      if(Date.now()<suppressClickUntil){ev.preventDefault();ev.stopPropagation();}
+    },true);
+  }
 
   // 3. Micro-Particle Heart Burst (<canvas>)
   const pCanvas=document.getElementById('particle-canvas');
@@ -362,7 +787,7 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
         }) : ({
           thumb:image(r.poster_path,'w185'),
           symbol:'◈',
-          title:displayMovieTitle(r,'TMDB #'+r.id,{mode:state.titleMode || 'original'}),
+          title:displayMovieTitle(r,'TMDB #'+r.id,{mode:state.titleMode || 'original',lang:state.lang}),
           sub:[r.release_date?.slice(0,4),r.vote_average?'★ '+Number(r.vote_average).toFixed(1):''].filter(Boolean).join(' · '),
           catalogMovieId:r.id,
           run:()=>openMovie(r.id),
@@ -370,12 +795,14 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
       }
     }
 
+    const curLang=normalizeLang(state.lang);
+    const curMeta=LOCALE_META[curLang] || LOCALE_META.en;
     const staticCmds=[
       {group:'quick',title:t('cmdEditorialView'),sub:t('viewEditorial'),kbd:'1',run:()=>{setLibraryView('editorial');if(location.pathname!=='/library')navigate('/library');else render();}},
       {group:'quick',title:t('cmdShelfView'),sub:t('viewShelf'),kbd:'2',run:()=>{setLibraryView('shelf');if(location.pathname!=='/library')navigate('/library');else render();}},
       {group:'quick',title:t('cmdPosterView'),sub:t('viewPosters'),kbd:'3',run:()=>{setLibraryView('posters');if(location.pathname!=='/library')navigate('/library');else render();}},
-      ...(state.lang==='tr' && switchTitleMode ? [{group:'quick',title:t('cmdSwitchTitleMode')+' → '+(state.titleMode==='original'?t('titleModeShortLoc'):t('titleModeShortOrig')),sub:'The Godfather / Baba',kbd:'Aa',run:()=>switchTitleMode()}] : []),
-      {group:'quick',title:t('cmdSwitchLang')+' → '+(state.lang==='tr'?'English (EN)':'Türkçe (TR)'),sub:'TR / EN',kbd:state.lang==='tr'?'EN':'TR',run:()=>switchLanguage()},
+      ...(curLang!=='en' && switchTitleMode ? [{group:'quick',title:t('cmdSwitchTitleMode')+' → '+(state.titleMode==='original'?curMeta.godfather:'The Godfather'),sub:`The Godfather / ${curMeta.godfather}`,kbd:'Aa',run:()=>switchTitleMode()}] : []),
+      {group:'quick',title:`${t('cmdSwitchLang')} · ${curMeta.native}`,sub:SUPPORTED_LANGS.map(c=>LOCALE_META[c].short).join(' · '),kbd:curMeta.short,run:()=>openLanguageMenu ? openLanguageMenu({focusFirst:true}) : switchLanguage()},
       {group:'quick',title:t('importExternal'),sub:'.zip / .csv',kbd:'↗',run:()=>openImport()},
       {group:'nav',title:t('library'),sub:'/library',kbd:'G L',run:()=>navigate('/library')},
       {group:'nav',title:t('discover'),sub:'/discover',kbd:'G E',run:()=>navigate('/discover')},
@@ -406,7 +833,7 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
     if(q.length<2 || !navigator.onLine)return;
     cmdTimer=setTimeout(async()=>{
       try{
-        const res=await api(`catalog/search/multi?query=${encodeURIComponent(q)}&language=${state.lang==='tr'?'tr-TR':'en-US'}&page=1`);
+        const res=await api(`catalog/search/multi?query=${encodeURIComponent(q)}&language=${tmdbLang(state.lang)}&page=1`);
         const items=(res.results || []).filter(x=>(x.media_type==='movie' || x.media_type==='person') && !x.adult && Number.isSafeInteger(x.id)).slice(0,7);
         lastRemote={q,items};
         if(dialog?.open)renderPalette();
@@ -427,6 +854,121 @@ export function initCinemaUX({state,store,api,t,e,image,navigate,render,queueSyn
       else openSpotlight();
     }
   },true);
+
+  // 6. Mobile Pull-to-Refresh + Accessible Single-Tap Refresh
+  const ptr=document.getElementById('ptr-indicator');
+  const ptrLabel=ptr?.querySelector('[data-ptr-label]');
+  if(ptr){
+    const THRESHOLD=66, MAX_PULL=96;
+    let refreshing=false, tracking=false, pulling=false, armed=false, sx=0, sy=0;
+    const copy=()=>({pull:t('ptrPull'),release:t('ptrRelease'),loading:t('ptrLoading'),done:t('ptrDone')});
+    const hasScrolledParent=target=>{
+      let el=target instanceof Element ? target : null;
+      while(el && el!==document.body && el!==document.documentElement){
+        if(el.scrollTop>0){
+          const oy=getComputedStyle(el).overflowY;
+          if(oy==='auto' || oy==='scroll')return true;
+        }
+        el=el.parentElement;
+      }
+      return false;
+    };
+    const setPtr=(pullPx,mode)=>{
+      const c=Math.max(0,Math.min(MAX_PULL,pullPx));
+      ptr.style.setProperty('--ptr-y',Math.round(-68+c*1.18)+'px');
+      ptr.style.setProperty('--ptr-rot',Math.round((c/THRESHOLD)*210)+'deg');
+      ptr.classList.toggle('is-pulling',mode==='pulling');
+      ptr.classList.toggle('is-armed',mode==='armed');
+      ptr.classList.toggle('is-refreshing',mode==='refreshing');
+      ptr.classList.toggle('is-done',mode==='done');
+    };
+    const resetPtr=()=>{
+      ptr.classList.remove('is-pulling','is-armed','is-refreshing','is-done');
+      ptr.style.removeProperty('--ptr-y');
+      ptr.style.removeProperty('--ptr-rot');
+      if(ptrLabel)ptrLabel.textContent='';
+    };
+    const runRefresh=async()=>{
+      if(refreshing)return;
+      refreshing=true;
+      const btns=[...document.querySelectorAll('[data-ptr-trigger]')];
+      btns.forEach(b=>{b.classList.add('is-spinning');b.disabled=true;});
+      const txt=copy();
+      setPtr(62,'refreshing');
+      if(ptrLabel)ptrLabel.textContent=txt.loading;
+      try{
+        if(typeof onRefresh==='function')await onRefresh();
+        else{queueSync?.();await render?.();}
+        setPtr(56,'done');
+        if(ptrLabel)ptrLabel.textContent=txt.done;
+        await new Promise(r=>setTimeout(r,420));
+      }finally{
+        resetPtr();
+        btns.forEach(b=>{b.classList.remove('is-spinning');b.disabled=false;});
+        refreshing=false;
+      }
+    };
+    document.addEventListener('click',ev=>{
+      const btn=ev.target.closest('[data-ptr-trigger]');
+      if(!btn)return;
+      ev.preventDefault();
+      runRefresh();
+    });
+    document.addEventListener('touchstart',ev=>{
+      if(refreshing || ev.touches.length!==1 || window.scrollY>1)return;
+      if(document.querySelector('dialog[open]') || document.body.classList.contains('is-shelf-dragging'))return;
+      if(ev.target.closest('input,textarea,select,[contenteditable="true"]'))return;
+      if(hasScrolledParent(ev.target))return;
+      tracking=true;pulling=false;armed=false;
+      sx=ev.touches[0].clientX;sy=ev.touches[0].clientY;
+    },{passive:true});
+    document.addEventListener('touchmove',ev=>{
+      if(!tracking || refreshing || ev.touches.length!==1)return;
+      if(document.body.classList.contains('is-shelf-dragging') || document.querySelector('dialog[open]')){
+        tracking=false;pulling=false;resetPtr();return;
+      }
+      const dx=ev.touches[0].clientX-sx, dy=ev.touches[0].clientY-sy;
+      if(!pulling){
+        if(dy<10){if(dy<-6 || Math.abs(dx)>14)tracking=false;return;}
+        if(dy<=Math.abs(dx)*1.35 || window.scrollY>1){tracking=false;return;}
+        pulling=true;
+      }
+      if(dy<=0){resetPtr();return;}
+      ev.preventDefault();
+      const pull=Math.min(MAX_PULL,dy*0.48);
+      const nowArmed=pull>=THRESHOLD;
+      if(nowArmed && !armed){try{navigator.vibrate?.(12);}catch{}}
+      armed=nowArmed;
+      const txt=copy();
+      setPtr(pull,armed?'armed':'pulling');
+      if(ptrLabel)ptrLabel.textContent=armed?txt.release:txt.pull;
+    },{passive:false});
+    const endPtr=()=>{
+      if(!tracking)return;
+      const go=pulling && armed;
+      tracking=false;pulling=false;armed=false;
+      if(go)runRefresh();
+      else resetPtr();
+    };
+    document.addEventListener('touchend',endPtr,{passive:true});
+    document.addEventListener('touchcancel',()=>{tracking=false;pulling=false;armed=false;if(!refreshing)resetPtr();},{passive:true});
+  }
+
+  // Native-feeling touch polish: prevent link/poster ghost dragging & mobile long-press callouts
+  document.addEventListener('dragstart',ev=>{
+    const el=ev.target instanceof Element ? ev.target : ev.target?.parentElement;
+    if(!el)return;
+    const explicit=el.closest('[draggable="true"]');
+    if(explicit && !explicit.matches('a,img'))return;
+    if(el.closest('a,img,.movie-card,.poster-button,.poster-open,.shelf-spine-face,.hero-poster'))ev.preventDefault();
+  },true);
+  document.addEventListener('contextmenu',ev=>{
+    const el=ev.target instanceof Element ? ev.target : ev.target?.parentElement;
+    if(!el || el.closest('input,textarea,[contenteditable="true"]'))return;
+    if(window.matchMedia?.('(pointer: coarse)')?.matches && el.closest('a,img,button,summary,.movie-card,.poster-button,.poster-open,.shelf-spine-face,.hero-poster')){
+      ev.preventDefault();
+    }
+  });
 
   return {openSpotlight,setAmbientSeed,primeShelfPalettes,layoutShelfRows,unwrapShelfRows};
 }

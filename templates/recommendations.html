@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% set freq_map = {'familiar': '88.4 MHz', 'balanced': '96.2 MHz', 'explore': '104.8 MHz'} %}
+{% set freq_num_map = {'familiar': '88.4', 'balanced': '96.2', 'explore': '104.8'} %}
 {% block title %}{{ t("For you · MyMovieList") }}{% endblock %}
 {% block content %}
     <header class="app-header">
@@ -9,36 +9,49 @@
             <h1>{{ t("Tonight, something good") }}<span class="heading-dot">.</span></h1>
             <p>{{ t("Your next watch, with a little room for discovery.") }}</p>
         </div>
-        <a class="edit-link"
-           href="/taste">{{ icon('spark', 15) }} <span>{{ t('Edit your picks' if onboarding == 'complete' else 'Choose films you love') }}</span></a>
     </header>
-    {% if not profile.ready %}
-        <section class="taste-invitation">
-            <h2>{{ t("Make this feel more like you.") }}</h2>
-            <p>{{ t("These are starting suggestions. Choose films you love and rate what you watch to shape your picks.") }}</p>
-            {% if onboarding not in ["skipped", "complete"] %}<a class="edit-link"
-   href="/taste">{{ t("Pick a few favorites to get started →") }}</a>{% endif %}
-        </section>
-    {% endif %}
 
-    <section class="discovery-tuner" data-discovery-tuner data-active-mode="{{ mode }}" aria-label="{{ t("Discovery frequency dial") }}">
-        <div class="tuner-dial-visual" aria-hidden="true">
-            <svg class="tuner-dial-svg" viewBox="0 0 120 120">
-                <circle class="tuner-ring-outer" cx="60" cy="60" r="54" fill="none" stroke-width="1.4"></circle>
-                <circle class="tuner-ticks" cx="60" cy="60" r="47" fill="none" stroke-width="4" stroke-dasharray="1.6 6.6"></circle>
-                <path class="tuner-arc-scale" d="M 21 83 A 45 45 0 1 1 99 83" fill="none" stroke-width="2.6" stroke-linecap="round"></path>
-                <circle class="tuner-station-dot" cx="25" cy="36" r="2.8"></circle>
-                <circle class="tuner-station-dot" cx="60" cy="15" r="2.8"></circle>
-                <circle class="tuner-station-dot" cx="95" cy="36" r="2.8"></circle>
-                <circle class="tuner-hub" cx="60" cy="60" r="25"></circle>
-                <circle class="tuner-hub-ring" cx="60" cy="60" r="20" fill="none" stroke-width="1"></circle>
-                <g class="tuner-needle">
-                    <polygon class="tuner-needle-blade" points="60,17 63.2,60 56.8,60"></polygon>
-                    <circle class="tuner-pivot-outer" cx="60" cy="60" r="6.2"></circle>
-                    <circle class="tuner-pivot-core" cx="60" cy="60" r="2.6"></circle>
-                </g>
-            </svg>
-            <span class="tuner-freq-readout" data-tuner-freq>{{ freq_map.get(mode, '96.2 MHz') }}</span>
+    <section class="discovery-tuner fm-radio-console" data-discovery-tuner data-active-mode="{{ mode }}" aria-label="{{ t("Discovery frequency dial") }}">
+        <div class="fm-radio-top">
+            <div class="fm-radio-brand">
+                <span class="fm-onair-dot" aria-hidden="true"></span>
+                <span class="fm-radio-kicker">{{ t('FM STEREO · CINEMA RADIO') }}</span>
+            </div>
+            <div class="fm-radio-telemetry">
+                <div class="fm-signal-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+                <div class="fm-freq-screen" aria-live="polite">
+                    <strong class="fm-freq-value" data-tuner-freq>{{ freq_num_map.get(mode, '96.2') }}</strong>
+                    <span class="fm-freq-unit">MHz</span>
+                </div>
+            </div>
+        </div>
+        <div class="fm-radio-deck">
+            <div class="fm-band-glass" aria-hidden="true">
+                <div class="fm-band-scale">
+                    <span>86</span><span>88</span><span>90</span><span>92</span><span>94</span><span>96</span><span>98</span><span>100</span><span>102</span><span>104</span><span>106</span><span>108</span>
+                </div>
+                <div class="fm-band-ticks"></div>
+                <div class="fm-station-markers">
+                    <i class="fm-marker is-m1"></i>
+                    <i class="fm-marker is-m2"></i>
+                    <i class="fm-marker is-m3"></i>
+                </div>
+                <div class="fm-needle-rail">
+                    <div class="fm-needle-carriage">
+                        <span class="fm-needle-beam"></span>
+                        <span class="fm-needle-head"></span>
+                    </div>
+                </div>
+            </div>
+            <button type="button"
+                    class="fm-rotary-knob"
+                    data-radio-cycle
+                    title="{{ t('Tune next station') }}"
+                    aria-label="{{ t('Tune to next station') }}">
+                <span class="fm-knob-ring" aria-hidden="true"></span>
+                <span class="fm-knob-cap" aria-hidden="true"><i class="fm-knob-notch"></i></span>
+                <span class="fm-knob-label">TUNE</span>
+            </button>
         </div>
         <div class="tuner-stations" role="group" aria-label="{{ t("In the mood for") }}">
             {% for key, freq, tag in [('familiar', '88.4 MHz', 'CH 01'), ('balanced', '96.2 MHz', 'CH 02'), ('explore', '104.8 MHz', 'CH 03')] %}
@@ -57,14 +70,6 @@
     </section>
 
     <div class="recommendation-toolbar">
-        <form action="/recommendations/mode"
-              method="post"
-              class="recommendation-controls">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <label for="discovery-mode">{{ t("In the mood for") }}</label>
-            <select id="discovery-mode" name="mode">{% for key,label in modes.items() %}<option value="{{ key }}" {{ 'selected' if key == mode }}>{{ t(label) }}</option>{% endfor %}</select>
-            <button type="submit" class="secondary-button" data-auto-hide>{{ t("Apply") }}</button>
-        </form>
         <button type="button" id="refresh-recommendations" disabled>{{ icon('spark', 15) }} <span>{{ t("New suggestions") }}</span></button>
     </div>
     <p id="recommendation-status" role="status"></p>

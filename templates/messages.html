@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ t('Messages · MyMovieList') }}{% endblock %}
+{% block content %}
+    <header class="app-header dm-page-header">
+        <div>
+            <p class="eyebrow">{{ t('PRIVATE CINEMA CHAT') }}</p>
+            <h1>{{ t('Messages') }}<span class="heading-dot">.</span></h1>
+            <p>{{ t('Chat about cinema and share film recommendations in one tap.') }}</p>
+        </div>
+        {% if account_status and account_status.signed_in %}
+            <div class="header-actions">
+                <a class="text-button" href="/settings#settings-notifications">{{ t('DM privacy') }}</a>
+                <button type="button" class="add-movie-link" data-dm-new-btn>
+                    {{ icon('plus', 16) }} <span>{{ t('New message') }}</span>
+                </button>
+            </div>
+        {% endif %}
+    </header>
+
+    {% if not (account_status and account_status.signed_in) %}
+        <section class="form-card dm-signin-card">
+            <h2>{{ t('Sign in to use Direct Messages') }}</h2>
+            <p>{{ t('Sign in to chat with mutual film friends and share movie recommendations.') }}</p>
+            <a class="add-movie-link" href="{{ url_for('accounts.account', flow='signin') }}">{{ t('Sign in') }} {{ icon('arrow', 14) }}</a>
+        </section>
+    {% else %}
+        <section class="dm-shell{{ ' has-active-peer' if active_peer }}"
+                 data-dm-shell
+                 data-initial-peer="{{ active_peer or '' }}"
+                 aria-label="{{ t('Direct messages') }}">
+            <aside class="dm-sidebar" aria-label="{{ t('Conversations') }}">
+                <div class="dm-sidebar-head">
+                    <strong>{{ t('Chats') }}</strong>
+                    <span class="dm-policy-pill" data-dm-policy-badge>{{ t('Mutuals') }}</span>
+                </div>
+                <div class="dm-new-box" data-dm-new-box hidden>
+                    <form class="dm-new-form" data-dm-new-form>
+                        <label class="sr-only" for="dm-new-handle">{{ t('Username') }}</label>
+                        <input id="dm-new-handle"
+                               type="text"
+                               name="username"
+                               placeholder="{{ t('Enter @username…') }}"
+                               autocomplete="off"
+                               maxlength="32">
+                        <button type="submit" class="secondary-button">{{ t('Open') }}</button>
+                    </form>
+                    <div class="dm-quick-friends" data-dm-quick-friends></div>
+                </div>
+                <div class="dm-thread-list" data-dm-thread-list>
+                    <p class="dm-empty-note">{{ t('Loading chats…') }}</p>
+                </div>
+            </aside>
+
+            <div class="dm-stage" data-dm-stage>
+                <div class="dm-stage-empty" data-dm-empty-stage{% if active_peer %} hidden{% endif %}>
+                    <span class="dm-empty-ico" aria-hidden="true">{{ icon('message', 32) }}</span>
+                    <h2>{{ t('Select or start a chat') }}</h2>
+                    <p>{{ t('Choose a conversation on the left, click New message, or message someone from their profile.') }}</p>
+                    <a class="secondary-button" href="/social">{{ t('Explore Social') }}</a>
+                </div>
+
+                <div class="dm-chat-view" data-dm-chat-view{% if not active_peer %} hidden{% endif %}>
+                    <header class="dm-chat-head">
+                        <div class="dm-chat-peer">
+                            <button type="button"
+                                    class="dm-back-btn"
+                                    data-dm-back
+                                    aria-label="{{ t('Back to chats') }}">←</button>
+                            <a class="dm-peer-link" href="/social" data-dm-peer-link>
+                                <img class="dm-peer-avatar" data-dm-peer-avatar src="{{ url_for('static', filename='avatars/cat-luna.svg') }}" width="38" height="38" alt="">
+                                <div class="dm-peer-meta">
+                                    <strong data-dm-peer-name>—</strong>
+                                    <span data-dm-peer-handle>@—</span>
+                                </div>
+                            </a>
+                        </div>
+                        <div class="dm-chat-actions">
+                            <button type="button"
+                                    class="dm-icon-btn"
+                                    id="dm-menu-trigger"
+                                    popovertarget="dm-chat-menu"
+                                    aria-label="{{ t('Chat options') }}"
+                                    title="{{ t('Chat options') }}">
+                                {{ icon('more', 18) }}
+                            </button>
+                            <div id="dm-chat-menu" popover="auto" class="bell-level-popover dm-menu-popover" data-dm-menu>
+                                <button type="button" class="bell-level-option" data-dm-action="hide">
+                                    <span class="bell-opt-copy">
+                                        <strong>{{ t('Hide conversation') }}</strong>
+                                        <small>{{ t('Clears the chat from your list only.') }}</small>
+                                    </span>
+                                </button>
+                                <button type="button" class="bell-level-option is-danger" data-dm-action="block">
+                                    <span class="bell-opt-copy">
+                                        <strong>{{ t('Block user') }}</strong>
+                                        <small>{{ t('Prevents future messages and interactions.') }}</small>
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    <div class="dm-stream" data-dm-stream role="log" aria-live="polite">
+                        <p class="dm-empty-note">{{ t('Loading messages…') }}</p>
+                    </div>
+
+                    <div class="dm-policy-banner" data-dm-policy-banner hidden></div>
+
+                    <form class="dm-composer" data-dm-composer>
+                        <div class="dm-attached-film" data-dm-attached-film hidden>
+                            <img class="dm-attached-poster" data-dm-attached-poster src="" width="30" height="45" alt="" hidden>
+                            <div class="dm-attached-copy">
+                                <span class="dm-attached-kicker">🎬 {{ t('Film recommendation attached') }}</span>
+                                <strong data-dm-attached-title></strong>
+                            </div>
+                            <button type="button"
+                                    class="dm-attached-remove"
+                                    data-dm-attached-remove
+                                    aria-label="{{ t('Remove film attachment') }}">×</button>
+                        </div>
+
+                        <div class="dm-composer-row">
+                            <button type="button"
+                                    class="dm-tool-btn"
+                                    data-dm-open-film
+                                    title="{{ t('Recommend a film') }}"
+                                    aria-label="{{ t('Recommend a film') }}">
+                                {{ icon('film', 18) }}
+                            </button>
+                            <button type="button"
+                                    class="dm-tool-btn"
+                                    id="dm-emoji-trigger"
+                                    popovertarget="dm-emoji-popover"
+                                    title="{{ t('Insert emoji') }}"
+                                    aria-label="{{ t('Insert emoji') }}">
+                                {{ icon('smile', 18) }}
+                            </button>
+                            <div id="dm-emoji-popover" popover="auto" class="dm-emoji-popover" data-dm-emoji-popover aria-label="{{ t('Quick emojis') }}">
+                                {% for em in ['🎬','🍿','🎭','🎥','⭐','🔥','❤️','😂','😍','🤯','😭','👏','🙌','👍','👀','✨','💀','🎯','🫡','💯'] %}
+                                    <button type="button" class="dm-emoji-btn" data-dm-emoji="{{ em }}">{{ em }}</button>
+                                {% endfor %}
+                            </div>
+                            <label class="sr-only" for="dm-message-input">{{ t('Write a message') }}</label>
+                            <textarea id="dm-message-input"
+                                      class="dm-textarea"
+                                      data-dm-input
+                                      rows="1"
+                                      maxlength="1000"
+                                      placeholder="{{ t('Write a message… (Enter to send)') }}"></textarea>
+                            <button type="submit"
+                                    class="dm-send-btn"
+                                    data-dm-send-btn
+                                    aria-label="{{ t('Send') }}"
+                                    title="{{ t('Send') }}">
+                                {{ icon('send', 17) }}
+                            </button>
+                        </div>
+                        <p class="dm-composer-error" data-dm-error role="alert" hidden></p>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <dialog id="dm-film-dialog" class="dm-modal" closedby="any" aria-labelledby="dm-film-dialog-title" data-dm-film-dialog>
+            <div class="dm-modal-inner">
+                <header class="dm-modal-head">
+                    <h2 id="dm-film-dialog-title">🎬 {{ t('Recommend a Film') }}</h2>
+                    <button type="button" class="dm-modal-close" data-dm-dialog-close aria-label="{{ t('Close') }}">×</button>
+                </header>
+                <div class="dm-film-search-wrap">
+                    <label class="sr-only" for="dm-film-search-input">{{ t('Search films') }}</label>
+                    <input id="dm-film-search-input"
+                           type="search"
+                           data-dm-film-search
+                           placeholder="{{ t('Search your library or TMDB…') }}"
+                           autocomplete="off"
+                           maxlength="80">
+                </div>
+                <div class="dm-film-results" data-dm-film-results>
+                    <p class="dm-empty-note">{{ t('Loading films…') }}</p>
+                </div>
+            </div>
+        </dialog>
+
+        <dialog id="dm-report-dialog" class="dm-modal" closedby="any" aria-labelledby="dm-report-dialog-title" data-dm-report-dialog>
+            <form class="dm-modal-inner" data-dm-report-form>
+                <header class="dm-modal-head">
+                    <h2 id="dm-report-dialog-title">{{ t('Report Message') }}</h2>
+                    <button type="button" class="dm-modal-close" data-dm-dialog-close aria-label="{{ t('Close') }}">×</button>
+                </header>
+                <input type="hidden" name="message_id" data-dm-report-id value="">
+                <label class="dm-field-label" for="dm-report-reason">{{ t('Reason') }}</label>
+                <select id="dm-report-reason" name="reason" required>
+                    <option value="harassment">{{ t('Harassment or abuse') }}</option>
+                    <option value="hate_speech">{{ t('Hate speech') }}</option>
+                    <option value="spam">{{ t('Spam') }}</option>
+                    <option value="inappropriate">{{ t('Inappropriate content') }}</option>
+                    <option value="other">{{ t('Other') }}</option>
+                </select>
+                <label class="dm-field-label" for="dm-report-details">{{ t('Details (optional)') }}</label>
+                <textarea id="dm-report-details" name="details" rows="2" maxlength="300" placeholder="{{ t('Optional note…') }}"></textarea>
+                <div class="dm-modal-actions">
+                    <button type="button" class="secondary-button" data-dm-dialog-close>{{ t('Cancel') }}</button>
+                    <button type="submit" class="add-movie-link">{{ t('Submit report') }}</button>
+                </div>
+            </form>
+        </dialog>
+    {% endif %}
+{% endblock %}

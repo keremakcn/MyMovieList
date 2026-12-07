@@ -74,3 +74,39 @@ export function checkReviewText(value,{maxLength=1000}={}){
 export function reviewTextAllowed(value,opts){
   return checkReviewText(value,opts).ok;
 }
+
+export function checkProfileBio(value,{maxLength=160}={}){
+  if(value===null || value===undefined)return {ok:true,code:'',cleaned:''};
+  if(typeof value!=='string')return {ok:false,code:'invalid_fields',cleaned:''};
+  const cleaned=value.replace(/[\x00-\x1f\x7f]+/g,' ').replace(/\s+/g,' ').trim().normalize('NFC');
+  if(!cleaned)return {ok:true,code:'',cleaned:''};
+  if([...cleaned].length>maxLength)return {ok:false,code:'too_long',cleaned};
+  if(LINK_RE.test(cleaned))return {ok:false,code:'links_not_allowed',cleaned};
+  if(REPEAT_SPAM_RE.test(cleaned))return {ok:false,code:'spam_not_allowed',cleaned};
+  const base=normalizeTrAscii(cleaned);
+  const leet=base.replace(/[0134578@$]/g,c=>LEET[c] || c);
+  for(const variant of [base,leet]){
+    const tokenStr=variant.replace(/[^a-z0-9]+/g,' ').trim();
+    const tokens=tokenStr ? tokenStr.split(' ') : [];
+    for(const tok of tokens){
+      if(RED_LINE_TOKENS.has(tok) || RED_LINE_TOKENS.has(collapseRepeats(tok))){
+        return {ok:false,code:'moderation_blocked',cleaned};
+      }
+    }
+    const compact=variant.replace(/[^a-z]+/g,'');
+    const collapsed=collapseRepeats(compact);
+    for(const root of RED_LINE_ROOTS){
+      const cRoot=collapseRepeats(root);
+      if(compact.includes(root) || (cRoot.length>=6 && collapsed.includes(cRoot))){
+        return {ok:false,code:'moderation_blocked',cleaned};
+      }
+    }
+    const spaced=tokenStr.replace(/\b([a-z])\s+(?=[a-z]\b)/g,'$1');
+    for(const tok of spaced ? spaced.split(' ') : []){
+      if(RED_LINE_TOKENS.has(tok) || RED_LINE_TOKENS.has(collapseRepeats(tok))){
+        return {ok:false,code:'moderation_blocked',cleaned};
+      }
+    }
+  }
+  return {ok:true,code:'',cleaned};
+}

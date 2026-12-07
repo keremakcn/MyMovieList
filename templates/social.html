@@ -8,7 +8,7 @@
     {% endif %}
 {% endblock %}
 {% block content %}
-<section class="social-page">
+<section class="social-page{{ ' is-feed-view' if view=='feed' }}">
     <header class="social-heading social-hero-banner{{ ' has-hero-backdrop' if social_backdrop }}">
         {% if social_backdrop %}
             <div class="social-hero-backdrop" aria-hidden="true">
@@ -16,11 +16,11 @@
             </div>
         {% endif %}
         <div class="social-hero-copy">
-            <p class="eyebrow">{{ ('TOPLULUK AKIŞI' if ui_language == 'tr' else 'COMMUNITY FEED') if view=='feed' else t('A SHARED LOVE OF FILM') }}</p>
+            <p class="eyebrow">{{ (t('COMMUNITY FEED')) if view=='feed' else t('A SHARED LOVE OF FILM') }}</p>
             <h1>{{ t('Feed') if view=='feed' else t('Social') }}<span class="brand-dot">.</span></h1>
-            <p class="social-intro">{{ ('Ne izlediğini seç, düşünceni doğrudan akışta paylaş ve diğer sinemaseverlerle sohbet et.' if ui_language == 'tr' else 'Pick a film, share your thoughts directly to the feed, and join the conversation.') if view=='feed' else t('Find film lovers. Discover a little of their taste.') }}</p>
+            <p class="social-intro">{{ (t('Ask for recommendations, talk cinema with #hashtags, or attach a film card or GIF to join the conversation.')) if view=='feed' else t('Find film lovers. Discover a little of their taste.') }}</p>
             <div class="social-hero-pills">
-                <span class="profile-private">{{ icon('spark', 12) }} {{ ('Topluluk akışı' if ui_language == 'tr' else 'Community feed') if view=='feed' else t('Public showcases' if view=='people' else 'Watched this week') }}</span>
+                <span class="profile-private">{{ icon('spark', 12) }} {{ (t('Community feed')) if view=='feed' else t('Public showcases' if view=='people' else 'Watched this week') }}</span>
                 <span class="profile-private">{{ icon('lock', 12) }} {{ t('Your notes stay private.') }}</span>
             </div>
         </div>
@@ -48,10 +48,10 @@
             <a class="social-refresh" href="{{ url_for('social.feed',q=query) if is_feed_page else url_for('social.page',view=view,q=query) }}">{{ icon('refresh',16) }} {{ t('Refresh') }}</a>
         </div>
     </div>
-    <div class="social-section-heading"><h2>{{ ('Topluluk akışı' if ui_language == 'tr' else 'Community feed') if view=='feed' else t('Public showcases' if view=='people' else 'Watched this week') }}</h2>{% if result and view=='week' %}<span>{{ result.week_start }} — {{ result.week_end }}</span>{% endif %}</div>
-    <p class="social-context">{{ ('Burada paylaşılan gönderiler yalnızca Akış’ta görünür; film detay yorumları ve özel notlarından ayrıdır.' if ui_language == 'tr' else 'Posts shared here appear only in Feed, separate from movie detail reviews and private notes.') if view=='feed' else t('Visit a profile to see the films they chose to showcase.' if view=='people' else 'Dated watches from public showcases. Only chosen films appear here.') }}</p>
+    <div class="social-section-heading"><h2>{{ (t('Community feed')) if view=='feed' else t('Public showcases' if view=='people' else 'Watched this week') }}</h2>{% if result and view=='week' %}<span>{{ result.week_start }} — {{ result.week_end }}</span>{% endif %}</div>
+    <p class="social-context">{{ (t('Post freely with #hashtags or optionally attach a film or GIF — separate from movie detail reviews and private notes.')) if view=='feed' else t('Visit a profile to see the films they chose to showcase.' if view=='people' else 'Dated watches from public showcases. Only chosen films appear here.') }}</p>
     {% if view=='feed' and not state %}
-        <div id="social-feed-mount" data-social-feed data-feed-base="{{ url_for('social.feed') if is_feed_page else url_for('social.page') }}" data-feed-query="{{ query }}" data-feed-cursor="{{ request.args.get('cursor', '') }}"></div>
+        <div id="social-feed-mount" data-social-feed data-feed-base="{{ url_for('social.feed') if is_feed_page else url_for('social.page') }}" data-feed-query="{{ query }}" data-feed-tag="{{ feed_tag }}" data-feed-movie="{{ feed_movie }}" data-feed-cursor="{{ request.args.get('cursor', '') }}"></div>
     {% elif state %}
         <div class="social-empty" role="status">{{ icon('social',36) }}<h2>{{ t('Social is being prepared.' if state=='setup' else 'Check your search and try again.' if state=='invalid' else 'Could not load Social.') }}</h2><p>{{ t('Your saved library is still available.') }}</p><a class="secondary-button" href="{{ url_for('social.page',view=view) }}">{{ t('Try again') }}</a></div>
     {% elif rows %}
@@ -62,7 +62,7 @@
                     <img src="{{ url_for('static',filename='avatars/' + person.avatar_id + '.svg') }}" width="66" height="66" alt="" loading="lazy">
                 </span>
                 <div class="social-person-meta">
-                    <h3>{{ person.display_name or t('A film lover') }}</h3>
+                    <h3 class="social-name-row"><span>{{ person.display_name or t('A film lover') }}</span>{{ country_flag(person.country_code, 'sm') }}</h3>
                     <p class="social-person-handle">@{{ person.username }}</p>
                     <span class="social-person-cta">{{ t('View showcase') }} {{ icon('arrow',13) }}</span>
                 </div>
@@ -79,7 +79,7 @@
                 <a class="social-activity-poster" href="{{ url_for('movie',movie_id=movie.library.id) if movie.library else url_for('catalog_movie',tmdb_id=movie.tmdb_id) }}" aria-label="{{ movie.title }}">
                     {% if movie.poster_url %}<img src="{{ movie.poster_url }}" width="88" height="132" alt="" loading="lazy" decoding="async">{% else %}{{ icon('film',28) }}{% endif %}
                 </a>
-                <div class="social-activity-body"><a class="social-activity-person" href="{{ url_for('public_profiles.visit',username=entry.username) }}"><img src="{{ url_for('static',filename='avatars/' + entry.avatar_id + '.svg') }}" width="30" height="30" alt=""><strong>{{ entry.display_name or t('A film lover') }}</strong><span>@{{ entry.username }}</span></a>
+                <div class="social-activity-body"><a class="social-activity-person" href="{{ url_for('public_profiles.visit',username=entry.username) }}"><img src="{{ url_for('static',filename='avatars/' + entry.avatar_id + '.svg') }}" width="30" height="30" alt=""><strong>{{ entry.display_name or t('A film lover') }}</strong>{{ country_flag(entry.country_code, 'xs') }}<span>@{{ entry.username }}</span></a>
                     <p class="social-watch-label">{{ t('watched') }}</p><h3><a href="{{ url_for('movie',movie_id=movie.library.id) if movie.library else url_for('catalog_movie',tmdb_id=movie.tmdb_id) }}">{{ movie.title }}</a></h3>
                     <div class="social-activity-meta"><time datetime="{{ entry.watched_date }}">{{ entry.watched_date }}</time>{% if movie.year %}<span>{{ movie.year }}</span>{% endif %}{% if entry.rating is defined %}<span class="social-rating">{{ icon('star',13) }} {{ entry.rating }}/10</span>{% endif %}</div>
                 </div>

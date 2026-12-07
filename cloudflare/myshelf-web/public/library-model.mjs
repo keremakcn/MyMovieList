@@ -1,3 +1,5 @@
+import {intlLocale,normalizeLang} from './locales-meta.mjs';
+
 export const LIBRARY_PAGE_SIZE=48;
 export const LIBRARY_FILTERS=['all','favorites','watched','watchlist'];
 export const LIBRARY_SORTS=['default','added_desc','added_asc','rating_desc','rating_asc','year_desc','year_asc','watched_desc','watched_asc','title_asc'];
@@ -15,7 +17,7 @@ export function foldTitle(text){
     .trim();
 }
 
-const fallbackLang=lang=>lang==='tr' ? 'en' : 'tr';
+const fallbackLang=lang=>normalizeLang(lang)==='en' ? 'tr' : 'en';
 const orderKey=x=>String(x?.data?.order_key || '');
 const byOrderDesc=(a,b)=>{
   const x=orderKey(a),y=orderKey(b);
@@ -57,10 +59,10 @@ export function entryTitles(entry,meta,lang='en'){
 
 const LATIN_TITLE_RE=/^[\u0000-\u024F\u1E00-\u1EFF\u2000-\u206F\s\d!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~°®™©]+$/;
 
-// Keep Turkish titles for Turkish films (e.g. Dağ II, Kış Uykusu) and original/international titles
-// for foreign films (e.g. The Godfather, Interstellar, The Dark Knight) in 'original' mode,
-// or follow localized TMDB titles (e.g. Baba, Yıldızlararası) in 'localized' mode.
-export function displayMovieTitle(movie,fallback='',{mode='original'}={}){
+// Keep native titles for films in the active language (e.g. Dağ II for TR, El laberinto del fauno for ES)
+// and original/international titles for foreign films (e.g. The Godfather, Interstellar) in 'original' mode,
+// or follow localized TMDB titles (e.g. Baba, El padrino, Der Pate) in 'localized' mode.
+export function displayMovieTitle(movie,fallback='',{mode='original',lang}={}){
   if(!movie || typeof movie!=='object')return fallback;
   const origLang=String(movie.original_language || '').toLowerCase();
   const orig=typeof movie.original_title==='string' ? movie.original_title.trim() : '';
@@ -68,7 +70,8 @@ export function displayMovieTitle(movie,fallback='',{mode='original'}={}){
   const intl=typeof movie.international_title==='string' ? movie.international_title.trim() : '';
   if(mode==='localized')return localized || orig || intl || fallback;
   if(!origLang)return intl || localized || orig || fallback;
-  if(origLang==='tr')return orig || localized || fallback;
+  const nativeLang=lang ? normalizeLang(lang) : 'tr';
+  if(origLang===nativeLang)return orig || localized || intl || fallback;
   if(orig && LATIN_TITLE_RE.test(orig))return orig;
   return intl || localized || orig || fallback;
 }
@@ -77,14 +80,15 @@ export function entryTitle(entry,meta,lang='en',{mode='original'}={}){
   const custom=entry?.data?.custom;
   if(custom)return String(custom.title || '');
   const id=tmdbIdOf(entry);
-  const m=entryMetadata(entry,meta,lang);
+  const nLang=normalizeLang(lang);
+  const m=entryMetadata(entry,meta,nLang);
   if(!m)return '';
-  if(mode==='localized')return displayMovieTitle(m,'',{mode:'localized'});
+  if(mode==='localized')return displayMovieTitle(m,'',{mode:'localized',lang:nLang});
   const enMeta=id!==null ? lookup(meta,'en:'+id) : null;
-  if(enMeta?.title && !m.international_title && String(m.original_language || '').toLowerCase()!=='tr'){
-    return displayMovieTitle({...m,international_title:enMeta.title},'',{mode:'original'});
+  if(enMeta?.title && !m.international_title && String(m.original_language || '').toLowerCase()!==nLang){
+    return displayMovieTitle({...m,international_title:enMeta.title},'',{mode:'original',lang:nLang});
   }
-  return displayMovieTitle(m,'',{mode:'original'});
+  return displayMovieTitle(m,'',{mode:'original',lang:nLang});
 }
 
 export function entryYear(entry,meta,lang='en'){
@@ -105,12 +109,23 @@ function compareNullable(a,b,dir){
   return (a<b ? -1 : 1)*dir;
 }
 
-function sortEntries(list,sort,meta,lang,titleMode='original'){
-  if(!LIBRARY_SORTS.includes(sort) || sort==='default')return list.sort(byOrderDesc);
+function sortEntries(list,sort,meta,lang,titleMode='original',customOrder=null){
+  if(!LIBRARY_SORTS.includes(sort) || sort==='default'){
+    if(Array.isArray(customOrder) && customOrder.length){
+      const rank=new Map(customOrder.map((k,i)=>[k,i]));
+      return list.sort((a,b)=>{
+        const ra=rank.has(a.key) ? rank.get(a.key) : Infinity;
+        const rb=rank.has(b.key) ? rank.get(b.key) : Infinity;
+        if(ra!==rb)return ra-rb;
+        return byOrderDesc(a,b);
+      });
+    }
+    return list.sort(byOrderDesc);
+  }
   const [field,direction]=sort.split('_');
   const dir=direction==='asc' ? 1 : -1;
   if(field==='title'){
-    const collator=new Intl.Collator(lang==='tr' ? 'tr' : 'en',{sensitivity:'base',numeric:true});
+    const collator=new Intl.Collator(intlLocale(lang),{sensitivity:'base',numeric:true});
     const titles=new Map(list.map(x=>[x,entryTitle(x,meta,lang,{mode:titleMode}).trim()]));
     return list.sort((a,b)=>{
       const x=titles.get(a),y=titles.get(b);
@@ -142,25 +157,25 @@ function sortEntries(list,sort,meta,lang,titleMode='original'){
 function normalizeOptions(filterOrOptions,meta){
   if(filterOrOptions && typeof filterOrOptions==='object'){
     const o=filterOrOptions;
-    return {filter:o.filter ?? 'all',query:o.query ?? '',sort:o.sort ?? 'default',meta:o.meta ?? meta ?? {},lang:o.lang ?? 'en',titleMode:o.titleMode ?? 'original'};
+    return {filter:o.filter ?? 'all',query:o.query ?? '',sort:o.sort ?? 'default',meta:o.meta ?? meta ?? {},lang:o.lang ?? 'en',titleMode:o.titleMode ?? 'original',customOrder:o.customOrder ?? null};
   }
-  return {filter:filterOrOptions ?? 'all',query:'',sort:'default',meta:meta ?? {},lang:'en',titleMode:'original'};
+  return {filter:filterOrOptions ?? 'all',query:'',sort:'default',meta:meta ?? {},lang:'en',titleMode:'original',customOrder:null};
 }
 
 export function selectLibraryEntries(entries,filterOrOptions='all',meta=null){
-  const {filter,query,sort,meta:metadata,lang,titleMode}=normalizeOptions(filterOrOptions,meta);
+  const {filter,query,sort,meta:metadata,lang,titleMode,customOrder}=normalizeOptions(filterOrOptions,meta);
   let active=Object.values(entries || {}).filter(x=>x && x.data && !x.data.deleted_at);
   if(filter==='favorites')active=active.filter(x=>x.data.favorite);
   else if(filter==='watched')active=active.filter(x=>x.data.status==='Watched');
   else if(filter==='watchlist')active=active.filter(x=>x.data.status==='Watchlist');
   const needle=foldTitle(query);
   if(needle)active=active.filter(x=>entryTitles(x,metadata,lang).some(t=>foldTitle(t).includes(needle)));
-  return sortEntries(active,sort,metadata,lang,titleMode);
+  return sortEntries(active,sort,metadata,lang,titleMode,customOrder);
 }
 
 export function sliceLibrary(entries,options={}){
-  const {filter='all',query='',sort='default',meta={},lang='en',titleMode='original',page=1,pageSize=LIBRARY_PAGE_SIZE}=options || {};
-  const selected=selectLibraryEntries(entries,{filter,query,sort,meta,lang,titleMode});
+  const {filter='all',query='',sort='default',meta={},lang='en',titleMode='original',customOrder=null,page=1,pageSize=LIBRARY_PAGE_SIZE}=options || {};
+  const selected=selectLibraryEntries(entries,{filter,query,sort,meta,lang,titleMode,customOrder});
   const total=selected.length;
   const safeSize=Number.isInteger(pageSize) && pageSize>0 ? pageSize : LIBRARY_PAGE_SIZE;
   const safePage=Number.isInteger(page) && page>0 ? page : 1;

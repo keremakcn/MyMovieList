@@ -81,6 +81,21 @@ test('original titleMode skips tr-TR fetches while keeping Turkish originals, an
   assert.notDeepEqual(nextBatch.movies.map(m=>m.id),first.movies.map(m=>m.id));
 });
 
+test('original titleMode with fetchOverviews fetches Turkish overviews while keeping original titles',async()=>{
+  const f=fixture();
+  const original=f.fetchCatalog;
+  const service=createRecommender(f.store,async path=>{
+    const raw=await original(path);
+    if(path.includes('language=tr-TR'))return {...raw,title:'Türkçe Başlık '+raw.id,overview:'Türkçe özet '+raw.id};
+    if(path.startsWith('catalog/discover/'))return {...raw,results:raw.results.map(m=>({...m,overview:'English summary '+m.id}))};
+    return {...raw,overview:'English summary '+raw.id};
+  },{online:()=>true});
+  const picked=await service.recommend('guest',{lang:'tr',titleMode:'original',fetchOverviews:true});
+  assert.equal(picked.movies.length,10);
+  assert(picked.movies.every(m=>m.overview==='Türkçe özet '+m.id && m.overview_lang==='tr'));
+  assert(picked.movies.every(m=>m.title==='Film '+m.id),'original titles stay untouched');
+});
+
 test('learning can hydrate an incomplete library card without losing the personal signal',async()=>{
   const f=fixture();
   f.works.set('guest',{entries:{'tmdb:5':{key:'tmdb:5',data:{rating:9,favorite:true,note:'PRIVATE',deleted_at:null,custom:null}}}});

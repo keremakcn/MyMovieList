@@ -28,8 +28,10 @@ export function decodeSocialCursor(token,view,query){
     return socialPosition(view,value.position);
   }catch{throw Error('invalid_request');}
 }
+const countryCode=value=>typeof value==='string'&&/^[A-Z]{2}$/.test(value);
 function member(raw){
-  if(!fields(raw,['username','display_name','avatar_id'])||!username(raw.username)||typeof raw.display_name!=='string'||[...raw.display_name].length>40||/[\x00-\x1f]/.test(raw.display_name)||!nameAllowed(raw.display_name)||!avatars.has(raw.avatar_id))throw Error('invalid_response');
+  const validKeys=fields(raw,['username','display_name','avatar_id'])||fields(raw,['username','display_name','avatar_id','country_code']);
+  if(!validKeys||!username(raw.username)||typeof raw.display_name!=='string'||[...raw.display_name].length>40||/[\x00-\x1f]/.test(raw.display_name)||!nameAllowed(raw.display_name)||!avatars.has(raw.avatar_id)||('country_code' in raw && !countryCode(raw.country_code)))throw Error('invalid_response');
   return {...raw};
 }
 export function socialPage(value,view){
@@ -42,8 +44,13 @@ export function socialPage(value,view){
     if(view==='people')row=member(raw);
     else{
       const base=['username','display_name','avatar_id','tmdb_id','watched_date'];
-      if(!fields(raw,base)&&!fields(raw,[...base,'rating']))throw Error('invalid_response');
-      member({username:raw.username,display_name:raw.display_name,avatar_id:raw.avatar_id});
+      const extra=[...base];
+      if('rating' in raw)extra.push('rating');
+      if('country_code' in raw)extra.push('country_code');
+      if(!fields(raw,extra))throw Error('invalid_response');
+      const person={username:raw.username,display_name:raw.display_name,avatar_id:raw.avatar_id};
+      if('country_code' in raw)person.country_code=raw.country_code;
+      member(person);
       if(!Number.isInteger(raw.tmdb_id)||raw.tmdb_id<1||raw.tmdb_id>9999999999||!validDate(raw.watched_date)||raw.watched_date<value.week_start||raw.watched_date>value.week_end||'rating' in raw&&(!Number.isInteger(raw.rating)||raw.rating<1||raw.rating>10))throw Error('invalid_response');
       row={...raw};const id=row.username+':'+row.tmdb_id;if(identities.has(id))throw Error('invalid_response');identities.add(id);
     }

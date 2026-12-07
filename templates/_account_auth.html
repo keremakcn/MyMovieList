@@ -32,6 +32,17 @@
         </div>
         {% if error %}<p class="form-error" role="alert" tabindex="-1" data-auth-error>{{ t(error) }}</p>{% endif %}
         {% if not cloud_status.ready %}<p class="account-notice" role="status">{{ t('Cloud accounts are being prepared. You can keep using your local library.') }}</p>{% endif %}
+        {% if flow == 'signin' and is_android_app %}
+            <div class="native-signin-box">
+                <a class="auth-submit native-signin-cta"
+                   href="/_native/signin?lang={{ ui_language }}"
+                   data-no-softnav>
+                    <span>{{ t('Sign in with email & password') }}</span>
+                    {{ icon('arrow',18) }}
+                </a>
+                <a class="auth-forgot" href="{{ url_for('accounts.account',flow='recover') }}">{{ t('Forgot password?') }}</a>
+            </div>
+        {% else %}
         <form class="movie-form account-form auth-form" method="post" action="{{ url_for('accounts.' + endpoint) }}" data-loading="{{ t('Working…') }}" data-mismatch="{{ t('The passwords do not match.') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             {% if flow in ['signin','signup','recover'] %}
@@ -43,8 +54,8 @@
             {% elif flow in ['verify','reset-code'] %}
                 <div class="auth-field"><label for="verify-code">{{ t('Confirmation code') }}</label><input id="verify-code" class="auth-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required autofocus></div>
             {% elif flow == 'username' %}
-                <div class="auth-field"><label for="register-username">{{ t('Username') }}</label><input id="register-username" name="username" type="text" value="{{ username_draft }}" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z][A-Za-z0-9_]{2,23}" minlength="3" maxlength="24" aria-describedby="register-username-hint" required autofocus></div>
-                <p class="auth-field-hint" id="register-username-hint">{{ t('Use 3–24 letters, numbers or underscores. Start with a letter.') }}</p>
+                <div class="auth-field"><label for="register-username">{{ t('Username') }}</label><input id="register-username" name="username" type="text" value="{{ username_draft }}" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z](?!.*__)[A-Za-z0-9_]{1,22}[A-Za-z0-9]" minlength="3" maxlength="24" aria-describedby="register-username-hint" required autofocus></div>
+                <p class="auth-field-hint" id="register-username-hint">{{ t('3–24 characters · Start with a letter · Letters, numbers and single underscores (_) · Cannot end with _ or use __.') }}</p>
                 <p class="auth-field-hint">{{ t('Choose carefully: your username cannot be changed. Your display name and avatar can.') }}</p>
             {% elif flow in ['password','reset'] %}
                 {{ password_field('new-password','new_password','New password','new-password') }}
@@ -52,20 +63,32 @@
                 {{ password_field('confirm-password','confirm_password','Confirm password','new-password') }}
             {% endif %}
             {% if flow == 'signup' %}
+                <div class="auth-field">
+                    <label for="signup-country">{{ t('Country (optional)') }}</label>
+                    <div class="country-select-wrap">
+                        <span class="country-flag-preview" data-country-flag-preview><span class="country-flag-empty" aria-hidden="true">◎</span></span>
+                        <select id="signup-country" name="country_code" data-country-select data-country-auto="1" aria-describedby="signup-country-hint">
+                            <option value="">{{ t('Do not show') }}</option>
+                            {% for code, name in country_options() %}
+                                <option value="{{ code }}">{{ name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <p class="auth-field-hint" id="signup-country-hint">{{ t('Shown as a flag badge next to your name. You can change or hide it anytime.') }}</p>
+                </div>
                 <input type="hidden" name="terms_prompt" value="1">
                 <label class="auth-terms-check" for="accept-terms">
                     <input id="accept-terms" type="checkbox" name="accept_terms" value="1" required>
                     <span>
-                        {% if ui_language == 'tr' %}
-                            <a href="/terms" target="_blank" rel="noopener">Kullanım Şartları</a>’nı ve <a href="/privacy" target="_blank" rel="noopener">Gizlilik Politikası</a>’nı okudum, kabul ediyorum.
-                        {% else %}
-                            I have read and accept the <a href="/terms" target="_blank" rel="noopener">Terms of Use</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.
-                        {% endif %}
+                        {% set terms_link %}<a href="/terms" target="_blank" rel="noopener">{{ t('Terms of Use') }}</a>{% endset %}
+                        {% set privacy_link %}<a href="/privacy" target="_blank" rel="noopener">{{ t('Privacy Policy') }}</a>{% endset %}
+                        {{ t('I have read and accept the {terms} and {privacy}.', terms=terms_link, privacy=privacy_link)|safe }}
                     </span>
                 </label>
             {% endif %}
             <button class="auth-submit" type="submit" {{ 'disabled' if not cloud_status.ready }}><span data-submit-label>{{ t('Sign in') if flow == 'signin' else t('Send confirmation code') if flow == 'signup' else t('Verify code') if flow in ['verify','reset-code'] else t('Continue') if flow == 'username' else t('Create account') if flow == 'password' else t('Update password') if flow == 'reset' else t('Send reset code') }}</span>{{ icon('arrow',18) }}</button>
         </form>
+        {% endif %}
         {% if flow in ['signin','signup'] %}
             <div class="auth-divider" aria-hidden="true"><span>{{ t('or') }}</span></div>
             <button type="button" class="google-signin" data-google-signin
@@ -100,6 +123,6 @@
             {% if guest_count %}<p class="auth-fineprint" data-signup-library-copy>{{ t('Creating your account automatically copies the {count} films saved on this device, including notes, ratings and favorites, into your account. They will sync across your devices. Your original local library stays here.',count=guest_count) }}</p>
             {% else %}<p class="auth-fineprint">{{ t('Your account library, including notes and ratings, syncs privately across your devices.') }}</p>{% endif %}
         {% elif flow == 'signin' %}<p class="auth-fineprint">{{ t('Signing in syncs your account library, including notes and ratings, across your devices. Your original local library is copied only if you choose to.') }}</p>{% endif %}
-        <div class="auth-local-link"><a href="/">{{ t('Continue without an account') }}</a></div>
+        <div class="auth-local-link"><a href="{{ '/?guest=1' if is_android_app else '/' }}">{{ t('Continue without an account') }}</a></div>
     </section>
 </div>

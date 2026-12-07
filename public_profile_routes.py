@@ -9,6 +9,7 @@ from flask import Blueprint, abort, render_template, request
 from account_username import normalize_username
 from cinema_stats import compute_cinema_stats
 from cloud_client import CloudError
+from i18n import get_locale_meta
 from public_catalog import present_public_movies
 from tmdb_client import TMDBError
 
@@ -20,7 +21,7 @@ def register_public_profiles(app, cloud):
         if not person_ids:
             return []
         tmdb = app.extensions["tmdb"]
-        p_lang = "tr-TR" if locale == "tr" else "en-US"
+        p_lang = get_locale_meta(locale)["tmdb"]
         missing = []
         cached = {}
         for pid in person_ids[:6]:

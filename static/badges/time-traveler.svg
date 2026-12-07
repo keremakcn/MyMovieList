@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Time Traveler">
+<defs>
+  <linearGradient id="b-tt-rim" x1="16%" y1="9%" x2="84%" y2="91%">
+    <stop stop-color="#f5f8ff"/><stop offset=".19" stop-color="#dbe4f3"/><stop offset=".36" stop-color="#95a4c2"/><stop offset=".51" stop-color="#434f6b"/><stop offset=".69" stop-color="#737f9b"/><stop offset=".84" stop-color="#c4d3e9"/><stop offset="1" stop-color="#434f6b"/>
+  </linearGradient>
+  <linearGradient id="b-tt-silver" x1="0%" y1="24%" x2="100%" y2="76%">
+    <stop stop-color="#95a4c2"/><stop offset=".2" stop-color="#f5f8ff"/><stop offset=".4" stop-color="#c3d0e3"/><stop offset=".6" stop-color="#95a4c2"/><stop offset=".79" stop-color="#66748f"/><stop offset="1" stop-color="#434f6b"/>
+  </linearGradient>
+  <linearGradient id="b-tt-gold" x2="88%" y2="100%">
+    <stop stop-color="#ffe9a8"/><stop offset=".4" stop-color="#f9d784"/><stop offset="1" stop-color="#c8932b"/>
+  </linearGradient>
+  <linearGradient id="b-tt-sand" x1="22%" y1="0%" x2="68%" y2="100%">
+    <stop stop-color="#fff8d6"/><stop offset=".3" stop-color="#f3c753"/><stop offset=".77" stop-color="#dc9d30"/><stop offset="1" stop-color="#b57418"/>
+  </linearGradient>
+  <radialGradient id="b-tt-bg" cx="47%" cy="38%" r="64%">
+    <stop stop-color="#141b2e"/><stop offset=".6" stop-color="#101728"/><stop offset="1" stop-color="#090c16"/>
+  </radialGradient>
+  <linearGradient id="b-tt-glass" x1="0%" y1="40%" x2="100%" y2="60%">
+    <stop stop-color="#adcfdf" stop-opacity=".5"/><stop offset=".16" stop-color="#7da5c4" stop-opacity=".32"/><stop offset=".36" stop-color="#b4deec" stop-opacity=".08"/><stop offset=".68" stop-color="#517390" stop-opacity=".19"/><stop offset=".88" stop-color="#91b4d1" stop-opacity=".42"/><stop offset="1" stop-color="#c9e3f0" stop-opacity=".58"/>
+  </linearGradient>
+  <linearGradient id="b-tt-film" x1="0%" y1="0%" x2="100%" y2="20%">
+    <stop stop-color="#677894"/><stop offset=".2" stop-color="#e1eaf7"/><stop offset=".43" stop-color="#9bafc8"/><stop offset=".71" stop-color="#7689a7"/><stop offset=".93" stop-color="#d7e6f5"/><stop offset="1" stop-color="#6f819f"/>
+  </linearGradient>
+  <radialGradient id="b-tt-glow">
+    <stop stop-color="#fff1ad" stop-opacity=".78"/><stop offset=".3" stop-color="#ffc252" stop-opacity=".32"/><stop offset="1" stop-color="#ffb736" stop-opacity="0"/>
+  </radialGradient>
+  <clipPath id="b-tt-inner"><circle cx="80" cy="80" r="62"/></clipPath>
+  <path id="b-tt-star" d="M0-5Q.5-.8 3.8 0Q.6.6 0 5Q-.5.7-3.8 0Q-.6-.7 0-5Z"/>
+  <g id="b-tt-clasp">
+    <path d="M76 8.5L80 7l4 1.5v3.2l-4 5.3-4-5.3Z" fill="#46536c" stroke="#d9e3f2" stroke-width=".6"/>
+    <path d="M76 8.5L80 7v8.2l-3-4Z" fill="#eef4ff"/><path d="M80 7l4 1.5-1 2.7-3 4Z" fill="#9eafc8"/>
+    <path d="M78.3 9.4L80 8.8l1.7.6L80 12Z" fill="#67758e"/>
+  </g>
+  <path id="b-tt-back" d="M22 72C22 64 48 57 80 57s58 7 58 15"/>
+  <path id="b-tt-front" d="M22 72c0 8 26 15 58 15s58-7 58-15"/>
+  <g id="b-tt-pillar">
+    <path d="M52.5 47h6l-1.8 12v42l1.8 12h-6l1.7-12V59Z" fill="url(#b-tt-silver)" stroke="#39465e" stroke-width=".7"/>
+    <path d="M54.7 56v48" stroke="#eef5ff" stroke-width=".8"/>
+    <path d="M51.8 51.2h7.3l-1.3 3.6h-4.7Zm1.3 54h4.7l1.3 3.6h-7.3Z" fill="url(#b-tt-silver)"/>
+    <path d="M52 51.4h6.8m-6.8 57h6.8" stroke="#ecd08c" stroke-width="1"/>
+  </g>
+</defs>
+<circle cx="80" cy="80" r="74" fill="url(#b-tt-rim)"/>
+<circle cx="80" cy="80" r="72.3" fill="#49556e" stroke="#d2dcee" stroke-width=".7"/>
+<circle cx="80" cy="80" r="70.9" fill="url(#b-tt-rim)"/>
+<circle cx="80" cy="80" r="69.4" fill="none" stroke="#56637c" stroke-width=".6"/>
+<circle cx="80" cy="80" r="67.9" fill="none" stroke="#edf3ff" stroke-opacity=".69" stroke-width="2.1" stroke-dasharray=".6 3.8"/>
+<circle cx="80" cy="80" r="65.6" fill="#57647e" stroke="#e5edf8" stroke-width=".9"/>
+<circle cx="80" cy="80" r="63.9" fill="#263047" stroke="url(#b-tt-silver)" stroke-width="1.7"/>
+<path d="M10.2 59.5A72.8 72.8 0 0 1 59.5 10.2" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>
+<path d="M148.6 102.8a72.3 72.3 0 0 1-45.8 45.8" fill="none" stroke="#b8cee8" stroke-width="1.2"/>
+<use href="#b-tt-clasp"/><use href="#b-tt-clasp" transform="rotate(45 80 80)"/><use href="#b-tt-clasp" transform="rotate(90 80 80)"/><use href="#b-tt-clasp" transform="rotate(135 80 80)"/><use href="#b-tt-clasp" transform="rotate(180 80 80)"/><use href="#b-tt-clasp" transform="rotate(225 80 80)"/><use href="#b-tt-clasp" transform="rotate(270 80 80)"/><use href="#b-tt-clasp" transform="rotate(315 80 80)"/>
+<g clip-path="url(#b-tt-inner)">
+  <circle cx="80" cy="80" r="62" fill="url(#b-tt-bg)"/>
+  <g fill="none" stroke="#8494b0" stroke-width=".5">
+    <circle cx="80" cy="80" r="58.4" opacity=".36"/><circle cx="80" cy="80" r="55.8" opacity=".18"/><circle cx="80" cy="80" r="46.8" opacity=".13"/>
+  </g>
+  <path d="M65 25.6l1.4 4.2M71.9 24l.8 5M80 23.5v5.8M88.1 24l-.8 5M95 25.6l-1.4 4.2M65 134.4l1.4-4.2M71.9 136l.8-5M80 136.5v-5.8M88.1 136l-.8-5M95 134.4l-1.4-4.2" fill="none" stroke="#8895ac" stroke-opacity=".5" stroke-width=".8"/>
+  <g fill="#c4d3e8">
+    <circle cx="32" cy="66" r=".9"/><circle cx="41" cy="58" r=".5"/><circle cx="46" cy="45" r=".8"/><circle cx="61" cy="35" r=".6"/><circle cx="99" cy="32" r=".7"/><circle cx="121" cy="47" r=".6"/><circle cx="127" cy="87" r=".8"/><circle cx="119" cy="105" r=".6"/><circle cx="105" cy="125" r=".9"/><circle cx="53" cy="123" r=".6"/><circle cx="36" cy="107" r=".6"/>
+  </g>
+  <g fill="#f5f8ff"><use href="#b-tt-star" transform="translate(40 65)"/><use href="#b-tt-star" transform="translate(119 94) scale(.8)"/></g>
+  <g fill="#f0ce83"><use href="#b-tt-star" transform="translate(111 43) scale(.7)"/><use href="#b-tt-star" transform="translate(46 111) scale(.8)"/></g>
+  <g transform="rotate(-20 80 77)">
+    <path d="M22 72C22 64 48 57 80 57s58 7 58 15v8c0-8-26-15-58-15s-58 7-58 15Z" fill="#677b97" fill-opacity=".53" stroke="#9db1cc" stroke-width=".7"/>
+    <g fill="none">
+      <use href="#b-tt-back" transform="translate(0 4)" stroke="#141e31" stroke-width="3.4" stroke-dasharray="9 1.3"/>
+      <g stroke="#101726" stroke-width="1" stroke-dasharray="1.9 2.5"><use href="#b-tt-back" transform="translate(0 1.3)"/><use href="#b-tt-back" transform="translate(0 6.7)"/></g>
+    </g>
+  </g>
+  <use href="#b-tt-pillar"/><use href="#b-tt-pillar" transform="translate(49 0)"/>
+  <path d="M60 47h40c0 11-2.5 18-10 24.7-4.1 3.7-7.5 5.6-7.5 8.3s3.4 4.6 7.5 8.3c7.5 6.7 10 13.7 10 24.7H60c0-11 2.5-18 10-24.7 4.1-3.7 7.5-5.6 7.5-8.3s-3.4-4.6-7.5-8.3C62.5 65 60 58 60 47Z" fill="url(#b-tt-glass)" stroke="#c3d8e8" stroke-width="1.4"/>
+  <ellipse cx="80" cy="80" rx="11" ry="10" fill="url(#b-tt-glow)"/>
+  <path d="M64.1 60.5q6.8-1.3 15.9 0t15.9 0c-1.8 5.9-6.8 10-11.8 13.8-2 1.5-3.1 3-3.3 5.5h-1.6c-.2-2.5-1.3-4-3.3-5.5-5-3.8-10-7.9-11.8-13.8Z" fill="url(#b-tt-sand)"/>
+  <path d="M64.6 60.5q6.5-1.2 15.4 0t15.3.1" fill="none" stroke="#fff4c6" stroke-width="1.1"/>
+  <path d="M80 78v24" stroke="#eab23c" stroke-width="2.1"/><path d="M79.8 78.6v22.5" stroke="#fff4c7" stroke-width=".8"/>
+  <ellipse cx="80" cy="100" rx="14" ry="10" fill="url(#b-tt-glow)"/>
+  <path d="M61.6 110.8c6.8-1 12.1-6.7 16.8-10.1q1.6-1.3 3.2 0c4.8 3.2 10.1 9 16.8 10.1v2.4H61.6Z" fill="url(#b-tt-sand)"/>
+  <path d="M65.4 109.9q5.2-2 13.5-9" fill="none" stroke="#ffea9f" stroke-width=".9"/>
+  <path d="M63.4 50.5c0 5.4 1 9.2 3.2 13.2m2.2 3.1 2.4 2.6m-7.9 36.8q1-8.1 7.1-14.2" fill="none" stroke="#edfaff" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M96.8 52q-.5 8-4.8 13.3m.3 29.8q3 4.3 4.1 9.5" fill="none" stroke="#b7d5e9" stroke-width=".8" stroke-linecap="round"/>
+  <g fill="#fff1b7"><circle cx="75" cy="65.1" r=".7"/><circle cx="84" cy="68.4" r=".6"/><circle cx="78.2" cy="69.5" r=".5"/><circle cx="83" cy="98.7" r=".6"/><circle cx="76.6" cy="98" r=".7"/><circle cx="85.8" cy="106.2" r=".6"/></g>
+  <g fill="url(#b-tt-silver)" stroke="#344057" stroke-width=".8" stroke-linejoin="round">
+    <path d="M51 41h7v-3h9v-2.5h26V38h9v3h7l-3 5h-5l-2 2.5H61L59 46h-5Z"/>
+    <path d="M61 111.5h38l2 2.5h5l3 5h-7v3h-9v2.5H67V122h-9v-3h-7l3-5h5Z"/>
+  </g>
+  <path d="M52.2 41.3h55.5M54.6 114.3h50.8" fill="none" stroke="#f5f8ff" stroke-width=".9"/>
+  <path d="M56 43h48l-1.2 1.7H57.2Zm1.2 72.5h45.6l1.2 1.7H56Z" fill="url(#b-tt-gold)"/>
+  <path d="M69 39.4l5-3.8 6-3.8 6 3.8 5 3.8Zm0 81.2 5 3.8 6 3.8 6-3.8 5-3.8Z" fill="#52617a" stroke="#d9e5f5" stroke-width=".7"/>
+  <path d="M80 32.8l2.5 3.7-2.5 2.3-2.5-2.3Zm0 88.4 2.5 2.3-2.5 3.7-2.5-3.7Z" fill="url(#b-tt-gold)"/>
+  <g transform="rotate(-20 80 77)">
+    <path d="M22 72c0 8 26 15 58 15s58-7 58-15v8c0 8-26 15-58 15s-58-7-58-15Z" fill="url(#b-tt-film)" fill-opacity=".82" stroke="#d0dff0" stroke-width=".7"/>
+    <g fill="none">
+      <use href="#b-tt-front" transform="translate(0 4)" stroke="#23344c" stroke-opacity=".73" stroke-width="3.7" stroke-dasharray="9.8 1.4"/>
+      <g stroke="#172137" stroke-width="1.2" stroke-dasharray="2.2 2.3"><use href="#b-tt-front" transform="translate(0 1.3)"/><use href="#b-tt-front" transform="translate(0 6.7)"/></g>
+      <use href="#b-tt-front" stroke="#f1f6ff" stroke-width=".9"/>
+    </g>
+  </g>
+  <use href="#b-tt-star" transform="translate(35.4 98.7) scale(.7)" fill="#fff7df"/>
+  <use href="#b-tt-star" transform="translate(126.6 68.7) scale(.6)" fill="#f5f8ff"/>
+</g>
+</svg>

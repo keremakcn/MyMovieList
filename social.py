@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 from account_profile import AVATAR_IDS, validate_profile
 from account_username import normalize_username
+from country_flags import normalize_country_code
 
 PAGE_LIMITS = {"people": 16, "week": 12}
 
@@ -20,11 +21,12 @@ def normalize_query(value):
 
 
 def validate_person(value):
-    if not isinstance(value, dict) or set(value) != {
-        "username",
-        "display_name",
-        "avatar_id",
-    }:
+    required = {"username", "display_name", "avatar_id"}
+    if (
+        not isinstance(value, dict)
+        or not required.issubset(value)
+        or not set(value).issubset(required | {"country_code"})
+    ):
         raise ValueError("Invalid public member.")
     if (
         normalize_username(value["username"]) != value["username"]
@@ -33,6 +35,10 @@ def validate_person(value):
     ):
         raise ValueError("Invalid public member.")
     validate_profile({key: value[key] for key in ("display_name", "avatar_id")})
+    if "country_code" in value:
+        code = normalize_country_code(value["country_code"])
+        if not code:
+            raise ValueError("Invalid public member.")
     return dict(value)
 
 
@@ -128,14 +134,18 @@ def validate_page(value, view):
                 "tmdb_id",
                 "watched_date",
             }
-            if not isinstance(raw, dict) or set(raw) not in (
-                fields,
-                fields | {"rating"},
+            if (
+                not isinstance(raw, dict)
+                or not fields.issubset(raw)
+                or not set(raw).issubset(fields | {"rating", "country_code"})
             ):
                 raise ValueError("Invalid social activity.")
-            validate_person(
-                {key: raw[key] for key in ("username", "display_name", "avatar_id")}
-            )
+            person_fields = {
+                key: raw[key]
+                for key in ("username", "display_name", "avatar_id", "country_code")
+                if key in raw
+            }
+            validate_person(person_fields)
             if (
                 type(raw["tmdb_id"]) is not int
                 or not 1 <= raw["tmdb_id"] <= 9_999_999_999

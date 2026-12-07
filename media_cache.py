@@ -22,6 +22,12 @@ ALLOWED_IMAGE_HOSTS = frozenset({"image.tmdb.org"})
 ALLOWED_KINDS = {
     "poster": "{id}.jpg",
     "tr_poster": "{id}_tr.jpg",
+    "es_poster": "{id}_es.jpg",
+    "de_poster": "{id}_de.jpg",
+    "pt_poster": "{id}_pt.jpg",
+    "fr_poster": "{id}_fr.jpg",
+    "it_poster": "{id}_it.jpg",
+    "sv_poster": "{id}_sv.jpg",
     "backdrop": "bg_{id}.jpg",
     "person": "person_{id}.jpg",
 }
@@ -208,10 +214,14 @@ class MediaCache:
                 self._inflight.discard(name)
             return False
 
-    def warm_library(self, db, catalog, *, want_tr_poster=False, limit=500):
+    def warm_library(self, db, catalog, *, want_tr_poster=False, poster_locale=None, limit=500):
         """Queue offline downloads for all active library posters, backdrops & favorite people."""
         if not self.enabled:
             return 0
+        if want_tr_poster and not poster_locale:
+            poster_locale = "tr"
+        if poster_locale and f"{poster_locale}_poster" not in ALLOWED_KINDS:
+            poster_locale = None
         rows = db.query(
             "SELECT id, tmdb_id, poster_path, deleted_at, catalog_pending FROM movies "
             "WHERE deleted_at IS NULL AND tmdb_id IS NOT NULL "
@@ -228,10 +238,21 @@ class MediaCache:
                 continue
             payload = cached.get(mid) or {}
             details = payload.get("details") or {}
-            tr_data = payload.get("tr") or {}
-            if "backdrop_url" not in details or (
-                want_tr_poster and "poster_url" not in tr_data
-            ):
+            locales_map = payload.get("locales") or {}
+            orig_lang = str(details.get("original_language") or "").lower()
+            target_langs = []
+            if poster_locale:
+                target_langs.append(poster_locale)
+            if orig_lang and f"{orig_lang}_poster" in ALLOWED_KINDS and orig_lang not in target_langs:
+                target_langs.append(orig_lang)
+
+            needs_loc_meta = False
+            for tlang in target_langs:
+                loc_data = locales_map.get(tlang) or (payload.get("tr") if tlang == "tr" else None) or {}
+                if "poster_url" not in loc_data:
+                    needs_loc_meta = True
+                    break
+            if "backdrop_url" not in details or needs_loc_meta:
                 missing_meta.append(row)
 
             poster_remote = (
@@ -258,18 +279,20 @@ class MediaCache:
                 if self.queue("backdrop", mid, backdrop_remote):
                     queued += 1
 
-            tr_poster = tr_data.get("poster_url")
-            if (
-                tr_poster
-                and (want_tr_poster or details.get("original_language") == "tr")
-                and not self.local_url("tr_poster", mid)
-            ):
-                if self.queue("tr_poster", mid, tr_poster):
-                    queued += 1
+            for tlang in target_langs:
+                loc_data = locales_map.get(tlang) or (payload.get("tr") if tlang == "tr" else None) or {}
+                loc_poster = loc_data.get("poster_url")
+                kind = f"{tlang}_poster"
+                if loc_poster and not self.local_url(kind, mid):
+                    if self.queue(kind, mid, loc_poster):
+                        queued += 1
 
         if missing_meta and getattr(catalog, "background", False):
             scheduled = catalog.schedule(
-                missing_meta[:36], preloaded=cached, want_tr_poster=want_tr_poster
+                missing_meta[:36],
+                preloaded=cached,
+                want_tr_poster=(poster_locale == "tr"),
+                poster_locale=poster_locale,
             )
             queued += len(scheduled)
 

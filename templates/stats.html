@@ -24,25 +24,48 @@
             </h1>
             <p class="page-subtitle">{{ t("A quiet look at the films you keep, the stories you return to, and the hours spent in the dark.") }}</p>
         </div>
-        {% if stats.totals.total > 0 %}
+        {% set lib_total = stats.library_total if stats.library_total is defined else stats.totals.total %}
+        {% set is_all_scope = (stats.scope == 'all') %}
+        {% if lib_total > 0 %}
             <div class="stats-header-actions">
-                {% if stats.available_years|length > 1 %}
-                    <nav class="stats-year-switcher" aria-label="{{ t('Select year') }}">
-                        {% for y in stats.available_years[:6] %}
-                            <a class="stats-year-pill {{ 'is-active' if y == stats.year }}"
-                               href="{{ url_for('stats', year=y) }}"
-                               {% if y == stats.year %}aria-current="page"{% endif %}>{{ y }}</a>
-                        {% endfor %}
-                    </nav>
+                <nav class="stats-year-switcher" aria-label="{{ t('Select year') }}">
+                    <a class="stats-year-pill {{ 'is-active' if is_all_scope }}"
+                       href="{{ url_for('stats') }}"
+                       {% if is_all_scope %}aria-current="page"{% endif %}>{{ t("All") }}</a>
+                    {% for y in stats.available_years[:6] %}
+                        <a class="stats-year-pill {{ 'is-active' if (not is_all_scope and y == stats.year) }}"
+                           href="{{ url_for('stats', year=y) }}"
+                           {% if not is_all_scope and y == stats.year %}aria-current="page"{% endif %}>{{ y }}</a>
+                    {% endfor %}
+                </nav>
+                {% if stats.totals.total > 0 %}
+                    <button type="button" id="open-stats-card" class="add-movie-link stats-share-btn">
+                        {{ icon('ticket', 16) }}<span>{{ t("Share Cinema Card (PNG)") }}</span>
+                    </button>
                 {% endif %}
-                <button type="button" id="open-stats-card" class="add-movie-link stats-share-btn">
-                    {{ icon('ticket', 16) }}<span>{{ t("Share Cinema Card (PNG)") }}</span>
-                </button>
             </div>
         {% endif %}
     </header>
 
-    {% if stats.totals.total < 1 %}
+    {% if is_sample_mode %}
+        <section class="sample-library-banner" aria-label="{{ t('Sample stats preview') }}" data-sample-banner>
+            <div class="sample-banner-copy">
+                <span class="sample-banner-pill">✦ {{ t('SAMPLE STATS PREVIEW') }}</span>
+                <h2>{{ t('Here is how your stats look filled.') }}</h2>
+                <p>{{ t('You are viewing sample library stats. Sign up or continue as guest to start tracking your own cinema archive.') }}</p>
+            </div>
+            <div class="sample-banner-actions">
+                <a class="add-movie-link" href="{{ url_for('accounts.account', flow='signup') }}">
+                    {{ t('Sign up / Sign in') }}
+                </a>
+                <button type="button" class="secondary-button" data-sample-dismiss>
+                    {{ t('Continue as guest') }}
+                </button>
+            </div>
+        </section>
+    {% endif %}
+
+    {% if lib_total < 1 %}
         <section class="empty-state stats-empty-state" data-stats-empty>
             <div class="empty-state-icon">{{ icon('stats', 36) }}</div>
             <h2>{{ t("Your cinema stats start with your first film") }}</h2>
@@ -50,6 +73,15 @@
             <div class="stats-empty-actions">
                 <a class="add-movie-link" href="/search">{{ icon('search', 16) }}<span>{{ t("Explore films") }}</span></a>
                 <a class="secondary-button" href="/settings#external-import">{{ t("Import from Letterboxd or IMDb") }}</a>
+            </div>
+        </section>
+    {% elif stats.totals.total < 1 %}
+        <section class="empty-state stats-empty-state" data-stats-empty-year>
+            <div class="empty-state-icon">{{ icon('stats', 36) }}</div>
+            <h2>{{ t("No dated films in {year}", year=stats.year) }}</h2>
+            <p>{{ t("You have no films logged with a watch date in {year}. Switch back to All to view your entire library and undated archive.", year=stats.year) }}</p>
+            <div class="stats-empty-actions">
+                <a class="add-movie-link" href="{{ url_for('stats') }}">← {{ t("View all time") }}</a>
             </div>
         </section>
     {% else %}
@@ -156,9 +188,21 @@
                 <small class="stats-kpi-sub">{{ t("{pct}% of watched · {count} want to watch", pct=stats.overview.favorite_rate, count=stats.totals.watchlist) }}</small>
             </article>
             <article class="stats-kpi-card">
-                <span class="stats-kpi-label">{{ icon('film', 16) }}<span>{{ t("Watched in {year}", year=stats.year) }}</span></span>
-                <strong class="stats-kpi-value" data-stat-this-year data-count-target="{{ stats.totals.watched_this_year }}">{{ stats.totals.watched_this_year }}</strong>
-                <small class="stats-kpi-sub">{{ t("{count} personal notes", count=stats.totals.with_notes) }}</small>
+                {% if is_all_scope %}
+                    <span class="stats-kpi-label">{{ icon('film', 16) }}<span>{{ t("Dated logs") }}</span></span>
+                    <strong class="stats-kpi-value" data-stat-this-year data-count-target="{{ stats.totals.dated_watched }}">{{ stats.totals.dated_watched }}</strong>
+                    <small class="stats-kpi-sub">
+                        {% if stats.totals.undated_watched > 0 %}
+                            {{ t("{undated} undated · {notes} personal notes", undated=stats.totals.undated_watched, notes=stats.totals.with_notes) }}
+                        {% else %}
+                            {{ t("{count} personal notes", count=stats.totals.with_notes) }}
+                        {% endif %}
+                    </small>
+                {% else %}
+                    <span class="stats-kpi-label">{{ icon('film', 16) }}<span>{{ t("Watched in {year}", year=stats.year) }}</span></span>
+                    <strong class="stats-kpi-value" data-stat-this-year data-count-target="{{ stats.totals.watched_this_year }}">{{ stats.totals.watched_this_year }}</strong>
+                    <small class="stats-kpi-sub">{{ t("{count} personal notes", count=stats.totals.with_notes) }}</small>
+                {% endif %}
             </article>
         </section>
 
@@ -172,7 +216,7 @@
                 ] %}
                     {% if film %}
                         {% set rec_img = film.backdrop_url or film.poster_path %}
-                        <a class="stats-record-card{{ ' has-record-art' if rec_img }}" href="{{ url_for('movie', movie_id=film.id, back='/stats') }}">
+                        <a class="stats-record-card{{ ' has-record-art' if rec_img }}" href="{{ url_for('catalog_movie', tmdb_id=film.id, back='/stats') if is_sample_mode else url_for('movie', movie_id=film.id, back='/stats') }}">
                             {% if rec_img %}
                                 <div class="stats-record-art" aria-hidden="true">
                                     <img class="{{ 'is-poster-fallback' if not film.backdrop_url }}"
@@ -227,7 +271,7 @@
                         <text class="heatmap-day-label" x="2" y="78">{{ t("Fri") }}</text>
                         {% for cell in stats.watch_heatmap.cells %}
                             {% set day_titles = stats_view.heatmap_titles.get(cell.date, '') %}
-                            <rect class="heatmap-cell heatmap-lvl-{{ cell.level }}{{ ' is-drillable' if cell.count > 0 else '' }}"
+                            <rect class="heatmap-cell heatmap-lvl-{{ cell.level }}{{ ' is-drillable' if cell.count > 0 else '' }}{{ ' is-bulk-day' if cell.is_bulk else '' }}"
                                   x="{{ cell.x }}"
                                   y="{{ cell.y }}"
                                   width="10"
@@ -262,18 +306,45 @@
                         <span>{{ t("Marathon") }}</span>
                     </div>
                 </div>
+                {% if stats.watch_heatmap.undated_watched > 0 %}
+                    <p class="heatmap-archive-note"><span aria-hidden="true">🗂</span> {{ t("{dated} dated logs · {undated} undated archive films (outside heatmap)", dated=stats.watch_heatmap.dated_watched, undated=stats.watch_heatmap.undated_watched) }}</p>
+                {% endif %}
+                {% if not is_sample_mode and stats.watch_heatmap.bulk_days %}
+                    <div class="heatmap-bulk-guard-list" data-bulk-guard-list role="region" aria-label="{{ t('Bulk archive day detected') }}">
+                        {% for b in stats.watch_heatmap.bulk_days[:3] %}
+                            {% set hrs = ((b.minutes + 30) // 60) if b.minutes > 0 else 0 %}
+                            <div class="heatmap-bulk-guard" data-bulk-guard-item="{{ b.date }}">
+                                <div class="heatmap-bulk-guard-copy">
+                                    <strong>✦ {{ t("Bulk archive day detected") }}</strong>
+                                    <p>
+                                        {% if hrs > 0 %}
+                                            {{ t("{date} has {count} films ({hours}h) logged — were these past films added in bulk?", date=b.date, count=b.count, hours=hrs) }}
+                                        {% else %}
+                                            {{ t("{date} has {count} films logged — were these past films added in bulk?", date=b.date, count=b.count) }}
+                                        {% endif %}
+                                    </p>
+                                </div>
+                                <div class="heatmap-bulk-guard-actions">
+                                    <button type="button" class="button small" data-flask-bulk-clear-date="{{ b.date }}">{{ t("Remove dates (move to archive)") }}</button>
+                                    <button type="button" class="quiet" data-flask-bulk-dismiss-date="{{ b.date }}">{{ t("Ignore") }}</button>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
             </section>
         {% endif %}
 
         <div class="stats-panels-grid">
             <section class="stats-panel" aria-labelledby="stats-monthly-heading" data-stats-monthly>
                 <div class="stats-panel-header">
-                    <h2 id="stats-monthly-heading">{{ t("{year} watch cadence", year=stats.year) }}</h2>
+                    <h2 id="stats-monthly-heading">{{ t("All-time watch cadence") if is_all_scope else t("{year} watch cadence", year=stats.year) }}</h2>
                     <span class="stats-panel-badge">
+                        {% set monthly_total = stats.totals.dated_watched if is_all_scope else stats.totals.watched_this_year %}
                         {% if stats.overview.peak_month %}
-                            {{ t("{count} dated logs · peak {month}", count=stats.totals.watched_this_year, month=t(month_labels[stats.overview.peak_month - 1])) }}
+                            {{ t("{count} dated logs · peak {month}", count=monthly_total, month=t(month_labels[stats.overview.peak_month - 1])) }}
                         {% else %}
-                            {{ t("{count} dated logs", count=stats.totals.watched_this_year) }}
+                            {{ t("{count} dated logs", count=monthly_total) }}
                         {% endif %}
                     </span>
                 </div>
@@ -795,7 +866,7 @@
                 </div>
                 <div class="profile-film-row">
                     {% for film in stats.highest_rated %}
-                        <a class="profile-film" href="{{ url_for('movie', movie_id=film.id, back='/stats') }}">
+                        <a class="profile-film" href="{{ url_for('catalog_movie', tmdb_id=film.id, back='/stats') if is_sample_mode else url_for('movie', movie_id=film.id, back='/stats') }}">
                             <div class="profile-film-poster">
                                 {% if film.poster_path %}
                                     <img src="{{ film.poster_path }}" alt="{{ t('Poster for {title}', title=film.title) }}" loading="lazy" decoding="async">
@@ -815,8 +886,117 @@
             </section>
         {% endif %}
 
+        {% if achievements %}
+            {% set ach_ring_dash = (achievements.completion_pct * 251 / 100)|round|int %}
+            {% set tier_label_map = {'bronze': t('Bronze'), 'silver': t('Silver'), 'gold': t('Gold'), 'secret': t('Secret')} %}
+            <div class="stats-story-chapter">
+                <span class="chapter-num">04</span>
+                <div>
+                    <p class="eyebrow">{{ t("CHAPTER IV · CINEMA HONORS") }}</p>
+                    <h2>{{ t("Achievements & Badges") }}</h2>
+                </div>
+            </div>
+
+            <section id="achievements" class="achievements-section" aria-labelledby="ach-gallery-heading" data-ach-max="{{ max_showcase_badges or 3 }}">
+                <div class="ach-summary-banner">
+                    <div class="ach-summary-ring">
+                        <svg class="stats-ring-svg" viewBox="0 0 100 100" role="img" aria-label="{{ achievements.unlocked_count }} / {{ achievements.total_count }}">
+                            <circle class="stats-ring-track" cx="50" cy="50" r="40" fill="none" stroke-width="8"></circle>
+                            <circle class="ach-ring-fill" cx="50" cy="50" r="40" fill="none" stroke-width="8" stroke-linecap="round" stroke-dasharray="{{ ach_ring_dash }} 251" transform="rotate(-90 50 50)"></circle>
+                        </svg>
+                        <div class="stats-ring-center">
+                            <strong>{{ achievements.unlocked_count }}/{{ achievements.total_count }}</strong>
+                            <span>{{ achievements.completion_pct }}%</span>
+                        </div>
+                    </div>
+                    <div class="ach-summary-copy">
+                        <p class="eyebrow">{{ t("CINEMA TROPHY CABINET") }}</p>
+                        <h2 id="ach-gallery-heading">{{ t("Every screening leaves a mark.") }}</h2>
+                        <p>{{ t("Collection milestones include undated archive films; streaks and monthly badges track dated screenings.") }}</p>
+                        <div class="ach-tier-pills">
+                            <span class="ach-tier-stat is-tier-bronze"><strong>{{ achievements.tier_counts.bronze }}</strong> {{ t("Bronze") }}</span>
+                            <span class="ach-tier-stat is-tier-silver"><strong>{{ achievements.tier_counts.silver }}</strong> {{ t("Silver") }}</span>
+                            <span class="ach-tier-stat is-tier-gold"><strong>{{ achievements.tier_counts.gold }}</strong> {{ t("Gold") }}</span>
+                            <span class="ach-tier-stat is-tier-secret"><strong>{{ achievements.tier_counts.secret }}</strong> {{ t("Secret") }}</span>
+                            <button type="button" class="ach-sound-toggle is-on" data-ach-sound-toggle aria-pressed="true">🔊 {{ t("Badge sound") }}</button>
+                        </div>
+                        {% if not is_sample_mode %}
+                            <p class="ach-pin-hint">★ {{ t("Pin up to {max} unlocked badges to your profile showcase.", max=(max_showcase_badges or 3)) }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="ach-filter-bar" role="tablist" aria-label="{{ t('Achievements & Badges') }}">
+                    <button type="button" role="tab" class="ach-filter-btn is-active" data-ach-filter="all" aria-selected="true">{{ t("All") }} ({{ achievements.total_count }})</button>
+                    <button type="button" role="tab" class="ach-filter-btn" data-ach-filter="unlocked" aria-selected="false">{{ t("Unlocked") }} ({{ achievements.unlocked_count }})</button>
+                    <button type="button" role="tab" class="ach-filter-btn" data-ach-filter="archive" aria-selected="false">{{ t("Archive") }}</button>
+                    <button type="button" role="tab" class="ach-filter-btn" data-ach-filter="craft" aria-selected="false">{{ t("Craft") }}</button>
+                    <button type="button" role="tab" class="ach-filter-btn" data-ach-filter="rhythm" aria-selected="false">{{ t("Rhythm") }}</button>
+                    <button type="button" role="tab" class="ach-filter-btn" data-ach-filter="social" aria-selected="false">{{ t("Social") }}</button>
+                    <button type="button" role="tab" class="ach-filter-btn" data-ach-filter="secret" aria-selected="false">{{ t("Secret") }}</button>
+                </div>
+
+                <div class="ach-grid">
+                    {% for item in achievements["items"] %}
+                        {% set is_secret_hidden = item.secret and not item.unlocked %}
+                        {% set is_social_guest = item.social and not item.unlocked and not signed_in %}
+                        {% set is_pinned = item.unlocked and (item.id in (pinned_badges or [])) %}
+                        {% set badge_img = 'secret-locked' if is_secret_hidden else item.id %}
+                        {% set item_title = t("???") if is_secret_hidden else t(item.title) %}
+                        {% set item_desc = t("Hidden cinema milestone. Keep exploring and logging films to unlock this secret badge.") if is_secret_hidden else t(item.description) %}
+                        <article class="ach-card is-tier-{{ item.tier }} {{ 'is-unlocked' if item.unlocked else 'is-locked' }}{{ ' is-secret-hidden' if is_secret_hidden else '' }}{{ ' is-pinned' if is_pinned else '' }}"
+                                 data-ach-card
+                                 data-ach-id="{{ item.id }}"
+                                 data-ach-cat="{{ item.category }}"
+                                 data-ach-social="{{ '1' if item.social else '0' }}"
+                                 data-ach-unlocked="{{ '1' if item.unlocked else '0' }}">
+                            <div class="ach-card-top">
+                                <span class="ach-tier-pill is-tier-{{ item.tier }}">{{ tier_label_map.get(item.tier, item.tier) }}</span>
+                                {% if item.unlocked and not is_sample_mode %}
+                                    <button type="button"
+                                            class="ach-pin-btn{{ ' is-pinned' if is_pinned else '' }}"
+                                            data-ach-pin="{{ item.id }}"
+                                            aria-pressed="{{ 'true' if is_pinned else 'false' }}"
+                                            title="{{ t('Remove from profile') if is_pinned else t('Pin to profile') }}">{{ ('★ ' ~ t('Pinned')) if is_pinned else ('☆ ' ~ t('Pin')) }}</button>
+                                {% endif %}
+                            </div>
+                            <div class="ach-medallion-wrap">
+                                <img class="ach-medallion"
+                                     src="{{ url_for('static', filename='badges/' ~ badge_img ~ '.svg', v=asset_version) }}"
+                                     width="88"
+                                     height="88"
+                                     loading="lazy"
+                                     decoding="async"
+                                     alt="{{ item_title }}">
+                            </div>
+                            <div class="ach-card-body">
+                                <h3>{{ item_title }}</h3>
+                                <p>{{ item_desc }}</p>
+                            </div>
+                            {% if is_secret_hidden %}
+                                <div class="ach-secret-hint">{{ t("Secret condition") }}</div>
+                            {% elif is_social_guest %}
+                                <div class="ach-secret-hint">🔒 {{ t("Sign in to unlock") }}</div>
+                            {% else %}
+                                <div class="ach-progress-wrap">
+                                    <svg class="ach-progress-svg" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
+                                        <rect class="ach-progress-track" x="0" y="0" width="100" height="6" rx="3"></rect>
+                                        {% if item.pct > 0 %}
+                                            <rect class="ach-progress-fill is-tier-{{ item.tier }}" x="0" y="0" width="{{ item.pct }}" height="6" rx="3"></rect>
+                                        {% endif %}
+                                    </svg>
+                                    <span class="ach-progress-meta">{% if item.unlocked %}✓ {{ t("Unlocked") }}{% else %}{{ item.current }} / {{ item.target }}{% endif %}</span>
+                                </div>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                    <p class="stats-empty-note ach-filter-empty" data-ach-empty hidden>{{ t("No badges match this filter yet.") }}</p>
+                </div>
+            </section>
+        {% endif %}
+
         <script id="cinema-stats-data" type="application/json">{{ stats|tojson }}</script>
-        <script id="cinema-stats-drilldown" type="application/json">{{ stats_view.drilldown|tojson }}</script>
+        <script id="cinema-stats-drilldown" type="application/json" data-sample="{{ '1' if is_sample_mode else '0' }}">{{ stats_view.drilldown|tojson }}</script>
         <script id="cinema-card-owner" type="application/json">{{ {
             "name": (account_status.profile.display_name or "") if account_status and account_status.owner and account_status.profile else "",
             "username": ((account_status.username.username if account_status.username is mapping else account_status.username) or "") if account_status and account_status.owner and account_status.username else ""

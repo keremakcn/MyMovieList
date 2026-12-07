@@ -20,14 +20,14 @@
         <div class="showcase-display-options">
             <label><input type="checkbox" name="show_ratings" value="1" {{ 'checked' if showcase.show_ratings }}> {{ t('Show my ratings in the showcase') }}</label>
             <label><input type="checkbox" name="show_stats" value="1" {{ 'checked' if showcase.show_stats }}> {{ t('Show my library counts in the showcase') }}</label>
-            <label><input type="checkbox" name="show_people" value="1" {{ 'checked' if showcase.show_people }}> {{ 'Vitrinde favori yönetmen ve oyuncularımı göster' if ui_language == 'tr' else 'Show my favorite directors & actors in the showcase' }}</label>
-            <label><input type="checkbox" name="show_studios" value="1" {{ 'checked' if showcase.show_studios }}> {{ 'Vitrinde öne çıkan stüdyolarımı göster' if ui_language == 'tr' else 'Show my top studios in the showcase' }}</label>
-            <label><input type="checkbox" name="show_shelves" value="1" {{ 'checked' if showcase.show_shelves }}> {{ 'Vitrinde seçtiğim özel raflarımı göster' if ui_language == 'tr' else 'Show my chosen custom shelves in the showcase' }}</label>
+            <label><input type="checkbox" name="show_people" value="1" {{ 'checked' if showcase.show_people }}> {{ t('Show my favorite directors & actors in the showcase') }}</label>
+            <label><input type="checkbox" name="show_studios" value="1" {{ 'checked' if showcase.show_studios }}> {{ t('Show my top studios in the showcase') }}</label>
+            <label><input type="checkbox" name="show_shelves" value="1" {{ 'checked' if showcase.show_shelves }}> {{ t('Show my chosen custom shelves in the showcase') }}</label>
         </div>
         <div class="showcase-shelves-picker{{ ' is-disabled' if not showcase.show_shelves }}" data-showcase-shelves-picker>
             <div class="showcase-shelves-head">
-                <strong>{{ 'Sergilenecek rafları seç' if ui_language == 'tr' else 'Choose shelves to showcase' }}</strong>
-                <span>{{ 'En fazla 5 raf · Notlar ve özel filmler paylaşılmaz' if ui_language == 'tr' else 'Up to 5 shelves · Notes and custom films stay private' }}</span>
+                <strong>{{ t('Choose shelves to showcase') }}</strong>
+                <span>{{ t('Up to 5 shelves · Notes and custom films stay private') }}</span>
             </div>
             {% if showcase_shelves %}
                 <div class="showcase-shelves-grid">
@@ -43,7 +43,7 @@
                     {% endfor %}
                 </div>
             {% else %}
-                <p class="settings-note">{{ 'Henüz özel raf oluşturmadın. Kütüphaneden özel raf açıp burada vitrinine ekleyebilirsin.' if ui_language == 'tr' else 'You have no custom shelves yet. Create shelves in your library to showcase them here.' }} <a class="text-link" href="{{ url_for('index') }}">{{ t('Your library') }} →</a></p>
+                <p class="settings-note">{{ t('You have no custom shelves yet. Create shelves in your library to showcase them here.') }} <a class="text-link" href="{{ url_for('index') }}">{{ t('Your library') }} →</a></p>
             {% endif %}
         </div>
         <div class="visibility-preview-box" aria-label="{{ t('Live visibility preview') }}">
@@ -56,7 +56,7 @@
                     <li class="vis-item" data-vis-item="stats" data-vis-off="{{ 'false' if showcase.show_stats else 'true' }}">{{ t('Watched & library film counts') }}</li>
                     <li class="vis-item" data-vis-item="people" data-vis-off="{{ 'false' if showcase.show_people else 'true' }}">{{ t('Favorite directors') }} &amp; {{ t('Favorite actors') }}</li>
                     <li class="vis-item" data-vis-item="studios" data-vis-off="{{ 'false' if showcase.show_studios else 'true' }}">{{ t('Top studios') }}</li>
-                    <li class="vis-item" data-vis-item="shelves" data-vis-off="{{ 'false' if showcase.show_shelves else 'true' }}">{{ 'Seçilen özel raflar' if ui_language == 'tr' else 'Selected custom shelves' }}</li>
+                    <li class="vis-item" data-vis-item="shelves" data-vis-off="{{ 'false' if showcase.show_shelves else 'true' }}">{{ t('Selected custom shelves') }}</li>
                 </ul>
             </div>
             <div class="visibility-col visibility-col-locked">

@@ -7,6 +7,9 @@
         <p class="eyebrow">{{ t("FOLLOW YOUR CURIOSITY") }}</p>
         <h1>{{ t("A world of film") }}<span class="heading-dot">.</span></h1>
         <p>{{ t("Start with a title. Follow an actor. Discover a whole new favorite.") }}</p>
+        <div class="header-actions">
+            <button type="button" class="text-button" data-open-archive-wall>🗂 {{ t("Bulk add past films") }}</button>
+        </div>
     </header>
     {% include "_search_form.html" %}
     <section class="search-results" aria-label="{{ t("Search results") }}">

@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Salon Regular">
+  <defs>
+    <linearGradient id="b-sr-rim" x1="18%" y1="4%" x2="81%" y2="97%">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".12" stop-color="#f5f8ff"/>
+      <stop offset=".25" stop-color="#cdd8ed"/>
+      <stop offset=".43" stop-color="#95a4c2"/>
+      <stop offset=".54" stop-color="#627190"/>
+      <stop offset=".63" stop-color="#d8e2f4"/>
+      <stop offset=".76" stop-color="#a4b2cc"/>
+      <stop offset="1" stop-color="#434f6b"/>
+    </linearGradient>
+    <linearGradient id="b-sr-cut" x1="0" y1="0" x2=".74" y2="1">
+      <stop stop-color="#354159"/>
+      <stop offset=".34" stop-color="#657693"/>
+      <stop offset=".58" stop-color="#a5b6d1"/>
+      <stop offset=".84" stop-color="#f5f8ff"/>
+      <stop offset="1" stop-color="#899bb9"/>
+    </linearGradient>
+    <radialGradient id="b-sr-well" cx=".44" cy=".28" r=".82">
+      <stop stop-color="#172038"/>
+      <stop offset=".62" stop-color="#0d1324"/>
+      <stop offset="1" stop-color="#080b15"/>
+    </radialGradient>
+    <radialGradient id="b-sr-glow" cx=".5" cy=".46" r=".52">
+      <stop stop-color="#dbe9ff" stop-opacity=".42"/>
+      <stop offset=".46" stop-color="#9fb7e6" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#5e76a8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b-sr-bubble-a" x1=".1" y1="0" x2=".86" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".32" stop-color="#dce7fb"/>
+      <stop offset=".74" stop-color="#98accb"/>
+      <stop offset="1" stop-color="#5c6f91"/>
+    </linearGradient>
+    <linearGradient id="b-sr-bubble-b" x1=".12" y1="0" x2=".86" y2="1">
+      <stop stop-color="#283553"/>
+      <stop offset=".5" stop-color="#162038"/>
+      <stop offset="1" stop-color="#0d1323"/>
+    </linearGradient>
+    <linearGradient id="b-sr-gold" x1=".1" y1="0" x2=".85" y2="1">
+      <stop stop-color="#fff7cf"/>
+      <stop offset=".36" stop-color="#f5cf7a"/>
+      <stop offset=".74" stop-color="#c68a35"/>
+      <stop offset="1" stop-color="#825019"/>
+    </linearGradient>
+    <clipPath id="b-sr-well-clip"><circle cx="80" cy="80" r="60"/></clipPath>
+    <g id="b-sr-notch">
+      <path d="M69 9.1H74L76 7.4H84L86 9.1H91L87 11H85L83 13.2H77L75 11H73Z" fill="#52617d"/>
+      <path d="M70 8.7H74L76 7H84L86 8.7H90M73.5 10.2H76L78 12H82L84 10.2H86.5" fill="none" stroke="#eef5ff" stroke-width=".7"/>
+      <path d="m80 6.8 4 3.5-4 4.3-4-4.3Z" fill="#e3ecfc"/>
+      <path d="m80 6.8 4 3.5-4 .4Z" fill="#a0b0ca"/>
+      <path d="m80 10.7 4-.4-4 4.3Z" fill="#54647f"/>
+    </g>
+    <g id="b-sr-tick" fill="none">
+      <path d="m77.5 9.6 1.3 4.2m2.4-4.2-1.3 4.2" stroke="#596a85" stroke-width="1.1"/>
+      <path d="m78.4 9.4 1.2 3.5m2.4-3.5-1.2 3.5" stroke="#eff5ff" stroke-width=".7"/>
+    </g>
+    <path id="b-sr-spark" d="M0-4.4 .85-.85 4.4 0 .85.85 0 4.4-.85.85-4.4 0-.85-.85Z"/>
+  </defs>
+  <circle cx="80" cy="80" r="74" fill="#404c64"/>
+  <circle cx="80" cy="79.8" r="73.3" fill="url(#b-sr-rim)"/>
+  <circle cx="80" cy="80" r="71.9" fill="none" stroke="#eef4ff" stroke-width=".65"/>
+  <circle cx="80" cy="80" r="66.5" fill="none" stroke="#53627d" stroke-width=".8"/>
+  <circle cx="80" cy="80" r="65.5" fill="none" stroke="#e0e9fa" stroke-width=".8"/>
+  <path d="M10.1 60.5A72.6 72.6 0 0 1 60.5 10.1" fill="none" stroke="#fff" stroke-width="1.35" stroke-linecap="round"/>
+  <use href="#b-sr-notch"/>
+  <use href="#b-sr-notch" transform="rotate(90 80 80)"/>
+  <use href="#b-sr-notch" transform="rotate(180 80 80)"/>
+  <use href="#b-sr-notch" transform="rotate(270 80 80)"/>
+  <use href="#b-sr-tick" transform="rotate(45 80 80)"/>
+  <use href="#b-sr-tick" transform="rotate(135 80 80)"/>
+  <use href="#b-sr-tick" transform="rotate(225 80 80)"/>
+  <use href="#b-sr-tick" transform="rotate(315 80 80)"/>
+  <circle cx="80" cy="80" r="64.3" fill="url(#b-sr-cut)"/>
+  <circle cx="80" cy="80" r="62.7" fill="#222c40"/>
+  <circle cx="80" cy="80" r="61.5" fill="none" stroke="#a3b3cd" stroke-width=".7" stroke-dasharray="7 1.3 .8 1.3"/>
+  <circle cx="80" cy="80" r="60" fill="url(#b-sr-well)"/>
+  <g clip-path="url(#b-sr-well-clip)">
+    <!-- Subtle silver lounge sunburst -->
+    <path d="M80 78 24 28l12-8Zm0 0 26-58h16Zm0 0 54-42 8 12Zm0 0 46 52-12 8Zm0 0-50 48-10-10Z" fill="#b7ccf2" opacity=".06"/>
+    <circle cx="80" cy="76" r="52" fill="url(#b-sr-glow)"/>
+    <!-- Art-Deco Salon Arch Halo Behind Bubbles -->
+    <path d="M36 116 V68 A44 44 0 0 1 124 68 V116" fill="none" stroke="#7d92b8" stroke-opacity=".28" stroke-width="1.2"/>
+    <path d="M44 116 H116" stroke="#8ea4c9" stroke-opacity=".32" stroke-width="1"/>
+    <!-- Rear Left Dialogue Plaque (Midnight Obsidian with Platinum-Gold Trim) -->
+    <g>
+      <path d="M35 47 H92 A7 7 0 0 1 99 54 V80 A7 7 0 0 1 92 87 H57 L43 98 L45 87 H35 A7 7 0 0 1 28 80 V54 A7 7 0 0 1 35 47 Z" transform="translate(1.5 3.5)" fill="#050811" opacity=".7"/>
+      <path d="M35 47 H92 A7 7 0 0 1 99 54 V80 A7 7 0 0 1 92 87 H57 L43 98 L45 87 H35 A7 7 0 0 1 28 80 V54 A7 7 0 0 1 35 47 Z" fill="url(#b-sr-bubble-b)" stroke="url(#b-sr-rim)" stroke-width="1.9" stroke-linejoin="round"/>
+      <!-- Cinema Film Perforation Strip on Left Edge of Rear Plaque -->
+      <g fill="#cddaf2" opacity=".82">
+        <rect x="33.5" y="53" width="3.4" height="4.2" rx=".8"/>
+        <rect x="33.5" y="61" width="3.4" height="4.2" rx=".8"/>
+        <rect x="33.5" y="69" width="3.4" height="4.2" rx=".8"/>
+        <rect x="33.5" y="77" width="3.4" height="4.2" rx=".8"/>
+      </g>
+      <!-- Elegant Dialogue Lines inside Rear Plaque -->
+      <path d="M44 59 H86 M44 67 H77 M44 75 H62" stroke="#dce8ff" stroke-width="2.6" stroke-linecap="round" opacity=".88"/>
+    </g>
+    <!-- Front Right Reply Plaque (Luminous Sculpted Frosted Platinum Silver) -->
+    <g>
+      <path d="M68 69 H125 A7 7 0 0 1 132 76 V101 A7 7 0 0 1 125 108 H115 L117 119 L103 108 H68 A7 7 0 0 1 61 101 V76 A7 7 0 0 1 68 69 Z" transform="translate(1 3.5)" fill="#04070f" opacity=".76"/>
+      <path d="M68 69 H125 A7 7 0 0 1 132 76 V101 A7 7 0 0 1 125 108 H115 L117 119 L103 108 H68 A7 7 0 0 1 61 101 V76 A7 7 0 0 1 68 69 Z" fill="url(#b-sr-bubble-a)" stroke="#2c3952" stroke-width="1.5" stroke-linejoin="round"/>
+      <!-- Top Specular Highlight Bar -->
+      <path d="M69 71.2 H124" stroke="#ffffff" stroke-width="1.25" stroke-linecap="round"/>
+      <!-- Inner recessed frame -->
+      <rect x="65.5" y="73.5" width="62" height="30" rx="4" fill="#131c31" stroke="#6d81a4" stroke-width=".9"/>
+      <!-- Golden Salon Spark & Dialogue Dots inside Front Plaque -->
+      <path d="m81 82.2 1.8 4.2 4.5.4-3.4 3 1 4.4-3.9-2.3-3.9 2.3 1-4.4-3.4-3 4.5-.4Z" fill="url(#b-sr-gold)" stroke="#4f3011" stroke-width=".65" stroke-linejoin="round"/>
+      <path d="M93 84.5 H120 M93 92.2 H112" stroke="url(#b-sr-gold)" stroke-width="2.6" stroke-linecap="round"/>
+    </g>
+    <!-- Glowing Conversation Spark Connecting Both Plaques -->
+    <g fill="#fff5cc">
+      <use href="#b-sr-spark" transform="translate(107 49) scale(1.15)"/>
+      <use href="#b-sr-spark" transform="translate(46 112) scale(.78)" fill="#e4eeff"/>
+      <circle cx="116" cy="57" r="1.2"/>
+      <circle cx="98" cy="40" r="1" fill="#e4eeff"/>
+      <circle cx="38" cy="105" r=".95" fill="#e4eeff"/>
+    </g>
+  </g>
+</svg>

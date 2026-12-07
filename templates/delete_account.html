@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{{ t('Delete account') }} · MyMovieList{% endblock %}
+{% block content %}
+<div class="form-page account-page delete-account-page">
+    <a class="profile-back" href="{{ url_for('settings') }}">{{ icon('arrow', 14) }} {{ t('Back to settings') }}</a>
+    <header class="account-page-heading">
+        <p class="eyebrow">{{ t('ACCOUNT & DATA DELETION') }}</p>
+        <h1>{{ t('Delete your MyMovieList account') }}</h1>
+        <p class="account-intro">{{ t('When you request deletion, your account is frozen immediately and permanently erased after 30 days. You can sign back in anytime during those 30 days to cancel.') }}</p>
+    </header>
+
+    {% if just_frozen_until %}
+        <section class="form-card delete-status-card is-frozen" role="status">
+            <h2>{{ t('Your account is now frozen.') }}</h2>
+            <p>{{ t('Your public showcase, reviews, feed posts, and notifications have been hidden immediately. Permanent deletion is scheduled for {date}.', date=just_frozen_until) }}</p>
+            <p class="settings-note">{{ t('Changed your mind? Simply sign back in before that date to cancel deletion and restore your account.') }}</p>
+        </section>
+    {% endif %}
+
+    {% if deletion_error %}
+        <p class="form-error" role="alert">{{ t(deletion_error) }}</p>
+    {% endif %}
+
+    {% if cloud_status and cloud_status.signed_in %}
+        {% if deletion and deletion.scheduled %}
+            <section class="form-card delete-status-card is-recovery">
+                <p class="eyebrow">{{ t('FROZEN · DELETION SCHEDULED') }}</p>
+                <h2>{{ t('Your account is scheduled for permanent deletion.') }}</h2>
+                <p>{{ t('Your account will be permanently deleted in {days} days ({date}). Your profile and posts stay hidden until then.', days=deletion.days_remaining or 0, date=(deletion.scheduled_for or '')[:10]) }}</p>
+                <form action="{{ url_for('accounts.cancel_account_deletion') }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit">{{ t('Cancel deletion & restore my account') }}</button>
+                </form>
+            </section>
+        {% else %}
+            <section class="form-card delete-danger-card">
+                <h2>{{ t('Freeze & delete account (30-day grace period)') }}</h2>
+                <p class="settings-note">{{ t('Signed in as:') }} <strong>{{ cloud_status.email }}</strong>{% if cloud_status.username and cloud_status.username.username %} (<code>@{{ cloud_status.username.username }}</code>){% endif %}</p>
+                <ul class="delete-steps-list">
+                    <li><strong>{{ t('Immediate freeze:') }}</strong> {{ t('You are signed out right away; your public profile, feed posts, movie reviews, replies, and push notifications are hidden immediately.') }}</li>
+                    <li><strong>{{ t('30-day recovery window:') }}</strong> {{ t('If you change your mind within 30 days, sign back in and cancel the deletion request in one tap.') }}</li>
+                    <li><strong>{{ t('Permanent deletion after 30 days:') }}</strong> {{ t('Your email, username, profile, cloud library, custom 3D shelves, showcase, reviews, feed posts, replies, likes, follows, DMs, notifications, and push tokens are permanently erased.') }}</li>
+                </ul>
+                <form class="movie-form delete-account-form" action="{{ url_for('accounts.request_account_deletion') }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label for="delete-reason">{{ t('Reason for leaving (optional)') }}</label>
+                    <input id="delete-reason" name="reason" type="text" maxlength="200" placeholder="{{ t('Optional short note…') }}">
+                    <label class="delete-confirm-check">
+                        <input type="checkbox" name="confirm" value="1" required>
+                        <span>{{ t('I understand that my account will be frozen immediately and permanently deleted with all cloud data after 30 days.') }}</span>
+                    </label>
+                    <div class="delete-form-actions">
+                        <button type="submit" class="danger-button">{{ t('Freeze & delete my account in 30 days') }}</button>
+                        <a class="secondary-button" href="{{ url_for('settings') }}">{{ t('Cancel') }}</a>
+                    </div>
+                </form>
+            </section>
+        {% endif %}
+    {% else %}
+        <section class="form-card">
+            <h2>{{ t('Sign in to freeze & delete your account') }}</h2>
+            <p class="settings-note">{{ t('To protect your account from unauthorized requests, sign in first to start or cancel a 30-day account deletion.') }}</p>
+            <a class="button-link" href="{{ url_for('accounts.account', flow='signin') }}">{{ t('Sign in') }} {{ icon('arrow', 14) }}</a>
+        </section>
+    {% endif %}
+
+    <section class="form-card delete-manual-card">
+        <h2>{{ t('Need manual deletion or cannot sign in?') }}</h2>
+        <p>{{ t('If you prefer manual deletion or cannot access your account, email us from your registered address — or include proof of ownership (your @username, registered email, or a screenshot of your signed-in profile):') }}</p>
+        <p><a class="secondary-button" href="mailto:studioakcan@gmail.com?subject=MyMovieList%20Account%20Deletion">✉ studioakcan@gmail.com</a></p>
+        <p class="settings-note">{{ t('Verified manual requests are processed promptly and completed within 30 days.') }}</p>
+    </section>
+</div>
+{% endblock %}

@@ -1,5 +1,6 @@
 // Modal UI for browser-side Letterboxd (ZIP/CSV) and IMDb (CSV) import with spinning 35mm reel.
 import {MAX_UPLOAD_BYTES,parseExternalFile,importExternalItems} from './external-import.mjs';
+import {tmdbLang} from './locales-meta.mjs';
 
 const REEL_SVG=
   `<svg class="import-reel-svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">`+
@@ -89,7 +90,7 @@ export function createImportUI({state,store,api,t,e,queueSync,render,toast,navig
       if(!parsed.items.length)throw Object.assign(Error('import_empty_items'),{code:'empty_items'});
       if(bar){bar.max=parsed.items.length;bar.value=0;}
       const searchCatalog=async query=>{
-        const path=`catalog/search/movie?query=${encodeURIComponent(query)}&language=${lang==='tr'?'tr-TR':'en-US'}&page=1`;
+        const path=`catalog/search/movie?query=${encodeURIComponent(query)}&language=${tmdbLang(lang)}&page=1`;
         return api(path,undefined,owner);
       };
       const result=await importExternalItems(parsed,{

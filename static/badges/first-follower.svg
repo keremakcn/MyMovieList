@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="First Follower">
+  <defs>
+    <linearGradient id="b-fl-rim" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#f2be8b"/>
+      <stop offset=".18" stop-color="#b96d3b"/>
+      <stop offset=".36" stop-color="#f3c190"/>
+      <stop offset=".5" stop-color="#a25a30"/>
+      <stop offset=".73" stop-color="#5a2e15"/>
+      <stop offset=".87" stop-color="#c98852"/>
+      <stop offset="1" stop-color="#5c3016"/>
+    </linearGradient>
+    <linearGradient id="b-fl-lip" x1=".16" y1="0" x2=".82" y2="1">
+      <stop stop-color="#512a1a"/>
+      <stop offset=".42" stop-color="#945833"/>
+      <stop offset=".72" stop-color="#f3c297"/>
+      <stop offset="1" stop-color="#7f4328"/>
+    </linearGradient>
+    <radialGradient id="b-fl-bg" cx=".5" cy=".34" r=".72">
+      <stop stop-color="#27151c"/>
+      <stop offset=".64" stop-color="#170e16"/>
+      <stop offset="1" stop-color="#0b0810"/>
+    </radialGradient>
+    <linearGradient id="b-fl-beam" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff2b8" stop-opacity=".75"/>
+      <stop offset=".45" stop-color="#f2be6b" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#d88f42" stop-opacity=".04"/>
+    </linearGradient>
+    <linearGradient id="b-fl-velvet" x1=".15" y1="0" x2=".85" y2="1">
+      <stop stop-color="#d63a52"/>
+      <stop offset=".35" stop-color="#a11932"/>
+      <stop offset=".74" stop-color="#690e21"/>
+      <stop offset="1" stop-color="#3f0814"/>
+    </linearGradient>
+    <linearGradient id="b-fl-cushion" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#e34a61"/>
+      <stop offset=".45" stop-color="#9b1830"/>
+      <stop offset="1" stop-color="#550c1b"/>
+    </linearGradient>
+    <linearGradient id="b-fl-gold" x1=".1" y1="0" x2=".85" y2="1">
+      <stop stop-color="#fff5c6"/>
+      <stop offset=".32" stop-color="#f5cd78"/>
+      <stop offset=".65" stop-color="#c68339"/>
+      <stop offset="1" stop-color="#7d441d"/>
+    </linearGradient>
+    <clipPath id="b-fl-field"><circle cx="80" cy="80" r="59.5"/></clipPath>
+    <g id="b-fl-notch" fill="#e1a36e">
+      <path d="M76 15.3h8l-1.5 1.5h-5ZM80 17.4l1.6 1.4-1.6 1.4-1.6-1.4Z"/>
+    </g>
+    <path id="b-fl-spark" d="M0-4.2 .8-.8 4.2 0 .8.8 0 4.2-.8.8-4.2 0-.8-.8Z"/>
+  </defs>
+  <circle cx="80" cy="80" r="74" fill="url(#b-fl-rim)" stroke="#4c2a20" stroke-width="1.2"/>
+  <circle cx="80" cy="80" r="72.3" fill="none" stroke="#f8cf9e" stroke-width=".7" opacity=".85"/>
+  <path d="M11 63A72 72 0 0 1 68 9" fill="none" stroke="#ffecd2" stroke-width="1.15" stroke-linecap="round" opacity=".8"/>
+  <circle cx="80" cy="80" r="68.6" fill="url(#b-fl-lip)" stroke="#62381f" stroke-width="1"/>
+  <circle cx="80" cy="80" r="65.8" fill="#39221f" stroke="#e8ad7a" stroke-width=".85"/>
+  <circle cx="80" cy="80" r="63.4" fill="none" stroke="#b47a50" stroke-width="1.9" stroke-dasharray="1 3.98"/>
+  <use href="#b-fl-notch"/>
+  <use href="#b-fl-notch" transform="rotate(45 80 80)"/>
+  <use href="#b-fl-notch" transform="rotate(90 80 80)"/>
+  <use href="#b-fl-notch" transform="rotate(135 80 80)"/>
+  <use href="#b-fl-notch" transform="rotate(180 80 80)"/>
+  <use href="#b-fl-notch" transform="rotate(225 80 80)"/>
+  <use href="#b-fl-notch" transform="rotate(270 80 80)"/>
+  <use href="#b-fl-notch" transform="rotate(315 80 80)"/>
+  <g clip-path="url(#b-fl-field)">
+    <circle cx="80" cy="80" r="60" fill="url(#b-fl-bg)"/>
+    <!-- Warm descending cinema spotlight cone -->
+    <path d="M72 20h16l34 102H38Z" fill="url(#b-fl-beam)"/>
+    <ellipse cx="80" cy="121" rx="40" ry="7.5" fill="#f3c474" opacity=".18"/>
+    <ellipse cx="80" cy="121" rx="33" ry="5.5" fill="#07040a" opacity=".7"/>
+    <!-- Golden Seat Frame Legs & Base -->
+    <path d="M54 106v14M106 106v14M49 120h12M99 120h12" stroke="url(#b-fl-gold)" stroke-width="3.2" stroke-linecap="round"/>
+    <!-- Plush Velvet Cinema Seat Backrest -->
+    <path d="M51 54 C51 42 62 38 80 38 C98 38 109 42 109 54 L107 91 H53 Z" fill="url(#b-fl-velvet)" stroke="url(#b-fl-gold)" stroke-width="2"/>
+    <!-- Vertical Art-Deco Channel Tufting on Backrest -->
+    <g stroke="#4b0917" stroke-width="1.4" opacity=".78">
+      <path d="M62 43v44"/>
+      <path d="M74 40v47"/>
+      <path d="M86 40v47"/>
+      <path d="M98 43v44"/>
+    </g>
+    <g stroke="#ec6d7f" stroke-width=".85" opacity=".46">
+      <path d="M63.4 43v42"/>
+      <path d="M75.4 40.5v44"/>
+      <path d="M87.4 40.5v44"/>
+      <path d="M99.4 43v42"/>
+    </g>
+    <!-- Brass Crown Crest atop Chair -->
+    <path d="M69 39.5 Q80 31.5 91 39.5 Q80 37 69 39.5 Z" fill="url(#b-fl-gold)" stroke="#5c3016" stroke-width=".9"/>
+    <circle cx="80" cy="36.2" r="2.2" fill="#fff4c4"/>
+    <!-- Plush Seat Cushion -->
+    <path d="M47 90 C47 85 55 83 80 83 C105 83 113 85 113 90 L111 106 C111 110 102 112 80 112 C58 112 49 110 49 106 Z" fill="url(#b-fl-cushion)" stroke="#4c0918" stroke-width="1.3"/>
+    <path d="M51 90 Q80 86.5 109 90" fill="none" stroke="#ff96a5" stroke-width="1.15" opacity=".52"/>
+    <!-- Ornate Curved Velvet & Gold Armrests -->
+    <path d="M42 74 C42 68 48 66 53 68 L54 109 H44 Z" fill="url(#b-fl-velvet)" stroke="url(#b-fl-gold)" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M118 74 C118 68 112 66 107 68 L106 109 H116 Z" fill="url(#b-fl-velvet)" stroke="url(#b-fl-gold)" stroke-width="1.5" stroke-linejoin="round"/>
+    <rect x="41" y="67.5" width="13.5" height="6.2" rx="3.1" fill="url(#b-fl-gold)" stroke="#5b3016" stroke-width=".9"/>
+    <rect x="105.5" y="67.5" width="13.5" height="6.2" rx="3.1" fill="url(#b-fl-gold)" stroke="#5b3016" stroke-width=".9"/>
+    <!-- Brass Studs along Chair Trim -->
+    <g fill="#ffe9a6">
+      <circle cx="48" cy="80" r="1.2"/><circle cx="48" cy="88" r="1.2"/><circle cx="48" cy="96" r="1.2"/><circle cx="48" cy="104" r="1.2"/>
+      <circle cx="112" cy="80" r="1.2"/><circle cx="112" cy="88" r="1.2"/><circle cx="112" cy="96" r="1.2"/><circle cx="112" cy="104" r="1.2"/>
+    </g>
+    <!-- Gleaming Golden VIP Admittance Ticket Resting on Seat -->
+    <g transform="translate(80 94) rotate(-13)">
+      <path d="M-21-10 H21 V-4 A4 4 0 0 0 21 4 V10 H-21 V4 A4 4 0 0 0 -21-4 Z" transform="translate(1.2 2.4)" fill="#18050b" opacity=".68"/>
+      <path d="M-21-10 H21 V-4 A4 4 0 0 0 21 4 V10 H-21 V4 A4 4 0 0 0 -21-4 Z" fill="url(#b-fl-gold)" stroke="#5b2f14" stroke-width="1.15"/>
+      <rect x="-16" y="-6.8" width="32" height="13.6" rx="1.2" fill="none" stroke="#7d441b" stroke-width=".85" stroke-dasharray="2 1.2"/>
+      <path d="m0-4.8 1.5 3.4 3.7.4-2.8 2.4.8 3.6L0 3.1-3.2 5l.8-3.6-2.8-2.4 3.7-.4Z" fill="#9a1730" stroke="#fff3c2" stroke-width=".55" stroke-linejoin="round"/>
+    </g>
+    <!-- Floating Spotlight Dust Motes -->
+    <g fill="#ffeba6">
+      <use href="#b-fl-spark" transform="translate(60 32) scale(.8)"/>
+      <use href="#b-fl-spark" transform="translate(103 35) scale(.75)"/>
+      <use href="#b-fl-spark" transform="translate(80 26) scale(.65)"/>
+      <circle cx="67" cy="48" r=".9"/>
+      <circle cx="93" cy="52" r=".85"/>
+      <circle cx="40" cy="55" r=".9"/>
+    </g>
+  </g>
+  <circle cx="80" cy="80" r="59.8" fill="none" stroke="url(#b-fl-rim)" stroke-width="1.55"/>
+</svg>

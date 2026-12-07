@@ -1,5 +1,6 @@
 // Curated read-only Sample Library & Sample Stats shown to signed-out visitors
 // before they sign in or start a guest shelf. Never persisted to IndexedDB user storage or synced.
+import {normalizeLang} from './locales-meta.mjs';
 
 export const SAMPLE_LIBRARY_SEEDS=[
   {
@@ -114,14 +115,15 @@ export function buildSampleWorkspace(lang='en'){
 }
 
 export function sampleFallbackMeta(lang='en'){
-  const isTr=lang==='tr';
+  const nLang=normalizeLang(lang);
+  const isTr=nLang==='tr';
   const out={};
   for(const seed of SAMPLE_LIBRARY_SEEDS){
     const orig=seed.originalTitle || (seed.original_language==='tr' ? (seed.titleTr || seed.titleEn) : seed.titleEn);
     const title=isTr
       ? (seed.titleTr || seed.titleEn)
       : (seed.original_language==='tr' ? (seed.titleTr || seed.titleEn) : seed.titleEn);
-    out[lang+':'+seed.id]={
+    out[nLang+':'+seed.id]={
       id:seed.id,
       original_language:seed.original_language,
       original_title:orig,
@@ -134,7 +136,8 @@ export function sampleFallbackMeta(lang='en'){
 }
 
 export function mergeSampleMeta(cachedMeta,lang='en'){
-  const fallback=lang==='tr' ? {...sampleFallbackMeta('en'),...sampleFallbackMeta('tr')} : sampleFallbackMeta(lang);
+  const nLang=normalizeLang(lang);
+  const fallback=nLang!=='en' ? {...sampleFallbackMeta('en'),...sampleFallbackMeta(nLang)} : sampleFallbackMeta('en');
   const merged={...fallback};
   if(cachedMeta && typeof cachedMeta==='object'){
     for(const [k,v] of Object.entries(cachedMeta)){

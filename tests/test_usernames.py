@@ -71,8 +71,12 @@ def username_app(tmp_path):
 @pytest.mark.parametrize(
     "value",
     [
+        "a",
         "ab",
         "1name",
+        "_name",
+        "kerem_",
+        "kerem__1",
         "has space",
         "a" * 25,
         "şirin",
@@ -82,6 +86,9 @@ def username_app(tmp_path):
         "ADMIN",
         "api",
         "support",
+        "moderator",
+        "feed",
+        "explore",
         None,
         [],
     ],
@@ -93,6 +100,7 @@ def test_invalid_and_reserved_names(value):
 
 def test_normalization_and_strict_remote_response():
     assert normalize_username("  BiStr_Kerem  ") == "bistr_kerem"
+    assert normalize_username("afu") == "afu"
     assert validate_username_status({"username": None}) == {"username": None}
     for value in (
         {"username": "UPPER"},

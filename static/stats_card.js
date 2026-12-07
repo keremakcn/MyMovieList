@@ -190,7 +190,8 @@
 
         ctx.font = `700 18px ${SANS}`;
         ctx.fillStyle = '#c4b1ff';
-        const eyebrow = t('MYMOVIELIST · CINEMA PASSPORT · {year}', {year});
+        const scopeLabel = stats.scope === 'all' ? t('All time').toUpperCase() : String(year);
+        const eyebrow = t('MYMOVIELIST · CINEMA PASSPORT · {year}', {year: scopeLabel});
         ctx.fillText(eyebrow, padX, 106);
 
         ctx.font = `400 54px ${SERIF}`;
@@ -804,7 +805,7 @@
     downloadBtn?.addEventListener('click', async () => {
         renderCinemaPassport();
         const year = stats.year || new Date().getFullYear();
-        const filename = `MyMovieList-Cinema-Passport-${year}.png`;
+        const filename = `MyMovieList-Cinema-Passport-${stats.scope === 'all' ? 'all' : year}.png`;
         const blob = await canvasToBlob();
         const link = document.createElement('a');
         link.download = filename;
@@ -878,7 +879,10 @@
             for (const film of films) {
                 const card = document.createElement('a');
                 card.className = 'drilldown-film-card';
-                card.href = `/movie/${encodeURIComponent(film.id)}?back=/stats`;
+                const isSample = drilldownEl?.dataset.sample === '1';
+                card.href = isSample
+                    ? `/catalog_movie/${encodeURIComponent(film.id)}?back=/stats`
+                    : `/movie/${encodeURIComponent(film.id)}?back=/stats`;
 
                 const posterWrap = document.createElement('div');
                 posterWrap.className = 'drilldown-film-poster';

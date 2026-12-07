@@ -1,0 +1,59 @@
+{% from "_icons.html" import icon %}
+{% set active_follow_tab = 'followers' if request.args.get('tab') == 'followers' else 'following' %}
+<section class="profile-follows-section" data-profile-follows data-initial-tab="{{ active_follow_tab }}" aria-labelledby="profile-follows-heading">
+    <div class="profile-section-heading">
+        <div>
+            <h2 id="profile-follows-heading">{{ t('Following & Followers') }}</h2>
+            <p>
+                {% if is_android_app %}
+                    {{ t('Manage each followed person’s notification bell (Off / In-app / Phone push) right from your profile.') }}
+                {% else %}
+                    {{ t('Manage each followed person’s in-app notification bell (Off / In-app) right from your profile.') }}
+                {% endif %}
+            </p>
+        </div>
+    </div>
+
+    <div class="follows-tablist" role="tablist" aria-label="{{ t('Follow lists') }}">
+        <button type="button"
+                role="tab"
+                id="follows-tab-following"
+                class="follows-tab-btn"
+                data-follows-tab="following"
+                aria-selected="{{ 'true' if active_follow_tab == 'following' else 'false' }}"
+                tabindex="{{ '0' if active_follow_tab == 'following' else '-1' }}">
+            <span>{{ t('Following') }}</span>
+            <span class="tab-count" data-follows-count-following>0</span>
+        </button>
+        <button type="button"
+                role="tab"
+                id="follows-tab-followers"
+                class="follows-tab-btn"
+                data-follows-tab="followers"
+                aria-selected="{{ 'true' if active_follow_tab == 'followers' else 'false' }}"
+                tabindex="{{ '0' if active_follow_tab == 'followers' else '-1' }}">
+            <span>{{ t('Followers') }}</span>
+            <span class="tab-count" data-follows-count-followers>0</span>
+        </button>
+    </div>
+
+    <div role="tabpanel"
+         id="follows-panel-following"
+         aria-labelledby="follows-tab-following"
+         data-follows-panel="following"
+         {{ 'hidden' if active_follow_tab != 'following' }}>
+        <div class="follows-panel-inner" data-follows-list="following">
+            <p class="follows-empty-hint">{{ t('Loading…') }}</p>
+        </div>
+    </div>
+
+    <div role="tabpanel"
+         id="follows-panel-followers"
+         aria-labelledby="follows-tab-followers"
+         data-follows-panel="followers"
+         {{ 'hidden' if active_follow_tab != 'followers' }}>
+        <div class="follows-panel-inner" data-follows-list="followers">
+            <p class="follows-empty-hint">{{ t('Loading…') }}</p>
+        </div>
+    </div>
+</section>

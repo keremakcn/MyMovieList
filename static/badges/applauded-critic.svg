@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Applauded Voice">
+  <defs>
+    <linearGradient id="b-ac-rim" x1="18%" y1="4%" x2="81%" y2="97%">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".12" stop-color="#f5f8ff"/>
+      <stop offset=".25" stop-color="#cdd8ed"/>
+      <stop offset=".43" stop-color="#95a4c2"/>
+      <stop offset=".54" stop-color="#627190"/>
+      <stop offset=".63" stop-color="#d8e2f4"/>
+      <stop offset=".76" stop-color="#a4b2cc"/>
+      <stop offset="1" stop-color="#434f6b"/>
+    </linearGradient>
+    <linearGradient id="b-ac-cut" x1="0" y1="0" x2=".74" y2="1">
+      <stop stop-color="#354159"/>
+      <stop offset=".34" stop-color="#657693"/>
+      <stop offset=".58" stop-color="#a5b6d1"/>
+      <stop offset=".84" stop-color="#f5f8ff"/>
+      <stop offset="1" stop-color="#899bb9"/>
+    </linearGradient>
+    <radialGradient id="b-ac-well" cx=".5" cy=".34" r=".78">
+      <stop stop-color="#1a1d36"/>
+      <stop offset=".62" stop-color="#0e1224"/>
+      <stop offset="1" stop-color="#080a14"/>
+    </radialGradient>
+    <radialGradient id="b-ac-halo" cx=".5" cy=".48" r=".52">
+      <stop stop-color="#ff6b86" stop-opacity=".42"/>
+      <stop offset=".42" stop-color="#c93b60" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#6d1e3b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b-ac-leaf-hi" x1="0" y1=".7" x2="1" y2=".15">
+      <stop stop-color="#8596b6"/>
+      <stop offset=".45" stop-color="#dce7fb"/>
+      <stop offset=".85" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f5f9ff"/>
+    </linearGradient>
+    <linearGradient id="b-ac-leaf-lo" x1="0" y1="0" x2="1" y2=".5">
+      <stop stop-color="#43526e"/>
+      <stop offset=".55" stop-color="#7c8fae"/>
+      <stop offset="1" stop-color="#bccbe6"/>
+    </linearGradient>
+    <linearGradient id="b-ac-ruby" x1=".18" y1=".06" x2=".82" y2=".96">
+      <stop stop-color="#ffc2ce"/>
+      <stop offset=".24" stop-color="#f54264"/>
+      <stop offset=".58" stop-color="#b81639"/>
+      <stop offset="1" stop-color="#5d071b"/>
+    </linearGradient>
+    <linearGradient id="b-ac-gold" x1=".12" y1="0" x2=".86" y2="1">
+      <stop stop-color="#fff8d2"/>
+      <stop offset=".35" stop-color="#f5cf7a"/>
+      <stop offset=".75" stop-color="#bd802e"/>
+      <stop offset="1" stop-color="#7c4a15"/>
+    </linearGradient>
+    <clipPath id="b-ac-well-clip"><circle cx="80" cy="80" r="60"/></clipPath>
+    <g id="b-ac-notch">
+      <path d="M69 9.1H74L76 7.4H84L86 9.1H91L87 11H85L83 13.2H77L75 11H73Z" fill="#52617d"/>
+      <path d="M70 8.7H74L76 7H84L86 8.7H90M73.5 10.2H76L78 12H82L84 10.2H86.5" fill="none" stroke="#eef5ff" stroke-width=".7"/>
+      <path d="m80 6.8 4 3.5-4 4.3-4-4.3Z" fill="#e3ecfc"/>
+      <path d="m80 6.8 4 3.5-4 .4Z" fill="#a0b0ca"/>
+      <path d="m80 10.7 4-.4-4 4.3Z" fill="#54647f"/>
+    </g>
+    <g id="b-ac-tick" fill="none">
+      <path d="m77.5 9.6 1.3 4.2m2.4-4.2-1.3 4.2" stroke="#596a85" stroke-width="1.1"/>
+      <path d="m78.4 9.4 1.2 3.5m2.4-3.5-1.2 3.5" stroke="#eff5ff" stroke-width=".7"/>
+    </g>
+    <g id="b-ac-leaf">
+      <path d="M0 0C3.8-5.2 10-5 16.8-2.8 12.6.6 6.6 5.2 0 0Z" fill="url(#b-ac-leaf-lo)" stroke="#2e3b54" stroke-width=".55" stroke-linejoin="round"/>
+      <path d="M0 0C3.8-5.2 10-5 16.8-2.8 11-2.5 4.8.2 0 0Z" fill="url(#b-ac-leaf-hi)"/>
+      <path d="M2-.3C7.2-1 11.4-2.7 15.6-2.8" fill="none" stroke="#ffffff" stroke-width=".48"/>
+    </g>
+    <g id="b-ac-bough">
+      <path d="M80 124C58 123 39 109 35 88S42 48 64 38" fill="none" stroke="#36445f" stroke-width="3"/>
+      <path d="M80 123C58 122 39.6 108.5 35.7 87.6S42.6 48 64 38" fill="none" stroke="url(#b-ac-rim)" stroke-width="1.6"/>
+      <use href="#b-ac-leaf" transform="translate(66 120) rotate(-165)"/>
+      <use href="#b-ac-leaf" transform="translate(63 118.5) rotate(-84) scale(.88)"/>
+      <use href="#b-ac-leaf" transform="translate(52 112) rotate(-150)"/>
+      <use href="#b-ac-leaf" transform="translate(51 111) rotate(-92) scale(.84)"/>
+      <use href="#b-ac-leaf" transform="translate(41.5 100) rotate(-132)"/>
+      <use href="#b-ac-leaf" transform="translate(41 99) rotate(-72) scale(.84)"/>
+      <use href="#b-ac-leaf" transform="translate(36 85.5) rotate(-110)"/>
+      <use href="#b-ac-leaf" transform="translate(36.3 84) rotate(-48) scale(.86)"/>
+      <use href="#b-ac-leaf" transform="translate(38 69.5) rotate(-90)"/>
+      <use href="#b-ac-leaf" transform="translate(38.6 68) rotate(-28) scale(.86)"/>
+      <use href="#b-ac-leaf" transform="translate(45.5 54.5) rotate(-70) scale(.92)"/>
+      <use href="#b-ac-leaf" transform="translate(46.5 53.5) rotate(-12) scale(.84)"/>
+      <use href="#b-ac-leaf" transform="translate(57 43.5) rotate(-42) scale(.82)"/>
+    </g>
+    <path id="b-ac-spark" d="M0-5 .95-.95 5 0 .95.95 0 5-.95.95-5 0-.95-.95Z"/>
+  </defs>
+  <circle cx="80" cy="80" r="74" fill="#404c64"/>
+  <circle cx="80" cy="79.8" r="73.3" fill="url(#b-ac-rim)"/>
+  <circle cx="80" cy="80" r="71.9" fill="none" stroke="#eef4ff" stroke-width=".65"/>
+  <circle cx="80" cy="80" r="66.5" fill="none" stroke="#53627d" stroke-width=".8"/>
+  <circle cx="80" cy="80" r="65.5" fill="none" stroke="#e0e9fa" stroke-width=".8"/>
+  <path d="M10.1 60.5A72.6 72.6 0 0 1 60.5 10.1" fill="none" stroke="#fff" stroke-width="1.35" stroke-linecap="round"/>
+  <use href="#b-ac-notch"/>
+  <use href="#b-ac-notch" transform="rotate(90 80 80)"/>
+  <use href="#b-ac-notch" transform="rotate(180 80 80)"/>
+  <use href="#b-ac-notch" transform="rotate(270 80 80)"/>
+  <use href="#b-ac-tick" transform="rotate(45 80 80)"/>
+  <use href="#b-ac-tick" transform="rotate(135 80 80)"/>
+  <use href="#b-ac-tick" transform="rotate(225 80 80)"/>
+  <use href="#b-ac-tick" transform="rotate(315 80 80)"/>
+  <circle cx="80" cy="80" r="64.3" fill="url(#b-ac-cut)"/>
+  <circle cx="80" cy="80" r="62.7" fill="#222c40"/>
+  <circle cx="80" cy="80" r="61.5" fill="none" stroke="#a3b3cd" stroke-width=".7" stroke-dasharray="7 1.3 .8 1.3"/>
+  <circle cx="80" cy="80" r="60" fill="url(#b-ac-well)"/>
+  <g clip-path="url(#b-ac-well-clip)">
+    <!-- Subtle luminous fan sunburst -->
+    <g fill="#d5e4ff" opacity=".065">
+      <path d="M80 78 24 34l10-9Z"/>
+      <path d="M80 78 48 18l12-4Z"/>
+      <path d="M80 78 74 14h12Z"/>
+      <path d="M80 78 100 14l12 4Z"/>
+      <path d="M80 78 126 25l10 9Z"/>
+    </g>
+    <circle cx="80" cy="76" r="46" fill="url(#b-ac-halo)"/>
+    <!-- Symmetrical Silver Laurel Wreath -->
+    <use href="#b-ac-bough"/>
+    <use href="#b-ac-bough" transform="translate(160 0) scale(-1 1)"/>
+    <!-- Bottom Gold Diamond Clasp -->
+    <path d="m68 119 12 4 12-4-4 7-8 4-8-4Z" fill="url(#b-ac-gold)" stroke="#5c3811" stroke-width=".85"/>
+    <path d="m76.5 122 3.5-3.3 3.5 3.3-3.5 3.3Z" fill="#fff7d0"/>
+    <!-- Faceted Ruby Heart Crystal Set in Platinum Bezel -->
+    <g>
+      <!-- Elevation shadow -->
+      <path d="M80 107 C58 92 48 78 48 64 C48 53 56 46 66 46 C73 46 77.5 50 80 55 C82.5 50 87 46 94 46 C104 46 112 53 112 64 C112 78 102 92 80 107 Z" transform="translate(0 3.5)" fill="#05070e" opacity=".7"/>
+      <!-- Platinum Bezel Frame -->
+      <path d="M80 108 C57 93 46.5 78.5 46.5 64 C46.5 52 55.5 44.5 66 44.5 C73 44.5 77.8 48.5 80 53.5 C82.2 48.5 87 44.5 94 44.5 C104.5 44.5 113.5 52 113.5 64 C113.5 78.5 103 93 80 108 Z" fill="url(#b-ac-rim)" stroke="#303d56" stroke-width="1.2"/>
+      <!-- Ruby Heart Body -->
+      <path d="M80 103.5 C60.5 90 50.8 77 50.8 64.5 C50.8 55 58 48.8 66.2 48.8 C72.5 48.8 77.4 53 80 58 C82.6 53 87.5 48.8 93.8 48.8 C102 48.8 109.2 55 109.2 64.5 C109.2 77 99.5 90 80 103.5 Z" fill="url(#b-ac-ruby)" stroke="#4c091a" stroke-width="1"/>
+      <!-- Jewel Facet Planes -->
+      <polygon points="80,58 66,49 56,57 67,67" fill="#ff9fb2" opacity=".68"/>
+      <polygon points="80,58 94,49 104,57 93,67" fill="#f03d61" opacity=".55"/>
+      <polygon points="80,58 67,67 80,82 93,67" fill="#ff6685" opacity=".76"/>
+      <polygon points="56,57 52,69 65,86 67,67" fill="#c91c41" opacity=".68"/>
+      <polygon points="104,57 108,69 95,86 93,67" fill="#7d0b24" opacity=".72"/>
+      <polygon points="67,67 65,86 80,102.5 80,82" fill="#a21232" opacity=".74"/>
+      <polygon points="93,67 95,86 80,102.5 80,82" fill="#5e071a" opacity=".78"/>
+      <!-- Bright Table Specular Glint -->
+      <path d="M62 54.5 L72 52 L67 61 Z" fill="#ffffff" opacity=".88"/>
+      <path d="M67 67 L80 58 L93 67 L80 82 Z" fill="none" stroke="#ffd4de" stroke-opacity=".58" stroke-width=".75"/>
+    </g>
+    <!-- Crowning Gala Star & Twinkling Sparks -->
+    <g fill="#fff8d6">
+      <use href="#b-ac-spark" transform="translate(80 31) scale(1.2)"/>
+      <use href="#b-ac-spark" transform="translate(65 55) scale(.95)" fill="#ffffff"/>
+      <use href="#b-ac-spark" transform="translate(107 44) scale(.68)" fill="#e8f1ff"/>
+      <use href="#b-ac-spark" transform="translate(53 44) scale(.68)" fill="#e8f1ff"/>
+    </g>
+  </g>
+</svg>

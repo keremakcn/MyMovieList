@@ -17,7 +17,6 @@
   <meta name="twitter:description" content="Your films. Your thoughts. Your space. Personal movie library, discovery and private journal.">
   <meta name="twitter:image" content="https://myshelf.cloud/assets/logo.png">
   <title>MyMovieList · MyShelf</title>
-  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/assets/logo.png"><link rel="apple-touch-icon" href="/assets/logo.png"><link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.mjs"></script>
 </head>
@@ -27,28 +26,40 @@
   <canvas id="particle-canvas" class="particle-canvas" aria-hidden="true"></canvas>
   <svg class="cinema-grain-svg" aria-hidden="true" focusable="false"><filter id="web-analog-grain"><feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"></feTurbulence></filter><rect width="100%" height="100%" filter="url(#web-analog-grain)"></rect></svg>
   <a class="skip" href="#main">İçeriğe geç / Skip to content</a>
+  <div id="ptr-indicator" class="ptr-indicator" role="status" aria-live="polite">
+    <span class="ptr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7a9 9 0 0 0-15-2L2 8m0-5v5h5M4 17a9 9 0 0 0 15 2l3-3m0 5v-5h-5"/></svg></span>
+    <span class="ptr-label" data-ptr-label></span>
+  </div>
   <header class="header web-floating-header">
     <a href="/" data-route class="brand"><img src="/assets/logo.png" alt="" width="32" height="32"><span>MyMovie<b class="brand-accent">List</b><i class="brand-dot">.</i></span></a>
-    <nav class="header-nav-pill" aria-label="Main navigation"><a href="/discover" data-route data-i18n="discover">Keşfet</a><a href="/library" data-route data-i18n="library">Kütüphanem</a><a href="/stats" data-route data-i18n="stats">İstatistikler</a><a href="/recommendations" data-route data-i18n="forYou">Sana özel</a><a href="/social" data-route data-i18n="social">Sosyal</a><a href="/feed" data-route data-i18n="socialFeed">Akış</a></nav>
+    <nav class="header-nav-pill" aria-label="Main navigation"><a href="/feed" data-route data-i18n="socialFeed">Akış</a><a href="/discover" data-route data-i18n="discover">Keşfet</a><a href="/library" data-route data-i18n="library">Kütüphanem</a><a href="/stats" data-route data-i18n="stats">İstatistikler</a><a href="/recommendations" data-route data-i18n="forYou">Sana özel</a><a href="/social" data-route data-i18n="social">Sosyal</a></nav>
     <div class="header-actions">
       <button type="button" id="open-command" class="cmd-trigger-btn" aria-label="Command palette"><svg class="cmd-search-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span data-i18n="cmdOpen">Ara</span> <kbd>⌘K</kbd></button>
-      <button id="language" class="quiet lang-pill" aria-label="Change language">EN</button>
+      <div class="lang-switcher" data-lang-switcher>
+        <button type="button" id="language" class="quiet lang-pill" aria-haspopup="menu" aria-expanded="false" aria-controls="language-menu" aria-label="Change language"><span class="lang-pill-globe" aria-hidden="true">🌐</span><span data-lang-code>TR</span><span class="lang-pill-caret" aria-hidden="true">▾</span></button>
+        <div id="language-menu" class="lang-menu" role="menu" hidden></div>
+      </div>
       <div id="account-actions"></div>
       <a href="https://github.com/keremakcn/MyMovieList/releases/latest" class="button small download" target="_blank" rel="noopener" data-i18n="download">Uygulamayı indir ↗</a>
     </div>
   </header>
+  <div id="archive-mode-bar" class="archive-mode-bar" role="region" aria-label="Archive mode" hidden></div>
   <main id="main" tabindex="-1"><div class="initial"><span class="spinner"></span> MyMovieList</div></main>
   <nav class="mobile-bottom-dock" aria-label="Mobile navigation">
     <a href="/library" data-route>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h2v18H6a2 2 0 0 1-2-1.5Z"/><path d="M10 3h4v18h-4z"/><path d="m16 4 4 1-2.6 15.6-4-1Z"/></svg>
       <span data-i18n="library">Kütüphanem</span>
     </a>
+    <a href="/feed" data-route>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>
+      <span data-i18n="socialFeed">Akış</span>
+    </a>
     <a href="/discover" data-route>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
       <span data-i18n="discover">Keşfet</span>
     </a>
     <a href="/recommendations" data-route>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7Z"/><path d="M5 3v4"/><path d="M3 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9 16 3"/><rect x="3" y="9" width="18" height="12" rx="2.5"/><path d="M7 13h6M7 16.5h4"/><circle cx="16.5" cy="15" r="2.2"/></svg>
       <span data-i18n="forYou">Sana özel</span>
     </a>
     <a href="/stats" data-route>
@@ -59,18 +70,90 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       <span data-i18n="social">Sosyal</span>
     </a>
-    <a href="/feed" data-route>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>
-      <span data-i18n="socialFeed">Akış</span>
+    <a href="/profile" data-route class="dock-profile-link" data-dock-profile>
+      <span class="dock-profile-visual" data-dock-profile-visual aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>
+      <span data-i18n="profile">Profil</span>
     </a>
   </nav>
-  <footer><a class="brand" href="/" data-route><img src="/assets/logo.png" alt="" width="24" height="24"><span>MyMovieList</span></a><span data-i18n="footer">İzlediklerin, izleyeceklerin ve aklında kalanlar.</span><a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a><a href="https://github.com/keremakcn/MyMovieList" target="_blank" rel="noopener">GitHub ↗</a><a href="/credits" data-i18n="credits">Kaynaklar</a><a href="/terms" data-i18n="termsLink">Kullanım Şartları</a><a href="/privacy" data-i18n="privacyLink">Gizlilik &amp; Çerezler</a></footer>
+  <footer><a class="brand" href="/" data-route><img src="/assets/logo.png" alt="" width="24" height="24"><span>MyMovieList</span></a><span>v4.6.0</span><span data-i18n="footer">İzlediklerin, izleyeceklerin ve aklında kalanlar.</span><a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a><a href="https://github.com/keremakcn/MyMovieList" target="_blank" rel="noopener">GitHub ↗</a><a href="/credits" data-i18n="credits">Kaynaklar</a><a href="/terms" data-i18n="termsLink">Kullanım Şartları</a><a href="/privacy" data-i18n="privacyLink">Gizlilik &amp; Çerezler</a></footer>
   <dialog id="auth-dialog" aria-labelledby="auth-title"><div class="auth-top"><a class="brand" href="/" data-route><img src="/assets/logo.png" alt="" width="32" height="32"><span>MyMovieList</span></a><button class="icon" data-close="auth-dialog" aria-label="Close">×</button></div><div id="auth-content"></div></dialog>
   <dialog id="movie-dialog" aria-labelledby="movie-title"><button class="icon dialog-close" data-close="movie-dialog" aria-label="Close">×</button><div id="movie-content"></div></dialog>
   <dialog id="profile-dialog" aria-labelledby="profile-title"><button class="icon dialog-close" data-close="profile-dialog" aria-label="Close">×</button><div id="profile-content"></div></dialog>
   <dialog id="external-import-dialog" aria-labelledby="external-import-title"><button class="icon dialog-close" data-close="external-import-dialog" aria-label="Close">×</button><div id="external-import-content"></div></dialog>
   <dialog id="stats-card-dialog" aria-labelledby="stats-card-title"><button class="icon dialog-close" data-close="stats-card-dialog" aria-label="Close">×</button><div id="stats-card-content"></div></dialog>
   <dialog id="report-dialog" closedby="any" aria-labelledby="report-title"><button class="icon dialog-close" data-close="report-dialog" aria-label="Close">×</button><div id="report-content"></div></dialog>
+  <dialog id="archive-wall-dialog" class="archive-wall-dialog" closedby="any" aria-labelledby="archive-wall-title">
+    <div class="aw-shell">
+      <header class="aw-head">
+        <div>
+          <span class="aw-eyebrow" data-aw-eyebrow>GEÇMİŞ ARŞİV</span>
+          <h1 id="archive-wall-title" class="aw-heading">Daha önce izlediğin filmleri seç</h1>
+          <p class="aw-sub" data-aw-sub>Tarihsiz kaydedilir · Isı haritanı ve günlük serini etkilemez.</p>
+        </div>
+        <button type="button" class="icon aw-close" data-aw-close aria-label="Close">×</button>
+      </header>
+      <div class="aw-controls">
+        <div class="search-box aw-search-box">
+          <input type="search" data-aw-search autofocus maxlength="120" autocomplete="off" placeholder="Film ara…">
+        </div>
+        <div class="aw-chips" data-aw-chips role="group"></div>
+      </div>
+      <div class="aw-body">
+        <div class="aw-grid" data-aw-grid></div>
+        <div class="aw-more-wrap" data-aw-more-wrap hidden>
+          <button type="button" class="button secondary small" data-aw-more>Daha fazla yükle</button>
+        </div>
+      </div>
+      <div class="aw-footer">
+        <div class="aw-footer-meta">
+          <span class="aw-count" data-aw-count>0 film seçildi</span>
+          <button type="button" class="quiet" data-aw-clear hidden>Temizle</button>
+        </div>
+        <button type="button" class="button small" data-aw-save disabled>Film seç</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="cinema-date-dialog" class="cinema-date-dialog" closedby="any" aria-labelledby="cinema-date-title">
+    <div class="cdp-shell">
+      <header class="cdp-header">
+        <div class="cdp-heading">
+          <span class="cdp-eyebrow" data-cdp-eyebrow data-i18n="datePickerEyebrow">İZLEME TARİHİ</span>
+          <h2 id="cinema-date-title" class="cdp-readout" data-cdp-readout data-i18n="dateNoneSelected">Tarih seçilmedi</h2>
+        </div>
+        <button type="button" class="cdp-close" data-cdp-close aria-label="Close">×</button>
+      </header>
+      <div class="cdp-quick-row">
+        <button type="button" class="cdp-chip" data-cdp-quick="today" data-i18n="dateQuickToday">Bugün</button>
+        <button type="button" class="cdp-chip" data-cdp-quick="yesterday" data-i18n="dateQuickYesterday">Dün</button>
+        <button type="button" class="cdp-chip is-clear" data-cdp-quick="clear" data-i18n="dateQuickClear">Temizle</button>
+      </div>
+      <div class="cdp-nav">
+        <button type="button" class="cdp-nav-btn" data-cdp-prev aria-label="Previous month">‹</button>
+        <div class="cdp-selects">
+          <select class="cdp-select cdp-month-select" data-cdp-month aria-label="Month"></select>
+          <select class="cdp-select cdp-year-select" data-cdp-year aria-label="Year"></select>
+        </div>
+        <button type="button" class="cdp-nav-btn" data-cdp-next aria-label="Next month">›</button>
+      </div>
+      <div class="cdp-weekdays" data-cdp-weekdays aria-hidden="true"></div>
+      <div class="cdp-grid" data-cdp-grid role="grid"></div>
+    </div>
+  </dialog>
+  <dialog id="cinema-action-sheet" class="cinema-action-sheet" closedby="any" aria-labelledby="cas-title">
+    <div class="cas-shell">
+      <div class="cas-handle" aria-hidden="true"></div>
+      <header class="cas-head">
+        <div class="cas-poster" data-cas-poster aria-hidden="true"></div>
+        <div class="cas-meta">
+          <span class="cas-eyebrow" data-cas-eyebrow></span>
+          <h2 id="cas-title" class="cas-title" data-cas-title></h2>
+          <p class="cas-sub" data-cas-sub></p>
+        </div>
+        <button type="button" class="cas-close" data-cas-close aria-label="Close">×</button>
+      </header>
+      <div class="cas-actions" data-cas-actions role="group"></div>
+    </div>
+  </dialog>
   <dialog id="stats-drilldown-dialog" class="stats-drilldown-dialog" aria-labelledby="stats-drilldown-title"><div class="stats-drilldown-modal"><div class="stats-drilldown-header"><div><div class="eyebrow"><span class="dot"></span><span id="stats-drilldown-eyebrow">FİLM İNCELEYİCİ</span></div><h2 id="stats-drilldown-title"></h2><p id="stats-drilldown-subtitle" class="stats-drilldown-subtitle"></p></div><button type="button" class="icon stats-drill-close" data-close="stats-drilldown-dialog" aria-label="Close">×</button></div><div id="stats-drilldown-grid" class="stats-drilldown-grid"></div></div></dialog>
   <dialog id="command-dialog" class="command-dialog" aria-labelledby="command-title">
     <div class="cmd-shell">

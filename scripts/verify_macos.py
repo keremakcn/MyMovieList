@@ -47,6 +47,7 @@ MODULES = (
     "people_routes",
     "external_import",
     "cinema_stats",
+    "achievements",
 )
 FORBIDDEN = {
     ".git",

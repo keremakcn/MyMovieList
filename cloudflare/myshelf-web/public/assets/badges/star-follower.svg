@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Star Follower">
+  <defs>
+    <linearGradient id="b-sf-rim" x1="18%" y1="4%" x2="82%" y2="96%">
+      <stop stop-color="#f5f8ff"/>
+      <stop offset="0.17" stop-color="#c5d1e4"/>
+      <stop offset="0.31" stop-color="#95a4c2"/>
+      <stop offset="0.46" stop-color="#f0f3fb"/>
+      <stop offset="0.54" stop-color="#a9b6cd"/>
+      <stop offset="0.73" stop-color="#64738f"/>
+      <stop offset="0.88" stop-color="#434f6b"/>
+      <stop offset="1" stop-color="#b9c5d8"/>
+    </linearGradient>
+    <linearGradient id="b-sf-step" x1="10%" y1="8%" x2="85%" y2="94%">
+      <stop stop-color="#252e45"/>
+      <stop offset="0.35" stop-color="#626f8a"/>
+      <stop offset="0.64" stop-color="#252e45"/>
+      <stop offset="1" stop-color="#d4dded"/>
+    </linearGradient>
+    <linearGradient id="b-sf-inlay" x1="0%" y1="20%" x2="100%" y2="80%">
+      <stop stop-color="#a2b3ce"/>
+      <stop offset="0.27" stop-color="#fcfdff"/>
+      <stop offset="0.51" stop-color="#a8a193"/>
+      <stop offset="0.76" stop-color="#f3dbad"/>
+      <stop offset="1" stop-color="#8c9ab3"/>
+    </linearGradient>
+    <radialGradient id="b-sf-field" cx="44%" cy="38%" r="72%">
+      <stop stop-color="#141b2e"/>
+      <stop offset="0.65" stop-color="#101626"/>
+      <stop offset="1" stop-color="#090c16"/>
+    </radialGradient>
+    <radialGradient id="b-sf-aura">
+      <stop stop-color="#f4d6a2" stop-opacity="0.28"/>
+      <stop offset="0.57" stop-color="#d9ba89" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#d9ba89" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b-sf-glass" x2="18%" y2="100%">
+      <stop stop-color="#e6efff" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#cfddf7" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="b-sf-silver" x1="8%" y1="0%" x2="77%" y2="100%">
+      <stop stop-color="#f8faff"/>
+      <stop offset="0.4" stop-color="#e0e8f5"/>
+      <stop offset="0.72" stop-color="#a2b3d4"/>
+      <stop offset="1" stop-color="#8293b2"/>
+    </linearGradient>
+    <linearGradient id="b-sf-steel" x1="5%" y1="0%" x2="90%" y2="85%">
+      <stop stop-color="#c6d3e9"/>
+      <stop offset="0.39" stop-color="#879aba"/>
+      <stop offset="1" stop-color="#475473"/>
+    </linearGradient>
+    <linearGradient id="b-sf-gold" x1="12%" y1="0%" x2="75%" y2="100%">
+      <stop stop-color="#fff5d6"/>
+      <stop offset="0.35" stop-color="#f6e1b1"/>
+      <stop offset="0.7" stop-color="#e5be6d"/>
+      <stop offset="1" stop-color="#bb904a"/>
+    </linearGradient>
+    <linearGradient id="b-sf-amber" x1="0%" y1="80%" x2="95%" y2="15%">
+      <stop stop-color="#8a6222"/>
+      <stop offset="0.58" stop-color="#b48a46"/>
+      <stop offset="1" stop-color="#edd194"/>
+    </linearGradient>
+    <clipPath id="b-sf-clip"><circle cx="80" cy="80" r="63"/></clipPath>
+    <filter id="b-sf-shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feGaussianBlur stdDeviation="2.4"/>
+    </filter>
+    <path id="b-sf-star" d="M80 37 91.9 65.6 122.8 68.1 99.3 88.3 106.5 118.4 80 102.3 53.5 118.4 60.7 88.3 37.2 68.1 68.1 65.6Z"/>
+  </defs>
+  <circle cx="80" cy="80" r="74" fill="url(#b-sf-step)"/>
+  <circle cx="80" cy="80" r="73.2" fill="url(#b-sf-rim)"/>
+  <g fill="none">
+    <path d="M9 62.3A73.2 73.2 0 0 1 68.6 7.7" stroke="#ffffff" stroke-width="1.1"/>
+    <path d="M84 7A73.1 73.1 0 0 1 111 13.7" stroke="#ffffff" stroke-opacity="0.7" stroke-width="0.6"/>
+    <circle cx="80" cy="80" r="71.5" stroke="#45526d" stroke-opacity="0.6" stroke-width="0.6"/>
+    <circle cx="80" cy="80" r="70.7" stroke="#f5f8ff" stroke-opacity="0.7" stroke-width="0.5"/>
+    <circle cx="80" cy="80" r="68.1" stroke="#3d4962" stroke-opacity="0.4" stroke-width="0.5"/>
+  </g>
+  <path d="M78 10v1.4M80 9.7v2M82 10v1.4M150 78h-1.4M150.3 80h-2M150 82h-1.4M78 150v-1.4M80 150.3v-2M82 150v-1.4M10 78h1.4M9.7 80h2M10 82h1.4" fill="none" stroke="#46536d" stroke-width="0.7"/>
+  <circle cx="80" cy="80" r="66.9" fill="url(#b-sf-step)"/>
+  <circle cx="80" cy="80" r="65.2" fill="#252e45"/>
+  <circle cx="80" cy="80" r="63.5" fill="none" stroke="url(#b-sf-inlay)" stroke-width="1"/>
+  <g clip-path="url(#b-sf-clip)">
+    <circle cx="80" cy="80" r="63" fill="url(#b-sf-field)"/>
+    <ellipse cx="80" cy="78" rx="55" ry="52" fill="url(#b-sf-aura)"/>
+    <path d="M76 103 8 47 17 37ZM77 100 27 21 39 17ZM79 98 56 13 62 12ZM82 99 110 12 119 16ZM84 101 143 35 151 45ZM85 104 151 69 152 75Z" fill="#a9c4ea" opacity="0.13"/>
+    <path d="M77 101 17 28 24 24ZM79 99 44 15 49 13ZM81 98 94 15 99 15ZM83 101 126 20 134 24ZM85 103 149 53 152 58Z" fill="#f5d79c" opacity="0.16"/>
+    <g fill="none" stroke-width="0.6">
+      <path d="M15 57 74 102 22 40M31 21 77 98 51 15M107 14 83 98 126 20M143 39 86 102 148 61" stroke="#d9e7ff" opacity="0.24"/>
+      <path d="m17 95 30 9-22 9m-7-22 36 12-25 14m114-22-30 9 22 9m7-22-36 12 25 14M60 140l20-11 20 11m-42-3 22-12 22 12" stroke="#e3c58e" opacity="0.26"/>
+      <circle cx="80" cy="80" r="53.5" stroke="#aebfdc" opacity="0.19"/>
+      <circle cx="80" cy="80" r="50.8" stroke="#ecd4a7" opacity="0.12"/>
+    </g>
+    <path d="M14 16h132v19C114 31 93 40 69 48 46 56 27 57 14 53Z" fill="url(#b-sf-glass)"/>
+    <use href="#b-sf-star" transform="translate(0 3.1)" fill="#03050a" opacity="0.86" filter="url(#b-sf-shadow)"/>
+    <use href="#b-sf-star" fill="#bdac90" stroke="#080c16" stroke-width="3.4" stroke-linejoin="round"/>
+    <use href="#b-sf-star" fill="none" stroke="url(#b-sf-inlay)" stroke-width="2.1" stroke-linejoin="round"/>
+    <path d="M80 81 68.1 65.6 80 37Z" fill="url(#b-sf-silver)"/>
+    <path d="M80 81V37l11.9 28.6Z" fill="url(#b-sf-amber)"/>
+    <path d="M80 81 91.9 65.6 122.8 68.1Z" fill="url(#b-sf-gold)"/>
+    <path d="M80 81 122.8 68.1 99.3 88.3Z" fill="url(#b-sf-amber)"/>
+    <path d="M80 81 99.3 88.3 106.5 118.4Z" fill="url(#b-sf-steel)"/>
+    <path d="M80 81 106.5 118.4 80 102.3Z" fill="url(#b-sf-gold)"/>
+    <path d="M80 81v21.3l-26.5 16.1Z" fill="url(#b-sf-steel)"/>
+    <path d="M80 81 53.5 118.4 60.7 88.3Z" fill="url(#b-sf-silver)"/>
+    <path d="M80 81 60.7 88.3 37.2 68.1Z" fill="url(#b-sf-steel)"/>
+    <path d="M80 81 37.2 68.1 68.1 65.6Z" fill="url(#b-sf-silver)"/>
+    <path d="m80 38.5 0.5 41.8 24.7-6.9L80 81.5 60.9 108l18.5-27.2-26.2-8 26.4 7.2Z" fill="#fff9e7" opacity="0.85"/>
+    <g fill="#edf5ff">
+      <path d="M49.5 49.2q0.5 4.7 4.1 5.1-3.6 0.5-4.1 5.1-0.5-4.6-4.1-5.1 3.6-0.4 4.1-5.1Z"/>
+      <path d="M123.4 81.6q0.3 2.8 2.6 3.2-2.3 0.3-2.6 3.2-0.4-2.9-2.6-3.2 2.2-0.4 2.6-3.2Z"/>
+      <path d="M82 113.8q0.4 3.6 3.1 4-2.7 0.4-3.1 4-0.4-3.6-3.1-4 2.7-0.4 3.1-4Z"/>
+    </g>
+    <g fill="#fae2ae">
+      <path d="M103.2 46.5q0.4 3.8 3.4 4.3-3 0.4-3.4 4.3-0.4-3.9-3.4-4.3 3-0.5 3.4-4.3Z"/>
+      <path d="M39.8 90q0.3 2.6 2.4 3-2.1 0.3-2.4 3-0.3-2.7-2.4-3 2.1-0.4 2.4-3Z"/>
+      <path d="M65.4 39.8q0.2 1.9 1.8 2.2-1.6 0.2-1.8 2.2-0.2-2-1.8-2.2 1.6-0.3 1.8-2.2Z"/>
+    </g>
+  </g>
+</svg>

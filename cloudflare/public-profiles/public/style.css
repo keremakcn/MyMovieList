@@ -11,7 +11,7 @@
   --serif:Georgia,"Iowan Old Style","Times New Roman",serif;
   font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 }
-*{box-sizing:border-box}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{
   margin:0;
   background:radial-gradient(ellipse 85% 55% at 50% -12%,#c4b1ff18,transparent 65%),radial-gradient(ellipse 65% 45% at 90% 18%,#e5c7870d,transparent 60%),var(--bg);
@@ -32,7 +32,8 @@ body::before{
   -webkit-mask-image:radial-gradient(ellipse 85% 65% at 50% 10%,#000 15%,transparent 75%);
   opacity:.42;
 }
-button,a{-webkit-tap-highlight-color:transparent}
+img,a,summary{-webkit-user-drag:none;-webkit-touch-callout:none}
+a,button,summary,img{user-select:none;-webkit-user-select:none}
 button{
   font:inherit;
   background:var(--panel);
@@ -46,24 +47,63 @@ button{
 button:hover{border-color:#c4b1ff66;background:var(--panel2)}
 button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 [hidden]{display:none!important}
+/* Full-Bleed Ambient Cinema Backdrop (Matching Native Desktop/Android Showcase) */
+.page-cinema-backdrop{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;overflow:hidden}
+.page-cinema-backdrop-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 14%;opacity:.46;filter:saturate(1.18) contrast(1.06) brightness(.84);transform:scale(1.03)}
+.page-cinema-backdrop-img.is-poster-fallback{opacity:.36;filter:blur(18px) saturate(1.3) brightness(.74);transform:scale(1.12)}
+.page-cinema-backdrop::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,9,16,.24) 0%,rgba(8,9,16,.56) 38%,rgba(7,8,14,.92) 74%,rgba(7,8,14,.98) 100%),linear-gradient(90deg,rgba(8,9,16,.54) 0%,rgba(8,9,16,.14) 36%,rgba(8,9,16,.24) 100%)}
+
 .site-header,main,footer{position:relative;z-index:1;width:min(1150px,calc(100% - 72px));margin:auto}
-.site-header{display:flex;justify-content:space-between;align-items:center;padding:28px 0;border-bottom:1px solid var(--line)}
-.brand{font-size:21px;font-weight:750;text-decoration:none;color:var(--text);letter-spacing:-.6px}
-.brand span:not(.brand-dot){font-weight:400}
+.site-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:22px 0;border-bottom:1px solid var(--line)}
+.brand{display:inline-flex;align-items:center;gap:9px;font-size:20px;font-weight:750;text-decoration:none;color:var(--text);letter-spacing:-.5px;flex-shrink:0}
+.brand img{display:block;border-radius:7px}
+.brand b{font-weight:750;color:#fff}
 .brand-dot{color:var(--accent)}
-main{padding:60px 0 68px}
-.hero{display:flex;gap:26px;align-items:center;padding-bottom:42px}
-.hero img{
+.site-nav{display:inline-flex;align-items:center;gap:4px;padding:4px;border-radius:999px;background:rgba(16,17,28,.76);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.12);max-width:100%;overflow-x:auto;scrollbar-width:none}
+.site-nav::-webkit-scrollbar{display:none}
+.site-nav a{padding:7px 13px;border-radius:999px;text-decoration:none;color:var(--muted);font-size:13px;font-weight:550;white-space:nowrap;transition:background .16s,color .16s}
+.site-nav a:hover{color:#fff;background:rgba(255,255,255,.08)}
+.state-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.state-home-link{display:inline-flex;align-items:center;padding:10px 16px;border-radius:10px;background:rgba(196,177,255,.14);border:1px solid rgba(196,177,255,.35);color:var(--text);text-decoration:none;font-size:14px;font-weight:600;transition:background .16s,border-color .16s}
+.state-home-link:hover{background:rgba(196,177,255,.24);border-color:var(--accent)}
+main{padding:40px 0 68px}
+
+/* Cinematic Glass Profile Hero Banner */
+.hero{
+  position:relative;
+  overflow:hidden;
+  display:flex;
+  gap:28px;
+  align-items:center;
+  padding:34px 36px;
+  margin-bottom:34px;
+  border-radius:22px;
+  border:1px solid rgba(203,185,255,.25);
+  background:radial-gradient(ellipse at 0% 0%,rgba(203,185,255,.20),transparent 62%),radial-gradient(ellipse at 100% 100%,rgba(229,199,135,.14),transparent 62%),rgba(18,19,31,.82);
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+  box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12);
+}
+.hero>*:not(.hero-backdrop){position:relative;z-index:2}
+.hero-backdrop{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.hero-backdrop img{width:100%;height:100%;object-fit:cover;object-position:center 24%;opacity:.38;filter:saturate(1.2) brightness(.78);transform:scale(1.04)}
+.hero-backdrop img.is-poster-fallback{filter:blur(14px) saturate(1.3) brightness(.65);transform:scale(1.12)}
+.hero-backdrop::after{content:"";position:absolute;inset:0;background:linear-gradient(96deg,rgba(11,12,21,.92) 0%,rgba(11,12,21,.68) 52%,rgba(11,12,21,.44) 100%),linear-gradient(180deg,rgba(11,12,21,.16),rgba(11,12,21,.86))}
+.hero-copy{min-width:0;display:flex;flex-direction:column}
+.hero #avatar{
   border-radius:50%;
   padding:4px;
-  border:2px solid #e5c78766;
-  background:radial-gradient(circle at 30% 25%,#e5c78726,#14151f);
-  box-shadow:0 0 0 6px #c4b1ff12,0 18px 40px #0009;
+  border:2px solid #e5c78778;
+  background:radial-gradient(circle at 30% 25%,#e5c78728,#14151f);
+  box-shadow:0 0 0 6px #c4b1ff18,0 18px 40px #000a;
+  flex-shrink:0;
 }
-.profile-handle{color:var(--muted);font-size:.95rem;overflow-wrap:anywhere;margin:8px 0}
-.eyebrow{text-transform:uppercase;letter-spacing:.2em;font-size:11px;color:var(--accent);font-weight:650;margin:0 0 12px}
-h1{font-family:var(--serif);font-weight:400;font-size:clamp(32px,4.2vw,52px);line-height:1.08;letter-spacing:-.025em;margin:0;overflow-wrap:anywhere}
-.hero p:last-child{color:var(--muted);font-size:16px;line-height:1.6;margin:12px 0 0}
+.profile-handle{color:rgba(225,222,240,.82);font-size:.95rem;overflow-wrap:anywhere;margin:6px 0 0}
+.eyebrow{text-transform:uppercase;letter-spacing:.2em;font-size:11px;color:var(--accent);font-weight:650;margin:0 0 10px}
+h1{font-family:var(--serif);font-weight:400;font-size:clamp(32px,4.2vw,52px);line-height:1.06;letter-spacing:-.025em;margin:0;overflow-wrap:anywhere;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,.6)}
+.hero #tagline{color:rgba(216,214,232,.84);font-size:15.5px;line-height:1.55;margin:10px 0 0}
+.hero-badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.hero-pill{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:999px;background:rgba(12,13,22,.62);border:1px solid rgba(255,255,255,.14);color:rgba(240,236,252,.9);font-size:12px;font-weight:600;backdrop-filter:blur(8px)}
 .section-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:15px;margin-bottom:24px}
 .section-heading .eyebrow{color:var(--muted);margin-bottom:8px}
 h2{font-family:var(--serif);font-weight:400;margin:0;font-size:27px;letter-spacing:-.025em}
@@ -198,6 +238,7 @@ a.podium-card:hover{
   background:linear-gradient(135deg,rgba(229,199,135,.07),rgba(22,23,36,.78));
 }
 .person-avatar{
+  position:relative;
   width:56px;
   height:74px;
   flex:0 0 56px;
@@ -435,10 +476,18 @@ a.podium-card:hover .podium-arrow{
 .invite-banner{margin-top:22px;padding:16px 20px;border-radius:14px;background:radial-gradient(ellipse at 100% 50%,#c4b1ff12,transparent 65%),var(--panel);border:1px solid #c4b1ff2e;display:flex;align-items:center;justify-content:space-between}
 .invite-link{color:var(--accent);text-decoration:none;font-size:13px;font-weight:600;letter-spacing:-.01em;transition:color .16s}
 .invite-link:hover{color:var(--gold)}
-.counts{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 42px}
-.stat{padding:18px 20px;background:rgba(22,23,32,.86);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(12px)}
-.stat strong{display:block;font-size:26px;font-weight:650;color:var(--text);font-variant-numeric:tabular-nums}
-.stat span{font-size:12px;color:var(--muted);display:block;margin-top:5px}
+.counts{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:0 0 38px}
+.stat{padding:18px 20px;background:rgba(18,19,30,.72);border:1px solid rgba(255,255,255,.11);border-radius:16px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.stat span{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:block;font-weight:650}
+.stat strong{display:block;font-size:28px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;margin-top:6px}
+.stat.stat-tone-total{border-top:2px solid rgba(196,177,255,.55)}
+.stat.stat-tone-watched{border-top:2px solid rgba(110,231,183,.55)}
+.stat.stat-tone-favorites{border-top:2px solid rgba(251,113,133,.55)}
+.stat.stat-tone-watchlist{border-top:2px solid rgba(229,199,135,.55)}
+.podium-rank-pip{position:absolute;top:4px;left:4px;font-style:normal;font-size:10px;font-weight:800;padding:1px 5px;border-radius:6px;background:rgba(14,15,24,.84);border:1px solid rgba(255,255,255,.22);color:#fff}
+.podium-rank-1 .podium-rank-pip{background:rgba(229,199,135,.92);color:#1a1406;border-color:#f6dfaa}
+.podium-rank-2 .podium-rank-pip{background:rgba(203,213,225,.9);color:#0f172a;border-color:#e2e8f0}
+.podium-rank-3 .podium-rank-pip{background:rgba(217,119,87,.9);color:#1f0e08;border-color:#f4b39c}
 .state{min-height:320px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;max-width:650px}
 .state p:not(.eyebrow){color:var(--muted);line-height:1.7}
 .state button{margin-top:15px}
@@ -449,6 +498,7 @@ footer{display:flex;justify-content:space-between;gap:30px;color:#828396;font-si
   .people-grid,.studios-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .showcase-group{padding:22px 20px}
   .site-header,main,footer{width:calc(100% - 48px)}
+  .site-nav{order:3;width:100%;justify-content:flex-start}
 }
 @media(max-width:500px){
   .site-header,main,footer{width:calc(100% - 32px)}
@@ -456,10 +506,10 @@ footer{display:flex;justify-content:space-between;gap:30px;color:#828396;font-si
   .brand{font-size:18px}
   .site-header button{font-size:12px}
   main{padding:38px 0 45px}
-  .hero{gap:17px;padding-bottom:34px}
-  .hero img{width:72px;height:72px}
+  .hero{flex-direction:column;align-items:flex-start;gap:16px;padding:22px 20px;margin-bottom:26px;border-radius:18px}
+  .hero #avatar{width:76px;height:76px}
   .hero h1{font-size:30px}
-  .hero p:last-child{font-size:13px;margin-top:8px}
+  .hero #tagline{font-size:13.5px;margin-top:8px}
   .eyebrow{font-size:9px;letter-spacing:1.6px}
   h2{font-size:22px}
   .showcase-group h2{font-size:20px}
@@ -476,3 +526,70 @@ footer{display:flex;justify-content:space-between;gap:30px;color:#828396;font-si
   .book-cover{flex:0 0 94px;height:142px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.country-flag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  border-radius: 4px;
+  overflow: hidden;
+  flex: 0 0 auto;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 1px 4px rgba(0, 0, 0, 0.35);
+  line-height: 1;
+}
+.country-flag svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.country-flag-lg {
+  width: 26px;
+  height: 17px;
+}
+.country-flag.is-code-pill {
+  width: auto;
+  height: auto;
+  padding: 0.12rem 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted, #b6b3c6);
+  background: rgba(255, 255, 255, 0.08);
+}
+#tagline.has-custom-bio {
+  color: rgba(244, 241, 255, 0.94);
+  font-style: normal;
+  max-width: 56ch;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.profile-follow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 20px;
+  margin: 6px 0 10px;
+}
+.profile-follow-row[hidden] { display: none; }
+.profile-follow-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: rgba(240, 236, 250, 0.82);
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+.profile-follow-stat strong {
+  color: #ffffff;
+  font-size: 1.06rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}

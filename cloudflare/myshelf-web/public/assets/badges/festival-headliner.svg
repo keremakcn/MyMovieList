@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Voice of the Hall">
+  <defs>
+    <linearGradient id="b-fh-rim" x1="12%" y1="5%" x2="87%" y2="97%">
+      <stop stop-color="#fff6cc"/>
+      <stop offset=".18" stop-color="#f5d172"/>
+      <stop offset=".34" stop-color="#b57c22"/>
+      <stop offset=".49" stop-color="#fff6cc"/>
+      <stop offset=".61" stop-color="#e9bb54"/>
+      <stop offset=".8" stop-color="#7c5014"/>
+      <stop offset=".93" stop-color="#e9bb54"/>
+      <stop offset="1" stop-color="#a26b1d"/>
+    </linearGradient>
+    <linearGradient id="b-fh-channel" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop stop-color="#38200c"/>
+      <stop offset=".36" stop-color="#80521a"/>
+      <stop offset=".6" stop-color="#27180a"/>
+      <stop offset=".86" stop-color="#b98b3c"/>
+      <stop offset="1" stop-color="#f5d58a"/>
+    </linearGradient>
+    <radialGradient id="b-fh-well" cx="50%" cy="38%" r="68%">
+      <stop stop-color="#261c10"/>
+      <stop offset=".58" stop-color="#140f0a"/>
+      <stop offset="1" stop-color="#090706"/>
+    </radialGradient>
+    <radialGradient id="b-fh-halo" cx="50%" cy="46%" r="52%">
+      <stop stop-color="#ffe07c" stop-opacity=".56"/>
+      <stop offset=".45" stop-color="#e2a638" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#b67618" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b-fh-gold" x1="12%" y1="0%" x2="84%" y2="100%">
+      <stop stop-color="#fffbe2"/>
+      <stop offset=".24" stop-color="#fae08c"/>
+      <stop offset=".5" stop-color="#e8b84c"/>
+      <stop offset=".78" stop-color="#be8528"/>
+      <stop offset="1" stop-color="#895614"/>
+    </linearGradient>
+    <linearGradient id="b-fh-chrome" x1="0%" y1="0%" x2="100%" y2="18%">
+      <stop stop-color="#7c6c56"/>
+      <stop offset=".24" stop-color="#fff8e0"/>
+      <stop offset=".46" stop-color="#e3d2b0"/>
+      <stop offset=".72" stop-color="#9e8762"/>
+      <stop offset=".88" stop-color="#f5e3b9"/>
+      <stop offset="1" stop-color="#5c4a32"/>
+    </linearGradient>
+    <linearGradient id="b-fh-ruby" x1="18%" y1="10%" x2="85%" y2="92%">
+      <stop stop-color="#ff9fb0"/>
+      <stop offset=".32" stop-color="#e1284a"/>
+      <stop offset=".74" stop-color="#8b0d26"/>
+      <stop offset="1" stop-color="#4c0614"/>
+    </linearGradient>
+    <linearGradient id="b-fh-wave" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop stop-color="#fff4bf"/>
+      <stop offset=".5" stop-color="#f5ca64"/>
+      <stop offset="1" stop-color="#c98d2b"/>
+    </linearGradient>
+    <clipPath id="b-fh-well-clip"><circle cx="80" cy="80" r="60"/></clipPath>
+    <clipPath id="b-fh-mic-clip"><rect x="64" y="34" width="32" height="52" rx="16"/></clipPath>
+    <g id="b-fh-quarter">
+      <path d="m73 9.2 7 2.6 7-2.6-7 5.7Z" fill="#895a19"/>
+      <path d="m73 9.2 7 2.6 7-2.6-7 3.8Z" fill="#fff5c7"/>
+      <path d="m77 8.2 3-.8 3 .8-3 1.7Z" fill="#fffbe3"/>
+      <g transform="rotate(22.5 80 80)"><path d="m77 9 3 1.1L83 9l-3 3.3Z" fill="#a57428"/><path d="m77 9 3 1.1 3-1.1-3 1.9Z" fill="#ffecaf"/></g>
+      <g transform="rotate(45 80 80)"><path d="m75 10 5-2 5 2-5 3.6Z" fill="#a57428"/><path d="m75 10 5-2 5 2-5 .5Z" fill="#fff5c7"/></g>
+      <g transform="rotate(67.5 80 80)"><path d="m77 9 3 1.1L83 9l-3 3.3Z" fill="#a57428"/><path d="m77 9 3 1.1 3-1.1-3 1.9Z" fill="#ffecaf"/></g>
+    </g>
+    <path id="b-fh-spark" d="M0-4.6 .9-.9 4.6 0 .9.9 0 4.6-.9.9-4.6 0-.9-.9Z"/>
+  </defs>
+  <circle cx="80" cy="80" r="74" fill="url(#b-fh-rim)"/>
+  <circle cx="80" cy="80" r="73.3" fill="none" stroke="#714b19" stroke-width=".8"/>
+  <path d="M8.1 65.7A73.3 73.3 0 0 1 75.2 6.9M118 17.4a73.3 73.3 0 0 1 30.5 36.8" fill="none" stroke="#fffbe3" stroke-width="1.15" stroke-linecap="round"/>
+  <circle cx="80" cy="80" r="67" fill="none" stroke="#956821" stroke-width="1"/>
+  <circle cx="80" cy="80" r="65.8" fill="none" stroke="#ffedb0" stroke-width=".85"/>
+  <use href="#b-fh-quarter"/>
+  <use href="#b-fh-quarter" transform="rotate(90 80 80)"/>
+  <use href="#b-fh-quarter" transform="rotate(180 80 80)"/>
+  <use href="#b-fh-quarter" transform="rotate(270 80 80)"/>
+  <circle cx="80" cy="80" r="64.5" fill="url(#b-fh-channel)"/>
+  <circle cx="80" cy="80" r="62.6" fill="#392810" stroke="#b48a43" stroke-width=".55"/>
+  <circle cx="80" cy="80" r="61.5" fill="none" stroke="#f0cf83" stroke-width=".96" stroke-linecap="round" stroke-dasharray=".45 2.77"/>
+  <circle cx="80" cy="80" r="60" fill="url(#b-fh-well)"/>
+  <g clip-path="url(#b-fh-well-clip)">
+    <!-- Gala sunburst rays -->
+    <g fill="#f3c862" opacity=".09">
+      <path d="M80 68 20 22l12-8Z"/>
+      <path d="M80 68 46 14l14-4Z"/>
+      <path d="M80 68 74 10h12Z"/>
+      <path d="M80 68 100 10l14 4Z"/>
+      <path d="M80 68 128 14l12 8Z"/>
+      <path d="M80 68 142 48l3 14Z"/>
+      <path d="M80 68 15 62l3-14Z"/>
+    </g>
+    <circle cx="80" cy="66" r="46" fill="url(#b-fh-halo)"/>
+    <!-- Symmetrical Broadcast Sound Waves -->
+    <g fill="none" stroke-linecap="round">
+      <!-- Left waves -->
+      <path d="M51 44A26 26 0 0 0 51 78" stroke="url(#b-fh-wave)" stroke-width="2.6"/>
+      <path d="M42.5 36.5A36 36 0 0 0 42.5 85.5" stroke="url(#b-fh-wave)" stroke-width="2.1" opacity=".76"/>
+      <path d="M34.5 30A46 46 0 0 0 34.5 92" stroke="url(#b-fh-wave)" stroke-width="1.5" opacity=".46"/>
+      <!-- Right waves -->
+      <path d="M109 44A26 26 0 0 1 109 78" stroke="url(#b-fh-wave)" stroke-width="2.6"/>
+      <path d="M117.5 36.5A36 36 0 0 1 117.5 85.5" stroke="url(#b-fh-wave)" stroke-width="2.1" opacity=".76"/>
+      <path d="M125.5 30A46 46 0 0 1 125.5 92" stroke="url(#b-fh-wave)" stroke-width="1.5" opacity=".46"/>
+    </g>
+    <!-- Stage Pedestal Base -->
+    <ellipse cx="80" cy="127" rx="34" ry="5.5" fill="#040302" opacity=".78"/>
+    <path d="M52 125h56l-5-7H57Z" fill="url(#b-fh-gold)" stroke="#623e12" stroke-width="1" stroke-linejoin="round"/>
+    <path d="M57 118h46l-4-6.5H61Z" fill="#2c1f10" stroke="url(#b-fh-gold)" stroke-width="1.2"/>
+    <path d="M59 118h42" stroke="#fff4c4" stroke-width=".9" opacity=".8"/>
+    <!-- Central Stem -->
+    <rect x="76.5" y="96" width="7" height="16.5" rx="1.8" fill="url(#b-fh-gold)" stroke="#5c3811" stroke-width=".9"/>
+    <rect x="78" y="97" width="1.7" height="14.5" fill="#fff7d4" opacity=".75"/>
+    <!-- Art-Deco Swivel Yoke -->
+    <path d="M57 62v9c0 14 10 24.5 23 24.5S103 85 103 71v-9" fill="none" stroke="#4f2f0d" stroke-width="5.6" stroke-linecap="round"/>
+    <path d="M57 62v9c0 14 10 24.5 23 24.5S103 85 103 71v-9" fill="none" stroke="url(#b-fh-gold)" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M57 64v7c0 12.2 8.7 21.5 20 22.8" fill="none" stroke="#fff5c8" stroke-width=".9" stroke-linecap="round" opacity=".8"/>
+    <!-- Side Pivot Knobs -->
+    <rect x="53.2" y="57.5" width="7.2" height="7" rx="2.2" fill="url(#b-fh-gold)" stroke="#5d3812" stroke-width=".9"/>
+    <rect x="99.6" y="57.5" width="7.2" height="7" rx="2.2" fill="url(#b-fh-gold)" stroke="#5d3812" stroke-width=".9"/>
+    <!-- Microphone Capsule Body -->
+    <rect x="64" y="34" width="32" height="52" rx="16" fill="url(#b-fh-chrome)" stroke="#5f3b12" stroke-width="1.4"/>
+    <!-- Acoustic Horizontal Louver Ribs -->
+    <g clip-path="url(#b-fh-mic-clip)">
+      <g stroke="#291d11" stroke-width="2.2">
+        <path d="M62 41h36M62 46.5h36M62 52h36M62 68h36M62 73.5h36M62 79h36"/>
+      </g>
+      <g stroke="#fff8de" stroke-width=".65" opacity=".72">
+        <path d="M63 42.3h34M63 47.8h34M63 53.3h34M63 69.3h34M63 74.8h34M63 80.3h34"/>
+      </g>
+      <!-- Vertical Center Fin & Specular Sheen -->
+      <rect x="78.2" y="33" width="3.6" height="54" fill="url(#b-fh-gold)"/>
+      <path d="M70 35v50" stroke="#ffffff" stroke-width="2.4" opacity=".28"/>
+      <!-- Center Equatorial Gold Collar -->
+      <rect x="63" y="56.5" width="34" height="8" fill="url(#b-fh-gold)" stroke="#5f3b12" stroke-width=".9"/>
+      <path d="M64 58.3h32" stroke="#fff9dd" stroke-width=".85" opacity=".85"/>
+    </g>
+    <!-- Faceted Ruby Jewel Crest on Collar -->
+    <path d="M80 55.2 84.5 60.5 80 65.8 75.5 60.5Z" fill="url(#b-fh-ruby)" stroke="#fff0b6" stroke-width=".9"/>
+    <path d="M80 56.6 82.4 60.5 80 61.5 77.6 60.5Z" fill="#ffb8c5" opacity=".82"/>
+    <!-- Crowning 5-Point Gala Star -->
+    <path d="m80 21 2.2 5.2 5.6.5-4.2 3.7 1.2 5.4-4.8-2.9-4.8 2.9 1.2-5.4-4.2-3.7 5.6-.5Z" fill="url(#b-fh-gold)" stroke="#623c11" stroke-width=".95" stroke-linejoin="round"/>
+    <path d="m80 22.3 0 6.8-2.1-2.4Z" fill="#fffef2"/>
+    <!-- Floating Gala Sparks -->
+    <g fill="#fff1b4">
+      <use href="#b-fh-spark" transform="translate(52 30) scale(.85)"/>
+      <use href="#b-fh-spark" transform="translate(108 30) scale(.85)"/>
+      <use href="#b-fh-spark" transform="translate(46 98) scale(.7)"/>
+      <use href="#b-fh-spark" transform="translate(114 98) scale(.7)"/>
+      <circle cx="62" cy="24" r="1.1"/>
+      <circle cx="98" cy="24" r="1.1"/>
+    </g>
+  </g>
+</svg>

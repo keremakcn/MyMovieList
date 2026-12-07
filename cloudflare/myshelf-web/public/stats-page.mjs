@@ -1,5 +1,7 @@
 // CSP-safe Interactive Personal Cinema Statistics Scrollytelling page for MyShelf Web v4.0.0.
 import {buildWebStatsExtras,computeCinemaStats} from './stats-model.mjs';
+import {computeAchievements} from './achievements-model.mjs';
+import {renderAchievementsSection,toggleAchievementSound} from './achievements-ui.mjs';
 import {foldTitle,libraryMetadataKeys} from './library-model.mjs';
 import {formatDecadeLabel,openStatsCardDialog} from './stats-card.mjs';
 import {NOIR_SILHOUETTE_SVG} from './cinema-ux.mjs';
@@ -167,8 +169,29 @@ function renderRuntimeCards(runtimeItems,{e,t}){
   }).join('')}</div>`;
 }
 
-function renderWatchHeatmap(heatmap,heatmapTitles,months,weekdaysShort,{e,t,year}){
+function renderWatchHeatmap(heatmap,heatmapTitles,months,weekdaysShort,{e,t,year,isSample=false,dismissedDates=new Set()}){
   if(!heatmap)return '';
+  const visibleBulk=(!isSample && Array.isArray(heatmap.bulkDays))
+    ? heatmap.bulkDays.filter(b=>!dismissedDates.has(b.date)).slice(0,3)
+    : [];
+  const undatedNote=(heatmap.undatedWatched>0)
+    ? `<p class="heatmap-archive-note"><span aria-hidden="true">🗂</span> ${e(t('statsHeatmapUndatedNote').replace('{dated}',String(heatmap.datedWatched || 0)).replace('{undated}',String(heatmap.undatedWatched)))}</p>`
+    : '';
+  const bulkGuard=visibleBulk.length
+    ? `<div class="heatmap-bulk-guard-list" role="region" aria-label="${e(t('bulkDayGuardTitle'))}">${visibleBulk.map(b=>{
+        const hrs=b.minutes>0 ? Math.max(1,Math.round(b.minutes/60)) : 0;
+        const desc=hrs>0
+          ? t('bulkDayGuardDescHours').replace('{date}',b.date).replace('{count}',String(b.count)).replace('{hours}',String(hrs))
+          : t('bulkDayGuardDesc').replace('{date}',b.date).replace('{count}',String(b.count));
+        return `<div class="heatmap-bulk-guard">`+
+          `<div class="heatmap-bulk-guard-copy"><strong>✦ ${e(t('bulkDayGuardTitle'))}</strong><p>${e(desc)}</p></div>`+
+          `<div class="heatmap-bulk-guard-actions">`+
+            `<button type="button" class="button small" data-bulk-clear-date="${e(b.date)}">${e(t('bulkDayClearBtn'))}</button>`+
+            `<button type="button" class="quiet" data-bulk-dismiss-date="${e(b.date)}">${e(t('bulkDayDismissBtn'))}</button>`+
+          `</div>`+
+        `</div>`;
+      }).join('')}</div>`
+    : '';
   return `<section class="stats-panel stats-full-panel">`+
     `<div class="stats-panel-head"><div><h2>${year} · ${e(t('statsHeatmapTitle'))}</h2></div><span class="stats-privacy-pill">${heatmap.activeDays} ${e(t('statsHeatmapActive'))}</span></div>`+
     `<div class="heatmap-scroll"><svg class="watch-heatmap-svg" viewBox="0 0 ${heatmap.width} ${heatmap.height}" role="img" aria-label="${year} ${e(t('statsHeatmapTitle'))}">`+
@@ -179,13 +202,15 @@ function renderWatchHeatmap(heatmap,heatmapTitles,months,weekdaysShort,{e,t,year
       heatmap.cells.map(c=>{
         const titles=heatmapTitles[c.date] || '';
         const drill=c.count>0 ? `tabindex="0" role="button" data-drill-group="by_date" data-drill-key="${c.date}" data-drill-title="${c.date}" data-heatmap-titles="${e(titles)}"` : '';
-        return `<rect class="heatmap-cell heatmap-lvl-${c.level} ${c.count>0?'is-drillable':''}" x="${c.x}" y="${c.y}" width="10" height="10" rx="2.5" ${drill}><title>${c.date} · ${e(titles || `${c.count} ${t('filmCount')}`)}</title></rect>`;
+        return `<rect class="heatmap-cell heatmap-lvl-${c.level} ${c.count>0?'is-drillable':''} ${c.isBulk?'is-bulk-day':''}" x="${c.x}" y="${c.y}" width="10" height="10" rx="2.5" ${drill}><title>${c.date} · ${e(titles || `${c.count} ${t('filmCount')}`)}</title></rect>`;
       }).join('')+
     `</svg></div>`+
     `<div class="heatmap-footer">`+
       `<div id="heatmap-live-preview" class="heatmap-live-preview" aria-live="polite"><span class="heatmap-preview-dot" aria-hidden="true"></span><span class="heatmap-preview-text">${e(t('statsHeatmapHint'))}</span></div>`+
       `<div class="heatmap-legend" aria-hidden="true"><span>${e(t('statsQuiet'))}</span><i class="heatmap-swatch heatmap-lvl-0"></i><i class="heatmap-swatch heatmap-lvl-1"></i><i class="heatmap-swatch heatmap-lvl-2"></i><i class="heatmap-swatch heatmap-lvl-3"></i><i class="heatmap-swatch heatmap-lvl-4"></i><span>${e(t('statsMarathon'))}</span></div>`+
     `</div>`+
+    undatedNote+
+    bulkGuard+
   `</section>`;
 }
 
@@ -215,10 +240,43 @@ function renderStudiosList(studios,studioVisuals,{e,t,image,emptyText}){
   }).join('')}</div>`;
 }
 
-export function createStatsPage({state,store,t,e,image,toast,openMovie,setPageBackdrop,pickLivingBackdrop,resolveLibraryWorkspace,mergeSampleMeta,catalog}){
-  let selectedYear=new Date().getFullYear();
+export function createStatsPage({state,store,t,e,image,toast,queueSync,openMovie,setPageBackdrop,pickLivingBackdrop,resolveLibraryWorkspace,mergeSampleMeta,catalog,loadCustomShelves,loadShowcaseBadges,toggleShowcaseBadge,loadSocialBadgeStats}){
+  let selectedYear='all';
+  let activeAchFilter='all';
   let lastStats=null;
   let lastExtras=null;
+  let lastAchievements=null;
+  let lastPinnedIds=[];
+  let lastIsSample=false;
+
+  function loadDismissedBulkDates(owner){
+    try{
+      const raw=localStorage.getItem('mml_bulk_dismissed_'+owner);
+      const arr=raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr.filter(x=>typeof x==='string') : []);
+    }catch{return new Set();}
+  }
+  function saveDismissedBulkDate(owner,dateStr){
+    try{
+      const set=loadDismissedBulkDates(owner);
+      set.add(dateStr);
+      localStorage.setItem('mml_bulk_dismissed_'+owner,JSON.stringify([...set].slice(-40)));
+    }catch{}
+  }
+  async function clearDateFromHeatmap(dateStr){
+    if(!dateStr || lastIsSample)return 0;
+    const owner=state.owner;
+    const work=await store.read(owner);
+    const matching=Object.values(work.entries || {}).filter(x=>x?.data && !x.data.deleted_at && x.data.status==='Watched' && x.data.watched_date===dateStr);
+    if(!matching.length)return 0;
+    for(const item of matching){
+      await store.edit(owner,item.key,{watched_date:null});
+    }
+    queueSync?.();
+    toast(t('bulkDayClearedToast').replace('{count}',String(matching.length)));
+    await statsPage(state.view);
+    return matching.length;
+  }
 
   async function computeCurrentStats(){
     const owner=state.owner;
@@ -229,9 +287,38 @@ export function createStatsPage({state,store,t,e,image,toast,openMovie,setPageBa
     const keys=libraryMetadataKeys(active,state.lang);
     const rawMeta=keys.length ? await store.metadataBatch(keys) : {};
     const meta=isSample && mergeSampleMeta ? mergeSampleMeta(rawMeta,state.lang) : rawMeta;
-    const stats=computeCinemaStats(active,meta,{lang:state.lang,year:selectedYear,titleMode:state.titleMode || 'original'});
+    const stats=computeCinemaStats(active,meta,{
+      lang:state.lang,
+      year:selectedYear==='all' ? undefined : selectedYear,
+      scope:selectedYear==='all' ? 'all' : 'year',
+      titleMode:state.titleMode || 'original',
+    });
     const extras=buildWebStatsExtras(active,meta,stats,{lang:state.lang,titleMode:state.titleMode || 'original'});
-    return {owner,isSample,active,meta,stats,extras};
+    let customShelvesCount=0;
+    if(!isSample && loadCustomShelves){
+      try{
+        const sh=await loadCustomShelves(owner);
+        customShelvesCount=Array.isArray(sh) ? sh.length : 0;
+      }catch{}
+    }
+    let socialStats=null;
+    if(!isSample && loadSocialBadgeStats){
+      try{
+        socialStats=await loadSocialBadgeStats(owner);
+      }catch{}
+    }
+    const achievements=computeAchievements(active,meta,selectedYear==='all' ? stats : null,{
+      lang:state.lang,
+      customShelvesCount,
+      socialStats,
+    });
+    let pinnedIds=[];
+    if(!isSample && loadShowcaseBadges){
+      try{
+        pinnedIds=await loadShowcaseBadges(owner);
+      }catch{}
+    }
+    return {owner,isSample,active,meta,stats,extras,achievements,pinnedIds};
   }
 
   async function hydrateStatsSample(active,view){
@@ -266,6 +353,20 @@ export function createStatsPage({state,store,t,e,image,toast,openMovie,setPageBa
     if(eyEl)eyEl.textContent=t('statsInspectorEyebrow');
     if(titleEl)titleEl.textContent=heading || String(key || '');
     if(subEl)subEl.textContent=`${films.length} ${t('filmCount')}`;
+    const headerBox=dlg.querySelector('.stats-drilldown-header > div');
+    dlg.querySelector('.drilldown-clear-date-btn')?.remove();
+    if(headerBox && group==='by_date' && !lastIsSample && films.length>=2){
+      const clearBtn=document.createElement('button');
+      clearBtn.type='button';
+      clearBtn.className='quiet drilldown-clear-date-btn';
+      clearBtn.textContent='🗂 '+t('bulkDayClearBtn');
+      clearBtn.addEventListener('click',async()=>{
+        clearBtn.disabled=true;
+        dlg.close();
+        await clearDateFromHeatmap(String(key || ''));
+      });
+      headerBox.append(clearBtn);
+    }
     gridEl.replaceChildren();
     if(!films.length){
       const p=document.createElement('p');
@@ -345,21 +446,40 @@ export function createStatsPage({state,store,t,e,image,toast,openMovie,setPageBa
   }
 
   async function statsPage(view,{skipHydrate=false}={}){
-    const {owner,isSample,active,meta,stats,extras}=await computeCurrentStats();
+    const {owner,isSample,active,meta,stats,extras,achievements,pinnedIds}=await computeCurrentStats();
     if(view!==state.view || owner!==state.owner)return;
     lastStats=stats;
     lastExtras=extras;
-    selectedYear=stats.year;
+    lastAchievements=achievements;
+    lastPinnedIds=pinnedIds;
+    lastIsSample=isSample;
+    const dismissedBulk=loadDismissedBulkDates(owner);
+    const isAllScope=selectedYear==='all';
+    if(!isAllScope)selectedYear=stats.year;
 
     const living=pickLivingBackdrop ? pickLivingBackdrop(active,meta,state.lang) : null;
     if(setPageBackdrop)setPageBackdrop(living?.url || null,{ambient:true});
 
     const {totals,overview,records}=stats;
+    const libraryTotal=stats.libraryTotal ?? totals.total;
     const main=document.querySelector('#main');
 
-    if(totals.total===0){
+    if(libraryTotal===0){
       main.innerHTML=`<div class="page-head"><div class="eyebrow"><span class="dot"></span>${t('statsEyebrow')}</div><h1>${t('statsTitle')}</h1><p>${t('statsIntro')}</p></div>`+
         `<div class="empty"><h2>${t('statsEmptyTitle')}</h2><p>${t('statsEmptyP')}</p><div class="actions center-actions"><a class="button" href="/discover" data-route>${t('browse')} →</a><button class="button secondary" data-action="external-import">${t('importExternal')}</button>${state.owner==='guest'?`<button type="button" class="quiet accent-link" data-action="preview-sample">✦ ${t('previewSampleStatsLink')}</button>`:''}</div></div><div class="section"></div>`;
+      return;
+    }
+
+    const yearSwitcher=
+      `<nav class="stats-year-switcher" aria-label="${e(t('statsSelectYear'))}">`+
+        `<button type="button" class="stats-year-pill ${isAllScope?'is-active':''}" data-stats-year="all" aria-pressed="${isAllScope}">${e(t('statsAllTime'))}</button>`+
+        stats.availableYears.slice(0,6).map(y=>`<button type="button" class="stats-year-pill ${!isAllScope && y===stats.year?'is-active':''}" data-stats-year="${y}" aria-pressed="${!isAllScope && y===stats.year}">${y}</button>`).join('')+
+      `</nav>`;
+
+    if(!isAllScope && totals.total===0){
+      main.innerHTML=
+        `<div class="page-head ${isSample?'library-hero-glass is-sample-hero':''}"><div class="eyebrow">${isSample ? `<span class="sample-pill-badge">✦ ${e(t('sampleStatsBadge'))}</span>` : `<span class="dot"></span>${t('statsEyebrow')}`}</div><div class="stats-title-row"><div><h1>${isSample ? t('sampleStatsTitle') : t('statsTitle')}</h1><p>${isSample ? t('sampleStatsP') : t('statsIntro')}</p></div>${yearSwitcher}</div><div class="stats-head-actions"><a class="text-link" href="/library" data-route>← ${isSample ? t('sampleLibraryBadge') : t('library')}</a></div></div>`+
+        `<div class="empty"><h2>${e(t('statsEmptyYearTitle').replace('{year}',String(stats.year)))}</h2><p>${e(t('statsEmptyYearP').replace('{year}',String(stats.year)))}</p><div class="actions center-actions"><button type="button" class="button" data-stats-year="all">← ${e(t('statsBackToAll'))}</button></div></div><div class="section"></div>`;
       return;
     }
 
@@ -369,10 +489,6 @@ export function createStatsPage({state,store,t,e,image,toast,openMovie,setPageBa
     const weekdayItems=stats.weekdays.map((w,i)=>({...w,label:weekdaysLabels[i] || String(w.day)}));
     const runtimeItems=stats.runtimeBuckets.map(b=>({...b,label:t('statsRuntime_'+b.key)}));
     const decadeItems=stats.decades.map(d=>({...d,label:formatDecadeLabel(d.decade,state.lang)}));
-
-    const yearSwitcher=stats.availableYears.length>0
-      ? `<nav class="stats-year-switcher" aria-label="${e(t('statsSelectYear'))}">${stats.availableYears.slice(0,6).map(y=>`<button type="button" class="stats-year-pill ${y===stats.year?'is-active':''}" data-stats-year="${y}" aria-pressed="${y===stats.year}">${y}</button>`).join('')}</nav>`
-      : '';
 
     const insightChips=[];
     if(overview.topDecade)insightChips.push(`<span class="stats-insight-chip">${e(t('statsPeakEra').replace('{era}',formatDecadeLabel(overview.topDecade,state.lang)))}</span>`);
@@ -412,7 +528,9 @@ export function createStatsPage({state,store,t,e,image,toast,openMovie,setPageBa
       {value:totals.watched.toLocaleString(),label:t('statsWatched'),sub:`${totals.total} ${t('filmCount')}`},
       {value:totals.avgRating!==null ? `★ ${totals.avgRating}` : '—',label:t('statsAvgRating'),sub:overview.medianRating!==null ? `${totals.rated} ${t('statsRatedCount')} · ${t('statsMedianShort')} ${overview.medianRating}` : `${totals.rated} ${t('statsRatedCount')}`,gold:true},
       {value:totals.favorites.toLocaleString(),label:t('statsFavorites'),sub:`${overview.favoriteRate}% · ${totals.withNotes} ${t('statsNotesCount')}`,rose:true},
-      {value:totals.watchedThisYear.toLocaleString(),label:`${stats.year} · ${t('statsThisYear')}`,sub:`${totals.watchlist} ${t('statsWatchlist')}`},
+      isAllScope
+        ? {value:(totals.datedWatched ?? 0).toLocaleString(),label:t('statsDatedLogs'),sub:totals.undatedWatched>0 ? `${totals.undatedWatched} ${t('statsUndatedShort')} · ${totals.watchlist} ${t('statsWatchlist')}` : `${totals.watchlist} ${t('statsWatchlist')}`}
+        : {value:totals.watchedThisYear.toLocaleString(),label:`${stats.year} · ${t('statsThisYear')}`,sub:`${totals.rated} ${t('statsRatedCount')}`},
       {value:formatWatchTime(totals.totalMinutes,t),label:t('statsWatchTime'),sub:totals.runtimeCount ? `${totals.runtimeCount} ${t('filmCount')}` : t('statsRuntimePending'),wide:true},
     ];
 
@@ -469,9 +587,9 @@ export function createStatsPage({state,store,t,e,image,toast,openMovie,setPageBa
       `<section class="stats-kpis" aria-label="${t('stats')}">${kpis.map(k=>`<div class="stat stats-kpi ${k.wide?'stats-kpi-wide':''} ${k.gold?'stats-kpi-gold':''} ${k.rose?'stats-kpi-rose':''}"><strong class="${k.gold?'gold-text':''}">${e(k.value)}</strong><span>${e(k.label)}</span><small>${e(k.sub)}</small></div>`).join('')}</section>`+
       recordsMarkup+
       chapter('01',t('statsChapter1Eyebrow'),t('statsChapter1Title'))+
-      renderWatchHeatmap(stats.watchHeatmap,extras.heatmapTitles,months,weekdaysLabels,{e,t,year:stats.year})+
+      renderWatchHeatmap(stats.watchHeatmap,extras.heatmapTitles,months,weekdaysLabels,{e,t,year:stats.year,isSample,dismissedDates:dismissedBulk})+
       `<section class="stats-grid">`+
-        `<article class="stats-panel"><div class="stats-panel-head"><div><h2>${stats.year} · ${t('statsMonthlyTitle')}</h2><p>${e(peakMonthSub)}</p></div></div>${renderMonthlyWave(extras.monthlyWave,monthlyItems,{e,t,year:stats.year})}</article>`+
+        `<article class="stats-panel"><div class="stats-panel-head"><div><h2>${isAllScope ? e(t('statsAllTime')) : stats.year} · ${t('statsMonthlyTitle')}</h2><p>${e(peakMonthSub)}</p></div></div>${renderMonthlyWave(extras.monthlyWave,monthlyItems,{e,t,year:isAllScope ? t('statsAllTime') : stats.year})}</article>`+
         `<article class="stats-panel"><div class="stats-panel-head"><div><h2>${t('statsWeekdaysTitle')}</h2><p>${t('statsWeekdaysP')}</p></div></div>${renderWeekdayEqualizer(weekdayItems,{e,t})}</article>`+
       `</section>`+
       chapter('02',t('statsChapter2Eyebrow'),t('statsChapter2Title'))+
@@ -488,13 +606,59 @@ export function createStatsPage({state,store,t,e,image,toast,openMovie,setPageBa
       `</section>`+
       (stats.topStudios.length ? `<section class="stats-panel stats-full-panel"><div class="stats-panel-head"><div><h2>${t('statsStudiosTitle')}</h2><p>${t('statsStudiosP')}</p></div></div>${renderStudiosList(stats.topStudios,extras.studioVisuals,{e,t,image,emptyText:e(t('statsNoStudios'))})}</section>` : '')+
       highestMarkup+
+      chapter('04',t('statsChapter4Eyebrow'),t('statsChapter4Title'))+
+      renderAchievementsSection(achievements,{e,t,pinnedIds,activeFilter:activeAchFilter,isSample,signedIn:Boolean(state.user)})+
       `<div class="section"></div>`;
 
     wireHeatmapPreview();
+    if(location.hash==='#achievements'){
+      requestAnimationFrame(()=>document.getElementById('achievements')?.scrollIntoView({behavior:'smooth',block:'start'}));
+    }
     if(isSample && !skipHydrate)hydrateStatsSample(active,view);
   }
 
+  function refreshAchievementsSection(){
+    const el=document.getElementById('achievements');
+    if(!el || !lastAchievements)return;
+    el.outerHTML=renderAchievementsSection(lastAchievements,{e,t,pinnedIds:lastPinnedIds,activeFilter:activeAchFilter,isSample:lastIsSample,signedIn:Boolean(state.user)});
+  }
+
   statsPage.handleClick=async function(target){
+    const soundBtn=target.closest?.('[data-ach-sound-toggle]');
+    if(soundBtn){
+      toggleAchievementSound();
+      refreshAchievementsSection();
+      return true;
+    }
+    const achFilterBtn=target.closest?.('[data-ach-filter]');
+    if(achFilterBtn){
+      activeAchFilter=achFilterBtn.getAttribute('data-ach-filter') || 'all';
+      refreshAchievementsSection();
+      return true;
+    }
+    const achPinBtn=target.closest?.('[data-ach-pin]');
+    if(achPinBtn && !lastIsSample && toggleShowcaseBadge){
+      const id=achPinBtn.getAttribute('data-ach-pin');
+      if(id){
+        lastPinnedIds=await toggleShowcaseBadge(state.owner,id,lastAchievements);
+        refreshAchievementsSection();
+      }
+      return true;
+    }
+    const clearBulkBtn=target.closest?.('[data-bulk-clear-date]');
+    if(clearBulkBtn){
+      const d=clearBulkBtn.getAttribute('data-bulk-clear-date');
+      clearBulkBtn.disabled=true;
+      await clearDateFromHeatmap(d);
+      return true;
+    }
+    const dismissBulkBtn=target.closest?.('[data-bulk-dismiss-date]');
+    if(dismissBulkBtn){
+      const d=dismissBulkBtn.getAttribute('data-bulk-dismiss-date');
+      if(d)saveDismissedBulkDate(state.owner,d);
+      await statsPage(state.view);
+      return true;
+    }
     const drill=target.closest?.('[data-drill-group][data-drill-key]');
     if(drill){
       const group=drill.getAttribute('data-drill-group');
@@ -504,8 +668,15 @@ export function createStatsPage({state,store,t,e,image,toast,openMovie,setPageBa
       drill.blur?.();
       return true;
     }
-    if(target.dataset?.statsYear){
-      const y=Number(target.dataset.statsYear);
+    const yearBtn=target.closest?.('[data-stats-year]');
+    if(yearBtn){
+      const raw=yearBtn.dataset.statsYear;
+      if(raw==='all'){
+        selectedYear='all';
+        await statsPage(state.view);
+        return true;
+      }
+      const y=Number(raw);
       if(Number.isInteger(y) && y>=1800 && y<=2200){
         selectedYear=y;
         await statsPage(state.view);
@@ -513,7 +684,10 @@ export function createStatsPage({state,store,t,e,image,toast,openMovie,setPageBa
       return true;
     }
     if(target.dataset?.action==='stats-card'){
-      const current=lastStats && lastStats.year===selectedYear ? lastStats : (await computeCurrentStats()).stats;
+      const wantScope=selectedYear==='all' ? 'all' : 'year';
+      const current=lastStats && lastStats.scope===wantScope && (wantScope==='all' || lastStats.year===selectedYear)
+        ? lastStats
+        : (await computeCurrentStats()).stats;
       lastStats=current;
       openStatsCardDialog(current,{t,lang:state.lang,user:state.user,toast});
       return true;

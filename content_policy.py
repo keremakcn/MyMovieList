@@ -162,6 +162,54 @@ def review_text_allowed(value: str, *, max_length: int = 1000) -> bool:
     return ok
 
 
+def check_profile_bio(value: str, *, max_length: int = 160) -> tuple[bool, str, str]:
+    """Validate optional freeform profile bio (empty is allowed)."""
+    if value is None:
+        return True, "", ""
+    if not isinstance(value, str):
+        return False, "invalid_bio", ""
+    cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", value)
+    cleaned = unicodedata.normalize("NFC", " ".join(cleaned.split()))
+    if not cleaned:
+        return True, "", ""
+    if len(cleaned) > max_length:
+        return False, "too_long", cleaned
+    if _LINK_RE.search(cleaned):
+        return False, "links_not_allowed", cleaned
+    if _REPEAT_SPAM_RE.search(cleaned):
+        return False, "spam_not_allowed", cleaned
+    base = _normalize_tr_ascii(cleaned)
+    for variant in (base, base.translate(_LEET)):
+        token_str = re.sub(r"[^a-z0-9]+", " ", variant).strip()
+        for tok in token_str.split():
+            if tok in RED_LINE_TOKENS or _collapse_repeats(tok) in RED_LINE_TOKENS:
+                return False, "moderation_blocked", cleaned
+        compact = re.sub(r"[^a-z]+", "", variant)
+        collapsed = _collapse_repeats(compact)
+        for root in RED_LINE_ROOTS:
+            c_root = _collapse_repeats(root)
+            if root in compact or (len(c_root) >= 6 and c_root in collapsed):
+                return False, "moderation_blocked", cleaned
+        spaced = re.sub(r"\b([a-z])\s+(?=[a-z]\b)", r"\1", token_str)
+        for tok in spaced.split():
+            if tok in RED_LINE_TOKENS or _collapse_repeats(tok) in RED_LINE_TOKENS:
+                return False, "moderation_blocked", cleaned
+    return True, "", cleaned
+
+
+def require_clean_bio(value: str, *, max_length: int = 160) -> str:
+    ok, code, cleaned = check_profile_bio(value, max_length=max_length)
+    if ok:
+        return cleaned
+    messages = {
+        "too_long": f"Keep your bio under {max_length} characters.",
+        "links_not_allowed": "External links are not allowed in your bio.",
+        "spam_not_allowed": "Please avoid repeated-character spam.",
+        "moderation_blocked": "This text violates our community guidelines (hate speech, threats, or severe abuse).",
+    }
+    raise ValueError(messages.get(code, "Please enter a valid bio."))
+
+
 def require_clean_review(value: str, *, max_length: int = 1000) -> str:
     ok, code, cleaned = check_review_text(value, max_length=max_length)
     if ok:

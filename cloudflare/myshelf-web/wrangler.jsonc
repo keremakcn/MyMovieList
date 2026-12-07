@@ -6,6 +6,8 @@
   "preview_urls": false,
   "routes": [{"pattern":"myshelf.cloud/*","zone_name":"myshelf.cloud"}],
   "assets": {"directory":"public","binding":"ASSETS","run_worker_first":true},
+  "ai": {"binding":"AI"},
+  "triggers": {"crons":["0 3 * * *"]},
   "vars": {
     "SUPABASE_URL":"https://qiztpurcgtlfvvvjmpma.supabase.co",
     "SUPABASE_PUBLISHABLE_KEY":"sb_publishable_CrggFrsyba-HO49l-2Kvcw_ipOjBG4q"

@@ -9,13 +9,15 @@
             <div>
                 <p class="eyebrow">{{ t("YOUR WORKSPACE") }}</p>
                 <h1>{{ t("Settings") }}<span class="heading-dot">.</span></h1>
-                <p class="settings-hero-sub">{{ 'Dil, afiş tercihi, çevrimdışı depolama, bulut eşitlemesi ve içe aktarma ayarlarını buradan yönet.' if ui_language == 'tr' else 'Control language, title artwork, offline media caching, cloud sync, and imports from one place.' }}</p>
+                <p class="settings-hero-sub">{{ t('Control language, title artwork, profile visibility, cloud sync, and imports from one place.') }}</p>
             </div>
             <nav class="settings-jump-pills" aria-label="{{ t('Settings') }}">
                 <a href="#settings-account">{{ icon('profile', 14) }} {{ t('Account & sync') }}</a>
-                <a href="#settings-titles">{{ icon('film', 14) }} {{ 'Film Dili' if ui_language == 'tr' else 'Titles' }}</a>
-                <a href="#settings-offline">{{ icon('spark', 14) }} {{ 'Çevrimdışı' if ui_language == 'tr' else 'Offline' }}</a>
-                <a href="#external-import">{{ icon('upload', 14) }} {{ 'İçe Aktar' if ui_language == 'tr' else 'Import' }}</a>
+                <a href="#settings-privacy">{{ icon('eye', 14) }} {{ t('Visibility') }}</a>
+                <a href="#settings-notifications">{{ icon('bell', 14) }} {{ t('Notifications') }}</a>
+                <a href="#settings-titles">{{ icon('film', 14) }} {{ t('Titles') }}</a>
+                <a href="#settings-offline">{{ icon('spark', 14) }} {{ t('Offline') }}</a>
+                <a href="#external-import">{{ icon('upload', 14) }} {{ t('Import') }}</a>
             </nav>
         </header>
 
@@ -24,17 +26,254 @@
                 <div class="settings-card-head">
                     <span class="settings-card-ico">{{ icon('profile', 18) }}</span>
                     <div>
-                        <h2>{{ t('Account & sync') }}</h2>
-                        <p class="settings-card-sub">{{ t('A library on your device. An optional private copy in the cloud.') }}</p>
+                        <div class="offline-head-row">
+                            <h2>{{ t('Account & sync') }}</h2>
+                            <span class="sync-badge" data-cloud-label data-state="{{ account_status.state }}">{{ t(account_status.label) }}</span>
+                        </div>
+                        <p class="settings-card-sub">{{ account_status.email if account_status and account_status.signed_in and account_status.email else t('A library on your device. An optional private copy in the cloud.') }}</p>
                     </div>
                 </div>
-                <div class="settings-account-row">
-                    <span class="sync-badge" data-cloud-label data-state="{{ account_status.state }}">{{ t(account_status.label) }}</span>
-                    <a class="button-link" href="{{ url_for('accounts.settings') }}">{{ t('Account & sync') }} {{ icon('arrow', 14) }}</a>
-                </div>
+                {% if account_status and account_status.signed_in %}
+                    <form class="settings-toggle-form" action="{{ url_for('accounts.sync_settings') }}" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="/settings">
+                        <input type="hidden" name="consent" value="yes">
+                        <input type="hidden" name="enabled" value="{{ '0' if account_status.enabled else '1' }}">
+                        <div class="settings-toggle-copy">
+                            <strong>{{ t('Automatic cloud sync') }}</strong>
+                            <span>{{ t('On · Notes, ratings, and shelves sync across devices.') if account_status.enabled else t('Paused · Changes stay on this device only.') }}</span>
+                        </div>
+                        <button type="submit"
+                                class="cinema-switch{{ ' is-on' if account_status.enabled }}"
+                                role="switch"
+                                aria-checked="{{ 'true' if account_status.enabled else 'false' }}"
+                                aria-label="{{ t('Pause automatic cloud sync') if account_status.enabled else t('Enable automatic cloud sync') }}">
+                            <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                            <span class="cinema-switch-state">{{ t('On') if account_status.enabled else t('Off') }}</span>
+                        </button>
+                    </form>
+                    <div class="settings-account-row">
+                        <span class="settings-note">{{ account_status.pending }} {{ t('changes waiting to sync') }}</span>
+                        <a class="button-link" href="{{ url_for('accounts.settings') }}">{{ t('Account details') }} {{ icon('arrow', 14) }}</a>
+                    </div>
+                {% else %}
+                    <div class="settings-account-row">
+                        <span class="settings-note">{{ t('Sign in to enable cloud sync and profile sharing.') }}</span>
+                        <a class="button-link" href="{{ url_for('accounts.settings') }}">{{ t('Account & sync') }} {{ icon('arrow', 14) }}</a>
+                    </div>
+                {% endif %}
             </section>
 
-            <section class="form-card settings-card language-settings" id="settings-language" aria-labelledby="language-heading">
+            <section class="form-card settings-card" id="settings-privacy" aria-labelledby="privacy-visibility-heading">
+                {% set sh = account_status.sharing if account_status and account_status.sharing else {} %}
+                {% set is_pub = (sh.is_public or sh.pending == 'publish') and sh.pending != 'unpublish' %}
+                <div class="settings-card-head">
+                    <span class="settings-card-ico">{{ icon('eye' if is_pub else 'lock', 18) }}</span>
+                    <div>
+                        <div class="offline-head-row">
+                            <h2 id="privacy-visibility-heading">{{ t('Profile Visibility') }}</h2>
+                            {% if account_status and account_status.signed_in %}
+                                <span class="sync-badge" data-state="{{ 'synced' if is_pub else 'local' }}">{{ t('Public') if is_pub else t('Private') }}</span>
+                            {% endif %}
+                        </div>
+                        <p class="settings-card-sub">{{ t('Control whether your showcase appears in Social & Feed in one tap. Your private notes and full library always stay private.') }}</p>
+                    </div>
+                </div>
+                {% if account_status and account_status.signed_in %}
+                    <form class="settings-toggle-form" action="{{ url_for('accounts.sharing') }}" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="/settings">
+                        <input type="hidden" name="action" value="{{ 'unpublish' if is_pub else 'publish' }}">
+                        {% if not is_pub %}<input type="hidden" name="consent" value="1">{% endif %}
+                        <div class="settings-toggle-copy">
+                            <strong>{{ t('Public profile') }}</strong>
+                            <span>
+                                {% if is_pub %}
+                                    {{ t('On · Your chosen showcase and Feed posts are visible to others.') }}
+                                {% elif not account_status.enabled %}
+                                    {{ t('Turn on cloud sync first to make your profile public.') }}
+                                {% else %}
+                                    {{ t('Private · Only you can see your profile; hidden from Social.') }}
+                                {% endif %}
+                            </span>
+                        </div>
+                        <button type="submit"
+                                class="cinema-switch{{ ' is-on' if is_pub }}"
+                                role="switch"
+                                aria-checked="{{ 'true' if is_pub else 'false' }}"
+                                {% if (not sh.ready) or (not is_pub and not account_status.enabled) %}disabled{% endif %}
+                                aria-label="{{ t('Make profile private') if is_pub else t('Make profile public') }}">
+                            <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                            <span class="cinema-switch-state">{{ t('Public') if is_pub else t('Private') }}</span>
+                        </button>
+                    </form>
+                    <div class="settings-account-row">
+                        <a class="text-link" href="{{ url_for('accounts.account', flow='edit-showcase') }}">{{ t('Edit showcase') }} {{ icon('edit', 13) }}</a>
+                        {% if is_pub and sh.visitor_path %}
+                            <a class="button-link" href="{{ sh.visitor_path }}">{{ t('View as a visitor') }} {{ icon('arrow', 14) }}</a>
+                        {% else %}
+                            <a class="button-link" href="{{ url_for('accounts.account') }}#profile-sharing">{{ t('Sharing details') }} {{ icon('arrow', 14) }}</a>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <div class="settings-account-row">
+                        <span class="settings-note">{{ t('Your guest library is completely private and stays on this device.') }}</span>
+                        <a class="button-link" href="{{ url_for('accounts.account', flow='signin') }}">{{ t('Sign in') }} {{ icon('arrow', 14) }}</a>
+                    </div>
+                {% endif %}
+            </section>
+
+            <section class="form-card settings-card settings-span-2" id="settings-notifications" data-notif-settings aria-labelledby="notifications-heading">
+                <div class="settings-card-head">
+                    <span class="settings-card-ico">{{ icon('bell', 18) }}</span>
+                    <div>
+                        <h2 id="notifications-heading">{{ t('Notifications & Follow Bell') }}</h2>
+                        <p class="settings-card-sub">
+                            {% if is_android_app %}
+                                {{ t('Control phone push notifications for replies to your posts and manage your follow bell preferences.') }}
+                            {% else %}
+                                {{ t('Manage in-app notifications for replies to your posts and people you follow.') }}
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+                {% if account_status and account_status.signed_in %}
+                    <div class="notif-pref-stack">
+                        {% if is_android_app %}
+                            <div class="settings-toggle-form">
+                                <div class="settings-toggle-copy">
+                                    <strong>{{ t('Phone notification on replies to my posts') }}</strong>
+                                    <span>{{ t('Get an instant phone push notification when someone replies to your feed post or movie review.') }}</span>
+                                </div>
+                                <button type="button" class="cinema-switch is-on" role="switch" aria-checked="true" data-notif-pref="reply_push">
+                                    <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                                    <span class="cinema-switch-state" data-switch-label>{{ t('On') }}</span>
+                                </button>
+                            </div>
+                        {% endif %}
+                        <div class="settings-toggle-form">
+                            <div class="settings-toggle-copy">
+                                <strong>{{ t('In-app reply notifications') }}</strong>
+                                <span>{{ t('Show replies to your posts and reviews inside the notification bell.') }}</span>
+                            </div>
+                            <button type="button" class="cinema-switch is-on" role="switch" aria-checked="true" data-notif-pref="reply_in_app">
+                                <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                                <span class="cinema-switch-state" data-switch-label>{{ t('On') }}</span>
+                            </button>
+                        </div>
+                        <div class="settings-toggle-form">
+                            <div class="settings-toggle-copy">
+                                <strong>{{ t('Thread replies & @mentions') }}</strong>
+                                <span>{{ t('Notify when someone replies to a thread you joined or mentions your @username.') }}</span>
+                            </div>
+                            <button type="button" class="cinema-switch is-on" role="switch" aria-checked="true" data-notif-pref="thread_reply_in_app">
+                                <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                                <span class="cinema-switch-state" data-switch-label>{{ t('On') }}</span>
+                            </button>
+                        </div>
+                        <div class="settings-toggle-form">
+                            <div class="settings-toggle-copy">
+                                <strong>{{ t('Post & review likes (❤️)') }}</strong>
+                                <span>{{ t('Show in the notification bell when someone likes your post or review.') }}</span>
+                            </div>
+                            <button type="button" class="cinema-switch is-on" role="switch" aria-checked="true" data-notif-pref="like_in_app">
+                                <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                                <span class="cinema-switch-state" data-switch-label>{{ t('On') }}</span>
+                            </button>
+                        </div>
+                        <div class="settings-toggle-form">
+                            <div class="settings-toggle-copy">
+                                <strong>{{ t('New follower notifications') }}</strong>
+                                <span>{{ t('Notify inside the app when someone starts following you.') }}</span>
+                            </div>
+                            <button type="button" class="cinema-switch is-on" role="switch" aria-checked="true" data-notif-pref="follow_in_app">
+                                <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                                <span class="cinema-switch-state" data-switch-label>{{ t('On') }}</span>
+                            </button>
+                        </div>
+                        {% if is_android_app %}
+                            <div class="settings-toggle-form">
+                                <div class="settings-toggle-copy">
+                                    <strong>{{ t('Phone push on thread replies & @mentions') }}</strong>
+                                    <span>{{ t('Get a phone push when someone replies in a thread you joined or mentions you.') }}</span>
+                                </div>
+                                <button type="button" class="cinema-switch is-on" role="switch" aria-checked="true" data-notif-pref="thread_reply_push">
+                                    <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                                    <span class="cinema-switch-state" data-switch-label>{{ t('On') }}</span>
+                                </button>
+                            </div>
+                            <div class="settings-toggle-form">
+                                <div class="settings-toggle-copy">
+                                    <strong>{{ t('Phone push on likes (❤️)') }}</strong>
+                                    <span>{{ t('Get a phone push when someone likes your post or review.') }}</span>
+                                </div>
+                                <button type="button" class="cinema-switch is-on" role="switch" aria-checked="true" data-notif-pref="like_push">
+                                    <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                                    <span class="cinema-switch-state" data-switch-label>{{ t('On') }}</span>
+                                </button>
+                            </div>
+                            <div class="settings-toggle-form">
+                                <div class="settings-toggle-copy">
+                                    <strong>{{ t('Phone push on new followers') }}</strong>
+                                    <span>{{ t('Get a phone push when someone starts following you.') }}</span>
+                                </div>
+                                <button type="button" class="cinema-switch is-on" role="switch" aria-checked="true" data-notif-pref="follow_push">
+                                    <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                                    <span class="cinema-switch-state" data-switch-label>{{ t('On') }}</span>
+                                </button>
+                            </div>
+                            <div class="settings-account-row" data-android-push-row hidden>
+                                <span class="settings-note" data-android-push-status></span>
+                                <button type="button" class="button-link" data-android-push-enable>{{ t('Enable phone notifications') }}</button>
+                            </div>
+                        {% endif %}
+                        <div class="settings-toggle-form dm-policy-setting" data-dm-settings>
+                            <div class="settings-toggle-copy">
+                                <strong>{{ t('Direct Message (DM) privacy') }}</strong>
+                                <span>{{ t('Choose who can send you direct messages and film recommendations.') }}</span>
+                            </div>
+                            <div class="dm-policy-group" role="group" aria-label="{{ t('DM privacy') }}">
+                                <button type="button" class="dm-policy-btn is-active" data-dm-policy-choice="mutual" aria-pressed="true">{{ t('Mutuals') }}</button>
+                                <button type="button" class="dm-policy-btn" data-dm-policy-choice="everyone" aria-pressed="false">{{ t('Everyone') }}</button>
+                                <button type="button" class="dm-policy-btn" data-dm-policy-choice="off" aria-pressed="false">{{ t('Off') }}</button>
+                            </div>
+                        </div>
+                        {% if is_android_app %}
+                            <div class="settings-toggle-form">
+                                <div class="settings-toggle-copy">
+                                    <strong>{{ t('Phone notification on new direct messages') }}</strong>
+                                    <span>{{ t('Get a phone push notification when someone sends you a DM.') }}</span>
+                                </div>
+                                <button type="button" class="cinema-switch is-on" role="switch" aria-checked="true" data-dm-push-switch>
+                                    <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                                    <span class="cinema-switch-state" data-switch-label>{{ t('On') }}</span>
+                                </button>
+                            </div>
+                            <div class="settings-toggle-form">
+                                <div class="settings-toggle-copy">
+                                    <strong>{{ t('Phone push on DM reactions (❤️)') }}</strong>
+                                    <span>{{ t('Get a phone push when someone reacts to your DM with ❤️ or an emoji.') }}</span>
+                                </div>
+                                <button type="button" class="cinema-switch is-on" role="switch" aria-checked="true" data-notif-pref="dm_reaction_push">
+                                    <span class="cinema-switch-track" aria-hidden="true"><span class="cinema-switch-thumb"></span></span>
+                                    <span class="cinema-switch-state" data-switch-label>{{ t('On') }}</span>
+                                </button>
+                            </div>
+                        {% endif %}
+                        <div class="settings-account-row">
+                            <span class="settings-note" data-notif-pref-status aria-live="polite"></span>
+                            <a class="button-link" href="{{ url_for('accounts.account', view='follows') }}">{{ t('Manage following bells') }} {{ icon('arrow', 14) }}</a>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="settings-account-row">
+                        <span class="settings-note">{{ t('Sign in to enable follow bells and reply notifications.') }}</span>
+                        <a class="button-link" href="{{ url_for('accounts.account', flow='signin') }}">{{ t('Sign in') }} {{ icon('arrow', 14) }}</a>
+                    </div>
+                {% endif %}
+            </section>
+
+            <section class="form-card settings-card settings-span-2 language-settings" id="settings-language" aria-labelledby="language-heading">
                 <div class="settings-card-head">
                     <span class="settings-card-ico">{{ icon('settings', 18) }}</span>
                     <div>
@@ -46,11 +285,12 @@
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <label for="ui-language">{{ t('Interface language') }}</label>
                     <select id="ui-language" name="language" aria-describedby="language-help language-data-help">
-                        <option value="tr" lang="tr" {{ 'selected' if ui_language == 'tr' }}>Türkçe</option>
-                        <option value="en" lang="en" {{ 'selected' if ui_language == 'en' }}>English</option>
+                        {% for loc in supported_locales %}
+                            <option value="{{ loc.code }}" lang="{{ loc.code }}" {{ 'selected' if ui_language == loc.code }}>{{ loc.flag }} {{ loc.native }}</option>
+                        {% endfor %}
                     </select>
                     <p id="language-help" class="settings-note">{{ t('The computer language is used only on first launch. Your selection is remembered on this device.') }}</p>
-                    <p id="language-data-help" class="settings-note">{{ t('Turkish film titles and available synopses follow your language. Your notes, ratings and library order stay the same.') }}</p>
+                    <p id="language-data-help" class="settings-note">{{ t('Film titles and available synopses follow your language. Your notes, ratings and library order stay the same.') }}</p>
                     <button type="submit">{{ t('Save language') }}</button>
                 </form>
             </section>
@@ -60,8 +300,8 @@
                 <div class="settings-card-head">
                     <span class="settings-card-ico">{{ icon('film', 18) }}</span>
                     <div>
-                        <h2 id="title-language-heading">{{ 'Film Adı ve Afiş Dili' if ui_language == 'tr' else 'Film Title & Poster Language' }}</h2>
-                        <p class="settings-card-sub">{{ 'Yabancı filmlerin adlarını ve afişlerini orijinal dilinde mi yoksa Türkçe mi görmek istediğini seç.' if ui_language == 'tr' else 'Choose whether foreign films display their original title & poster or localized Turkish equivalents.' }}</p>
+                        <h2 id="title-language-heading">{{ t('Film Title & Poster Language') }}</h2>
+                        <p class="settings-card-sub">{{ t('Choose whether foreign films display their original title & poster or localized {language} equivalents.', language=locale_meta.native) }}</p>
                     </div>
                 </div>
                 <form class="title-lang-form" action="/settings/title-language" method="post">
@@ -74,29 +314,29 @@
                                 class="title-lang-card{{ ' is-selected' if active_title_lang == 'original' }}"
                                 aria-pressed="{{ 'true' if active_title_lang == 'original' else 'false' }}">
                             <div class="title-lang-card-top">
-                                <span class="title-lang-badge">{{ 'ORİJİNAL' if ui_language == 'tr' else 'ORIGINAL' }}</span>
+                                <span class="title-lang-badge">{{ t('ORIGINAL') }}</span>
                                 {% if active_title_lang == 'original' %}
-                                    <span class="title-lang-check">{{ icon('check', 13) }} {{ 'Seçili' if ui_language == 'tr' else 'Active' }}</span>
+                                    <span class="title-lang-check">{{ icon('check', 13) }} {{ t('Active') }}</span>
                                 {% endif %}
                             </div>
                             <div class="title-lang-preview" aria-hidden="true">
                                 <div class="title-lang-mini-poster is-original has-real-poster">
-                                    <img class="mini-poster-art" src="https://image.tmdb.org/t/p/w342/xlaY2zyzMfkhk0HSC5VUwzoZPU1.jpg" alt="" width="140" height="210" loading="lazy" decoding="async">
+                                    <img class="mini-poster-art" src="{{ locale_meta.pair1_orig_poster }}" alt="" width="140" height="210" loading="lazy" decoding="async">
                                     <span class="mini-poster-caption">
-                                        <span class="mini-poster-kicker">2010 · EN</span>
-                                        <span class="mini-poster-title">Inception</span>
+                                        <span class="mini-poster-kicker">{{ locale_meta.pair1_year }} · EN</span>
+                                        <span class="mini-poster-title">{{ locale_meta.pair1_orig }}</span>
                                     </span>
                                 </div>
                                 <div class="title-lang-mini-poster is-original has-real-poster">
-                                    <img class="mini-poster-art" src="https://image.tmdb.org/t/p/w342/vQWk5YBFWF4bZaofAbv0tShwBvQ.jpg" alt="" width="140" height="210" loading="lazy" decoding="async">
+                                    <img class="mini-poster-art" src="{{ locale_meta.pair2_orig_poster }}" alt="" width="140" height="210" loading="lazy" decoding="async">
                                     <span class="mini-poster-caption">
-                                        <span class="mini-poster-kicker">1994 · EN</span>
-                                        <span class="mini-poster-title">Pulp Fiction</span>
+                                        <span class="mini-poster-kicker">{{ locale_meta.pair2_year }} · EN</span>
+                                        <span class="mini-poster-title">{{ locale_meta.pair2_orig }}</span>
                                     </span>
                                 </div>
                             </div>
-                            <strong class="title-lang-title">Inception / Pulp Fiction — {{ 'Orijinal ad ve afiş' if ui_language == 'tr' else 'Original title & poster' }}</strong>
-                            <span class="title-lang-desc">{{ 'Yabancı filmler orijinal adı ve orijinal afişiyle kalır; Dağ II gibi Türk filmleri her zaman Türkçe görünür.' if ui_language == 'tr' else 'Foreign films keep their original title & original poster; Turkish films like Dağ II always stay Turkish.' }}</span>
+                            <strong class="title-lang-title">{{ locale_meta.pair1_orig }} / {{ locale_meta.pair2_orig }} — {{ t('Original title & poster') }}</strong>
+                            <span class="title-lang-desc">{{ t('Foreign films keep their original title & original poster; local films like {classic} always keep their original title.', classic=locale_meta.native_classic) }}</span>
                         </button>
                         <button type="submit"
                                 name="mode"
@@ -104,29 +344,29 @@
                                 class="title-lang-card{{ ' is-selected' if active_title_lang == 'localized' }}"
                                 aria-pressed="{{ 'true' if active_title_lang == 'localized' else 'false' }}">
                             <div class="title-lang-card-top">
-                                <span class="title-lang-badge">{{ 'TÜRKÇE' if ui_language == 'tr' else 'TURKISH' }}</span>
+                                <span class="title-lang-badge">{{ locale_meta.native|upper if ui_language != 'en' else t('LOCALIZED') }}</span>
                                 {% if active_title_lang == 'localized' %}
-                                    <span class="title-lang-check">{{ icon('check', 13) }} {{ 'Seçili' if ui_language == 'tr' else 'Active' }}</span>
+                                    <span class="title-lang-check">{{ icon('check', 13) }} {{ t('Active') }}</span>
                                 {% endif %}
                             </div>
                             <div class="title-lang-preview" aria-hidden="true">
                                 <div class="title-lang-mini-poster is-localized has-real-poster">
-                                    <img class="mini-poster-art" src="https://image.tmdb.org/t/p/w342/xn0Kcg4e6p0mLxVS3nAWhNmW2Ni.jpg" alt="" width="140" height="210" loading="lazy" decoding="async">
+                                    <img class="mini-poster-art" src="{{ locale_meta.pair1_loc_poster }}" alt="" width="140" height="210" loading="lazy" decoding="async">
                                     <span class="mini-poster-caption">
-                                        <span class="mini-poster-kicker">2010 · TR</span>
-                                        <span class="mini-poster-title">Başlangıç</span>
+                                        <span class="mini-poster-kicker">{{ locale_meta.pair1_year }} · {{ locale_meta.short }}</span>
+                                        <span class="mini-poster-title">{{ locale_meta.pair1_loc }}</span>
                                     </span>
                                 </div>
                                 <div class="title-lang-mini-poster is-localized has-real-poster">
-                                    <img class="mini-poster-art" src="https://image.tmdb.org/t/p/w342/AgY33Wtg4737MhYopJSFyKWhKsO.jpg" alt="" width="140" height="210" loading="lazy" decoding="async">
+                                    <img class="mini-poster-art" src="{{ locale_meta.pair2_loc_poster }}" alt="" width="140" height="210" loading="lazy" decoding="async">
                                     <span class="mini-poster-caption">
-                                        <span class="mini-poster-kicker">1994 · TR</span>
-                                        <span class="mini-poster-title">Ucuz Roman</span>
+                                        <span class="mini-poster-kicker">{{ locale_meta.pair2_year }} · {{ locale_meta.short }}</span>
+                                        <span class="mini-poster-title">{{ locale_meta.pair2_loc }}</span>
                                     </span>
                                 </div>
                             </div>
-                            <strong class="title-lang-title">Başlangıç / Ucuz Roman — {{ 'Türkçe ad ve afiş' if ui_language == 'tr' else 'Turkish title & poster' }}</strong>
-                            <span class="title-lang-desc">{{ 'Tüm filmler Türkçe adı ve Türkçe afişiyle gösterilir.' if ui_language == 'tr' else 'All films show their Turkish title & Turkish poster.' }}</span>
+                            <strong class="title-lang-title">{{ locale_meta.pair1_loc }} / {{ locale_meta.pair2_loc }} — {{ t('{language} title & poster', language=locale_meta.native) }}</strong>
+                            <span class="title-lang-desc">{{ t('All films show their {language} title & localized poster when available.', language=locale_meta.native) }}</span>
                         </button>
                     </div>
                 </form>
@@ -137,10 +377,10 @@
                     <span class="settings-card-ico">{{ icon('spark', 18) }}</span>
                     <div>
                         <div class="offline-head-row">
-                            <h2 id="offline-media-heading">{{ 'Çevrimdışı Afiş ve Görsel Önbelleği' if ui_language == 'tr' else 'Offline Posters & Artwork Cache' }}</h2>
-                            <span class="sync-badge" data-state="synced">{{ 'Otomatik aktif' if ui_language == 'tr' else 'Auto-caching on' }}</span>
+                            <h2 id="offline-media-heading">{{ t('Offline Posters & Artwork Cache') }}</h2>
+                            <span class="sync-badge" data-state="synced">{{ t('Auto-caching on') }}</span>
                         </div>
-                        <p class="settings-card-sub">{{ 'Kütüphanene eklediğin her filmin afişi ve 3D Raf / Günlük arka plan görseli arka planda otomatik olarak bu cihaza indirilir; internet yokken bile kütüphanene tam hızda erişebilirsin.' if ui_language == 'tr' else 'Posters and 3D Shelf / Editorial backdrops for every film in your library download automatically in the background so your collection opens instantly even offline.' }}</p>
+                        <p class="settings-card-sub">{{ t('Posters and 3D Shelf / Editorial backdrops for every film in your library download automatically in the background so your collection opens instantly even offline.') }}</p>
                     </div>
                 </div>
                 {% if offline_media %}
@@ -148,15 +388,15 @@
                     {% set cached_slots = offline_media.posters_cached + offline_media.backdrops_cached %}
                     <div class="offline-media-metrics">
                         <div class="offline-media-pill">
-                            <span>{{ 'Önbellekli afiş' if ui_language == 'tr' else 'Cached posters' }}</span>
+                            <span>{{ t('Cached posters') }}</span>
                             <strong>{{ offline_media.posters_cached }} / {{ offline_media.total_tmdb }}</strong>
                         </div>
                         <div class="offline-media-pill">
-                            <span>{{ 'Önbellekli arka plan' if ui_language == 'tr' else 'Cached backdrops' }}</span>
+                            <span>{{ t('Cached backdrops') }}</span>
                             <strong>{{ offline_media.backdrops_cached }} / {{ offline_media.total_tmdb }}</strong>
                         </div>
                         <div class="offline-media-pill">
-                            <span>{{ 'Disk kullanımı' if ui_language == 'tr' else 'Disk space' }}</span>
+                            <span>{{ t('Disk space') }}</span>
                             <strong>{{ offline_media.size_mb }} MB</strong>
                         </div>
                     </div>
@@ -164,7 +404,7 @@
                 {% endif %}
                 <form action="/settings/cache-media" method="post" class="offline-media-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="secondary-button">{{ 'Eksikleri şimdi kontrol et' if ui_language == 'tr' else 'Check for missing artwork now' }}</button>
+                    <button type="submit" class="secondary-button">{{ t('Check for missing artwork now') }}</button>
                 </form>
             </section>
 
@@ -223,8 +463,8 @@
                     <div class="settings-card-head">
                         <span class="settings-card-ico">{{ icon('lock', 18) }}</span>
                         <div>
-                            <h2 id="blocked-users-heading">{{ 'Engellenen kullanıcılar' if ui_language == 'tr' else 'Blocked users' }}</h2>
-                            <p class="settings-card-sub">{{ 'Engellediğin kişilerin yorumları ve akış paylaşımları sana gösterilmez.' if ui_language == 'tr' else 'Reviews and feed posts from blocked accounts stay hidden everywhere.' }}</p>
+                            <h2 id="blocked-users-heading">{{ t('Blocked users') }}</h2>
+                            <p class="settings-card-sub">{{ t('Reviews and feed posts from blocked accounts stay hidden everywhere.') }}</p>
                         </div>
                     </div>
                     <div id="blocked-users-mount" data-blocked-users></div>
@@ -240,6 +480,14 @@
                     </div>
                 </div>
                 <p class="settings-note">{{ t("Discovery needs an internet connection. If the service is unavailable, your saved library and downloaded posters remain accessible.") }}</p>
+                {% if include_welcome_tour %}
+                    <div class="settings-legal-links">
+                        <button type="button" class="secondary-button welcome-replay-btn" data-open-welcome-tour>
+                            {{ icon('spark', 15) }}
+                            <span>{{ t('Replay welcome tour') }}</span>
+                        </button>
+                    </div>
+                {% endif %}
             </section>
 
             <section class="form-card settings-card">
@@ -247,14 +495,15 @@
                     <span class="settings-card-ico">{{ icon('lock', 18) }}</span>
                     <div>
                         <h2>{{ t("Your library stays yours") }}</h2>
-                        <p class="settings-card-sub">{{ 'Gizlilik, yerel veri ve yasal belgeler.' if ui_language == 'tr' else 'Privacy, local ownership, and legal notices.' }}</p>
+                        <p class="settings-card-sub">{{ t('Privacy, local ownership, and legal notices.') }}</p>
                     </div>
                 </div>
                 <p class="settings-note">{{ t("Your notes, ratings, favorites and viewing history are stored on this device. They are not uploaded to the discovery service.") }}</p>
                 <p class="settings-note">{{ t("Removed films are kept in") }} <a href="/?status=trash">{{ t("Recently removed") }}</a>{{ t(", with their notes, ratings and original order. Database upgrades create a backup before changing the schema.") }}</p>
                 <div class="settings-legal-links">
-                    <a class="secondary-button" href="/terms">{{ 'Kullanım Şartları' if ui_language == 'tr' else 'Terms of Use' }}</a>
-                    <a class="secondary-button" href="/privacy">{{ 'Gizlilik & Çerezler' if ui_language == 'tr' else 'Privacy & Cookies' }}</a>
+                    <a class="secondary-button" href="/terms">{{ t('Terms of Use') }}</a>
+                    <a class="secondary-button" href="/privacy">{{ t('Privacy & Cookies') }}</a>
+                    <a class="secondary-button danger-outline-btn" href="{{ url_for('accounts.delete_account_page') }}">{{ t('Delete account') }}</a>
                 </div>
             </section>
         </div>

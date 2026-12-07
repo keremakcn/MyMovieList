@@ -10,6 +10,105 @@ from uuid import uuid4
 from flask import g, has_request_context
 
 
+MAX_SHELVES = 15
+
+# Distinctive genres come before broad catch-alls (like Drama) so auto-sorting
+# places multi-genre films (e.g. Interstellar: Adventure, Drama, Science Fiction)
+# into their signature category rather than dumping everything into Drama.
+SHELF_GENRE_PRIORITY = (
+    ("Animation", "Animasyon", ("animation", "animasyon")),
+    ("Documentary", "Belgesel", ("documentary", "belgesel")),
+    ("Horror", "Korku", ("horror", "korku")),
+    ("Science Fiction", "Bilim Kurgu", ("science fiction", "sci-fi", "scifi", "bilim kurgu", "bilim-kurgu")),
+    ("Fantasy", "Fantastik", ("fantasy", "fantastik")),
+    ("Western", "Western", ("western",)),
+    ("War", "Savaş", ("war", "savaş", "savas")),
+    ("Music", "Müzik", ("music", "müzik", "muzik", "musical", "müzikal")),
+    ("Romance", "Romantik", ("romance", "romantik")),
+    ("Mystery", "Gizem", ("mystery", "gizem")),
+    ("Crime", "Suç", ("crime", "suç", "suc")),
+    ("Comedy", "Komedi", ("comedy", "komedi")),
+    ("Action", "Aksiyon", ("action", "aksiyon")),
+    ("Thriller", "Gerilim", ("thriller", "gerilim")),
+    ("History", "Tarih", ("history", "tarih")),
+    ("Family", "Aile", ("family", "aile")),
+    ("Adventure", "Macera", ("adventure", "macera")),
+    ("Drama", "Dram", ("drama", "dram")),
+    ("TV Movie", "TV Filmi", ("tv movie", "tv filmi")),
+)
+
+_GENRE_SHELF_LABELS = {
+    "Animation": {"en": "Animation", "tr": "Animasyon", "es": "Animación", "de": "Animation", "pt": "Animação", "fr": "Animation", "it": "Animazione", "sv": "Animerat"},
+    "Documentary": {"en": "Documentary", "tr": "Belgesel", "es": "Documental", "de": "Dokumentarfilm", "pt": "Documentário", "fr": "Documentaire", "it": "Documentario", "sv": "Dokumentär"},
+    "Horror": {"en": "Horror", "tr": "Korku", "es": "Terror", "de": "Horror", "pt": "Terror", "fr": "Horreur", "it": "Horror", "sv": "Skräck"},
+    "Science Fiction": {"en": "Science Fiction", "tr": "Bilim Kurgu", "es": "Ciencia ficción", "de": "Science-Fiction", "pt": "Ficção científica", "fr": "Science-Fiction", "it": "Fantascienza", "sv": "Science fiction"},
+    "Fantasy": {"en": "Fantasy", "tr": "Fantastik", "es": "Fantasía", "de": "Fantasy", "pt": "Fantasia", "fr": "Fantastique", "it": "Fantasy", "sv": "Fantasy"},
+    "Western": {"en": "Western", "tr": "Western", "es": "Western", "de": "Western", "pt": "Faroeste", "fr": "Western", "it": "Western", "sv": "Västern"},
+    "War": {"en": "War", "tr": "Savaş", "es": "Bélica", "de": "Kriegsfilm", "pt": "Guerra", "fr": "Guerre", "it": "Guerra", "sv": "Krig"},
+    "Music": {"en": "Music", "tr": "Müzik", "es": "Música", "de": "Musik", "pt": "Música", "fr": "Musique", "it": "Musica", "sv": "Musik"},
+    "Romance": {"en": "Romance", "tr": "Romantik", "es": "Romance", "de": "Liebesfilm", "pt": "Romance", "fr": "Romance", "it": "Sentimentale", "sv": "Romantik"},
+    "Mystery": {"en": "Mystery", "tr": "Gizem", "es": "Misterio", "de": "Mystery", "pt": "Mistério", "fr": "Mystère", "it": "Mistero", "sv": "Mysterium"},
+    "Crime": {"en": "Crime", "tr": "Suç", "es": "Crimen", "de": "Krimi", "pt": "Crime", "fr": "Crime", "it": "Crime", "sv": "Kriminal"},
+    "Comedy": {"en": "Comedy", "tr": "Komedi", "es": "Comedia", "de": "Komödie", "pt": "Comédia", "fr": "Comédie", "it": "Commedia", "sv": "Komedi"},
+    "Action": {"en": "Action", "tr": "Aksiyon", "es": "Acción", "de": "Action", "pt": "Ação", "fr": "Action", "it": "Azione", "sv": "Action"},
+    "Thriller": {"en": "Thriller", "tr": "Gerilim", "es": "Suspense", "de": "Thriller", "pt": "Suspense", "fr": "Thriller", "it": "Thriller", "sv": "Thriller"},
+    "History": {"en": "History", "tr": "Tarih", "es": "Historia", "de": "Historie", "pt": "História", "fr": "Histoire", "it": "Storia", "sv": "Historia"},
+    "Family": {"en": "Family", "tr": "Aile", "es": "Familia", "de": "Familie", "pt": "Família", "fr": "Familial", "it": "Famiglia", "sv": "Familj"},
+    "Adventure": {"en": "Adventure", "tr": "Macera", "es": "Aventura", "de": "Abenteuer", "pt": "Aventura", "fr": "Aventure", "it": "Avventura", "sv": "Äventyr"},
+    "Drama": {"en": "Drama", "tr": "Dram", "es": "Drama", "de": "Drama", "pt": "Drama", "fr": "Drame", "it": "Drammatico", "sv": "Drama"},
+    "TV Movie": {"en": "TV Movie", "tr": "TV Filmi", "es": "Película de TV", "de": "TV-Film", "pt": "Cinema TV", "fr": "Téléfilm", "it": "Film per la TV", "sv": "TV-film"},
+}
+
+_GENRE_ALIAS_TO_KEY = {
+    alias: key
+    for key, _tr, aliases in SHELF_GENRE_PRIORITY
+    for alias in aliases
+}
+for _gkey, _gmap in _GENRE_SHELF_LABELS.items():
+    for _gval in _gmap.values():
+        _GENRE_ALIAS_TO_KEY.setdefault(" ".join(_gval.lower().split()), _gkey)
+
+_GENRE_KEY_TO_TR = {key: tr for key, tr, _aliases in SHELF_GENRE_PRIORITY}
+_GENRE_KEY_RANK = {key: idx for idx, (key, _tr, _aliases) in enumerate(SHELF_GENRE_PRIORITY)}
+
+
+class ShelfConflictError(ValueError):
+    """Raised when attempting to place films that already live on another shelf."""
+
+    def __init__(self, message, conflicts):
+        super().__init__(message)
+        self.conflicts = conflicts
+
+
+def parse_canonical_genres(genre_text):
+    """Extract ordered canonical English TMDB genre keys from a movie's genre string."""
+    if not genre_text:
+        return []
+    found = []
+    seen = set()
+    for part in str(genre_text).replace("/", ",").replace("·", ",").split(","):
+        norm = " ".join(part.strip().lower().split())
+        if not norm:
+            continue
+        key = _GENRE_ALIAS_TO_KEY.get(norm)
+        if key and key not in seen:
+            seen.add(key)
+            found.append(key)
+    return found
+
+
+def genre_shelf_label(key, locale="tr"):
+    labels = _GENRE_SHELF_LABELS.get(key)
+    if labels:
+        return labels.get(locale) or labels.get("en") or key
+    return _GENRE_KEY_TO_TR.get(key, key) if locale == "tr" else key
+
+
+def is_genre_shelf_name(name):
+    norm = " ".join(str(name or "").strip().lower().split())
+    return norm in _GENRE_ALIAS_TO_KEY
+
+
 def utcnow():
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
@@ -102,14 +201,15 @@ class Database:
             return con.execute(sql, params).rowcount
 
     def library_stats(self):
-        """One local summary for the selected library, excluding removed films."""
+        """One local summary for the selected library, excluding removed films from totals."""
         return self.query(
-            "SELECT COUNT(*) total, "
-            "COALESCE(SUM(status='Watchlist'),0) watchlist, "
-            "COALESCE(SUM(status='Watched'),0) watched, "
-            "COALESCE(SUM(favorite=1),0) favorites, "
-            "ROUND(AVG(rating),1) average "
-            "FROM movies WHERE deleted_at IS NULL"
+            "SELECT COALESCE(SUM(deleted_at IS NULL),0) total, "
+            "COALESCE(SUM(deleted_at IS NULL AND status='Watchlist'),0) watchlist, "
+            "COALESCE(SUM(deleted_at IS NULL AND status='Watched'),0) watched, "
+            "COALESCE(SUM(deleted_at IS NULL AND favorite=1),0) favorites, "
+            "ROUND(AVG(CASE WHEN deleted_at IS NULL THEN rating END),1) average, "
+            "COALESCE(SUM(deleted_at IS NOT NULL),0) trash "
+            "FROM movies"
         )[0]
 
     def profile_films(self):
@@ -230,6 +330,7 @@ class Database:
                 "order_key": "TEXT",
                 "sync_added_at": "TEXT",
                 "catalog_pending": "INTEGER NOT NULL DEFAULT 0",
+                "shelf_position": "INTEGER",
             }
             for column, kind in additions.items():
                 if column not in columns:
@@ -289,7 +390,22 @@ class Database:
             )
             con.execute("""CREATE TABLE IF NOT EXISTS shelves (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
-                position INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)""")
+                position INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'custom')""")
+            shelf_cols = {
+                row["name"]
+                for row in con.execute("PRAGMA table_info(shelves)").fetchall()
+            }
+            if "kind" not in shelf_cols:
+                con.execute(
+                    "ALTER TABLE shelves ADD COLUMN kind TEXT NOT NULL DEFAULT 'custom'"
+                )
+                for srow in con.execute("SELECT id, name FROM shelves").fetchall():
+                    if is_genre_shelf_name(srow["name"]):
+                        con.execute(
+                            "UPDATE shelves SET kind='genre' WHERE id=?",
+                            (srow["id"],),
+                        )
             con.execute("""CREATE TABLE IF NOT EXISTS shelf_movies (
                 shelf_id INTEGER NOT NULL REFERENCES shelves(id) ON DELETE CASCADE,
                 movie_id INTEGER NOT NULL REFERENCES movies(id) ON DELETE CASCADE,
@@ -450,7 +566,7 @@ class Database:
 
     def list_shelves(self):
         rows = self.query(
-            "SELECT id,name,position,created_at FROM shelves ORDER BY position ASC, id ASC"
+            "SELECT id,name,position,created_at,kind FROM shelves ORDER BY position ASC, id ASC"
         )
         if not rows:
             return []
@@ -465,10 +581,12 @@ class Database:
         result = []
         for row in rows:
             mids = by_shelf.get(row["id"], [])
+            kind = row["kind"] if row["kind"] in ("genre", "custom") else "custom"
             result.append(
                 {
                     "id": row["id"],
                     "name": row["name"],
+                    "kind": kind,
                     "position": row["position"],
                     "movie_ids": mids,
                     "count": len(mids),
@@ -482,20 +600,21 @@ class Database:
                 return item
         return None
 
-    def create_shelf(self, name):
+    def create_shelf(self, name, *, kind="custom"):
         clean = " ".join(str(name or "").split())
         if not 1 <= len(clean) <= 40:
             raise ValueError("Enter a shelf name (1–40 characters).")
+        safe_kind = "genre" if kind == "genre" else "custom"
         with self.connect(write=True) as con:
             total = con.execute("SELECT COUNT(*) n FROM shelves").fetchone()["n"]
-            if total >= 5:
-                raise ValueError("You can create up to 5 shelves.")
+            if total >= MAX_SHELVES:
+                raise ValueError(f"You can create up to {MAX_SHELVES} shelves.")
             max_pos = con.execute(
                 "SELECT COALESCE(MAX(position), -1) p FROM shelves"
             ).fetchone()["p"]
             cur = con.execute(
-                "INSERT INTO shelves(name, position, created_at) VALUES (?,?,?)",
-                (clean, max_pos + 1, utcnow()),
+                "INSERT INTO shelves(name, position, created_at, kind) VALUES (?,?,?,?)",
+                (clean, max_pos + 1, utcnow(), safe_kind),
             )
             shelf_id = cur.lastrowid
         return self.shelf(shelf_id)
@@ -517,7 +636,7 @@ class Database:
             changed = con.execute("DELETE FROM shelves WHERE id=?", (shelf_id,)).rowcount
             return bool(changed)
 
-    def set_shelf_movies(self, shelf_id, movie_ids):
+    def set_shelf_movies(self, shelf_id, movie_ids, *, move=False):
         unique_ids = []
         seen = set()
         for raw in movie_ids or ():
@@ -531,11 +650,12 @@ class Database:
                 if len(unique_ids) >= 500:
                     break
         with self.connect(write=True) as con:
-            exists = con.execute(
-                "SELECT 1 FROM shelves WHERE id=?", (shelf_id,)
+            shelf_row = con.execute(
+                "SELECT kind FROM shelves WHERE id=?", (shelf_id,)
             ).fetchone()
-            if not exists:
+            if not shelf_row:
                 raise ValueError("Shelf not found.")
+            is_genre_shelf = shelf_row["kind"] == "genre"
             valid_ids = []
             if unique_ids:
                 present = {
@@ -548,6 +668,41 @@ class Database:
                     ).fetchall()
                 }
                 valid_ids = [mid for mid in unique_ids if mid in present]
+            if valid_ids and is_genre_shelf:
+                placeholders = ",".join("?" for _ in valid_ids)
+                conflict_rows = con.execute(
+                    "SELECT sm.movie_id, sm.shelf_id, s.name AS shelf_name, m.title "
+                    "FROM shelf_movies sm "
+                    "JOIN shelves s ON s.id = sm.shelf_id "
+                    "JOIN movies m ON m.id = sm.movie_id "
+                    f"WHERE sm.shelf_id != ? AND s.kind = 'genre' AND sm.movie_id IN ({placeholders})",
+                    [shelf_id, *valid_ids],
+                ).fetchall()
+                if conflict_rows:
+                    if not move:
+                        conflicts = [
+                            {
+                                "movie_id": r["movie_id"],
+                                "shelf_id": r["shelf_id"],
+                                "shelf_name": r["shelf_name"],
+                                "title": r["title"],
+                            }
+                            for r in conflict_rows
+                        ]
+                        first = conflicts[0]
+                        raise ShelfConflictError(
+                            f"\"{first['title']}\" is already on \"{first['shelf_name']}\". Remove it there or move it first.",
+                            conflicts,
+                        )
+                    conflict_ids = list({r["movie_id"] for r in conflict_rows})
+                    c_ph = ",".join("?" for _ in conflict_ids)
+                    con.execute(
+                        "DELETE FROM shelf_movies "
+                        "WHERE shelf_id != ? "
+                        "AND shelf_id IN (SELECT id FROM shelves WHERE kind = 'genre') "
+                        f"AND movie_id IN ({c_ph})",
+                        [shelf_id, *conflict_ids],
+                    )
             con.execute("DELETE FROM shelf_movies WHERE shelf_id=?", (shelf_id,))
             if valid_ids:
                 con.executemany(
@@ -555,6 +710,178 @@ class Database:
                     [(shelf_id, mid, idx) for idx, mid in enumerate(valid_ids)],
                 )
         return self.shelf(shelf_id)
+
+    def _movie_genre_rows(self, con):
+        rows = con.execute(
+            "SELECT id, genre FROM movies WHERE deleted_at IS NULL "
+            "ORDER BY CASE WHEN shelf_position IS NOT NULL THEN 0 ELSE 1 END, "
+            "shelf_position ASC, order_key DESC, id DESC"
+        ).fetchall()
+        placed = {
+            r["movie_id"]
+            for r in con.execute(
+                "SELECT DISTINCT sm.movie_id FROM shelf_movies sm "
+                "JOIN shelves s ON s.id = sm.shelf_id WHERE s.kind = 'genre'"
+            ).fetchall()
+        }
+        return rows, placed
+
+    def genre_shelf_buckets(self, *, locale="tr"):
+        """Summarize library genres with unplaced film counts for category shelf creation."""
+        with self.connect() as con:
+            rows, placed = self._movie_genre_rows(con)
+        stats = {
+            key: {
+                "key": key,
+                "label": genre_shelf_label(key, locale),
+                "primary_unplaced": 0,
+                "matching_unplaced": 0,
+                "total_count": 0,
+                "already_placed": 0,
+            }
+            for key, _tr, _aliases in SHELF_GENRE_PRIORITY
+        }
+        unplaced_total = 0
+        for row in rows:
+            mid = row["id"]
+            keys = parse_canonical_genres(row["genre"])
+            is_placed = mid in placed
+            if not is_placed:
+                unplaced_total += 1
+            if not keys:
+                continue
+            primary = min(keys, key=lambda k: _GENRE_KEY_RANK[k])
+            for k in keys:
+                stats[k]["total_count"] += 1
+                if is_placed:
+                    stats[k]["already_placed"] += 1
+                else:
+                    stats[k]["matching_unplaced"] += 1
+            if not is_placed:
+                stats[primary]["primary_unplaced"] += 1
+        buckets = [item for item in stats.values() if item["total_count"] > 0]
+        buckets.sort(
+            key=lambda x: (
+                -x["primary_unplaced"],
+                -x["matching_unplaced"],
+                -x["total_count"],
+                _GENRE_KEY_RANK[x["key"]],
+            )
+        )
+        return {
+            "categories": buckets,
+            "unplaced_total": unplaced_total,
+            "placed_total": len(placed),
+        }
+
+    def create_category_shelves(self, genre_keys, *, locale="tr"):
+        """Create or populate exclusive genre shelves from unplaced library films (1 film = 1 shelf)."""
+        valid_keys = []
+        seen = set()
+        for raw in genre_keys or ():
+            text_val = " ".join(str(raw or "").strip().lower().split())
+            key = _GENRE_ALIAS_TO_KEY.get(text_val)
+            if not key:
+                for canonical, _tr, _aliases in SHELF_GENRE_PRIORITY:
+                    if canonical.lower() == text_val:
+                        key = canonical
+                        break
+            if key and key not in seen:
+                seen.add(key)
+                valid_keys.append(key)
+        if not valid_keys:
+            raise ValueError("Choose at least one genre.")
+
+        with self.connect(write=True) as con:
+            existing_shelves = con.execute(
+                "SELECT id, name, position FROM shelves ORDER BY position ASC, id ASC"
+            ).fetchall()
+            by_norm_name = {
+                " ".join(r["name"].lower().split()): r for r in existing_shelves
+            }
+            rows, placed = self._movie_genre_rows(con)
+
+            # Group unplaced movies exclusively across selected genres.
+            buckets = {k: [] for k in valid_keys}
+            selected_set = set(valid_keys)
+            single_mode = len(valid_keys) == 1
+            for row in rows:
+                mid = row["id"]
+                if mid in placed:
+                    continue
+                mkeys = [k for k in parse_canonical_genres(row["genre"]) if k in selected_set]
+                if not mkeys:
+                    continue
+                chosen = valid_keys[0] if single_mode else min(mkeys, key=lambda k: _GENRE_KEY_RANK[k])
+                buckets[chosen].append(mid)
+
+            # Only build shelves that actually receive movies (or the single chosen genre if user picked 1).
+            active_keys = [k for k in valid_keys if buckets[k]]
+            if not active_keys:
+                raise ValueError("All matching films are already placed on shelves.")
+
+            new_needed = sum(
+                1
+                for k in active_keys
+                if " ".join(genre_shelf_label(k, locale).lower().split()) not in by_norm_name
+            )
+            if len(existing_shelves) + new_needed > MAX_SHELVES:
+                raise ValueError(f"You can create up to {MAX_SHELVES} shelves.")
+
+            max_pos = max((r["position"] for r in existing_shelves), default=-1)
+            created_count = 0
+            assigned_count = 0
+            first_shelf_id = None
+            now_ts = utcnow()
+
+            # Sort active keys by movie count desc so largest genres appear first
+            active_keys.sort(key=lambda k: (-len(buckets[k]), _GENRE_KEY_RANK[k]))
+
+            for key in active_keys:
+                label = genre_shelf_label(key, locale)
+                norm = " ".join(label.lower().split())
+                existing = by_norm_name.get(norm)
+                if existing is not None:
+                    shelf_id = existing["id"]
+                    con.execute("UPDATE shelves SET kind='genre' WHERE id=?", (shelf_id,))
+                    start_pos = (
+                        con.execute(
+                            "SELECT COALESCE(MAX(position), -1) p FROM shelf_movies WHERE shelf_id=?",
+                            (shelf_id,),
+                        ).fetchone()["p"]
+                        + 1
+                    )
+                    current_count = con.execute(
+                        "SELECT COUNT(*) n FROM shelf_movies WHERE shelf_id=?",
+                        (shelf_id,),
+                    ).fetchone()["n"]
+                else:
+                    max_pos += 1
+                    cur = con.execute(
+                        "INSERT INTO shelves(name, position, created_at, kind) VALUES (?,?,?,?)",
+                        (label, max_pos, now_ts, "genre"),
+                    )
+                    shelf_id = cur.lastrowid
+                    start_pos = 0
+                    current_count = 0
+                    created_count += 1
+                if first_shelf_id is None:
+                    first_shelf_id = shelf_id
+                room = max(0, 500 - current_count)
+                to_add = buckets[key][:room]
+                if to_add:
+                    con.executemany(
+                        "INSERT OR IGNORE INTO shelf_movies(shelf_id, movie_id, position) VALUES (?,?,?)",
+                        [(shelf_id, mid, start_pos + i) for i, mid in enumerate(to_add)],
+                    )
+                    assigned_count += len(to_add)
+
+        return {
+            "created_count": created_count,
+            "assigned_count": assigned_count,
+            "first_shelf_id": first_shelf_id,
+            "shelves": self.list_shelves(),
+        }
 
     def reorder_shelves(self, shelf_ids):
         ordered = []
@@ -582,3 +909,43 @@ class Database:
                 [(idx, sid) for idx, sid in enumerate(final_order)],
             )
         return self.list_shelves()
+
+    def reorder_library_movies(self, movie_ids):
+        """Persist manual 3D shelf order without mutating immutable cloud order_key."""
+        ordered = []
+        seen = set()
+        for raw in movie_ids or ():
+            try:
+                mid = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if mid > 0 and mid not in seen:
+                seen.add(mid)
+                ordered.append(mid)
+                if len(ordered) >= 500:
+                    break
+        if len(ordered) < 2:
+            return []
+        with self.connect(write=True) as con:
+            current = [
+                r["id"]
+                for r in con.execute(
+                    "SELECT id FROM movies WHERE deleted_at IS NULL "
+                    "ORDER BY CASE WHEN shelf_position IS NOT NULL THEN 0 ELSE 1 END, "
+                    "shelf_position ASC, "
+                    "CASE WHEN favorite=1 THEN 1 WHEN status='Watched' THEN 2 ELSE 3 END, "
+                    "order_key DESC"
+                ).fetchall()
+            ]
+            current_set = set(current)
+            valid = [mid for mid in ordered if mid in current_set]
+            if len(valid) < 2:
+                return current
+            valid_set = set(valid)
+            it = iter(valid)
+            merged = [next(it) if mid in valid_set else mid for mid in current]
+            con.executemany(
+                "UPDATE movies SET shelf_position=? WHERE id=? AND deleted_at IS NULL",
+                [(idx, mid) for idx, mid in enumerate(merged)],
+            )
+            return merged

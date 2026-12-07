@@ -4,6 +4,7 @@ import json
 import unicodedata
 from uuid import uuid4
 
+from country_flags import normalize_country_code
 from personal_data import KEY
 
 AVATARS = (
@@ -104,6 +105,29 @@ def validate_profile(value):
     if not isinstance(avatar, str) or avatar not in AVATAR_IDS:
         raise ValueError("Choose one of the available avatars.")
     result = {"display_name": name, "avatar_id": avatar}
+    if "country_code" in value:
+        code = normalize_country_code(value["country_code"])
+        if code:
+            result["country_code"] = code
+    if "bio" in value:
+        raw_bio = value["bio"]
+        if raw_bio is None:
+            raw_bio = ""
+        if not isinstance(raw_bio, str):
+            raise TypeError("Keep your bio under 160 characters.")
+        bio = unicodedata.normalize(
+            "NFC",
+            " ".join(
+                "".join(
+                    " " if unicodedata.category(c).startswith("C") else c
+                    for c in raw_bio
+                ).split()
+            ),
+        )
+        if len(bio) > 160:
+            raise ValueError("Keep your bio under 160 characters.")
+        if bio:
+            result["bio"] = bio
     # Missing in older profiles: start empty, never infer picks from favorites.
     if "showcase" in value:
         result["showcase"] = validate_showcase(value["showcase"])
@@ -114,27 +138,27 @@ def remote_profile(metadata):
     value = metadata.get("mml_profile") if isinstance(metadata, dict) else None
     if not isinstance(value, dict):
         return dict(DEFAULT_PROFILE)
+    raw_avatar = value.get("avatar_id")
+    safe_avatar = (
+        raw_avatar
+        if isinstance(raw_avatar, str) and raw_avatar in AVATAR_IDS
+        else "cat-luna"
+    )
     # Future avatar IDs fall back locally, without rewriting the remote choice.
     try:
-        return validate_profile(
-            dict(
-                value,
-                avatar_id=value.get("avatar_id")
-                if value.get("avatar_id") in AVATAR_IDS
-                else "cat-luna",
-            )
-        )
+        return validate_profile(dict(value, avatar_id=safe_avatar))
     except (ValueError, TypeError):
         # Invalid showcase data must not discard an otherwise valid identity.
+        fallback = {
+            "display_name": value.get("display_name", ""),
+            "avatar_id": safe_avatar,
+        }
+        if isinstance(value.get("country_code"), str):
+            fallback["country_code"] = value["country_code"]
+        if isinstance(value.get("bio"), str) and len(value["bio"]) <= 160:
+            fallback["bio"] = value["bio"]
         try:
-            return validate_profile(
-                {
-                    "display_name": value.get("display_name", ""),
-                    "avatar_id": value.get("avatar_id")
-                    if value.get("avatar_id") in AVATAR_IDS
-                    else "cat-luna",
-                }
-            )
+            return validate_profile(fallback)
         except (ValueError, TypeError):
             return dict(DEFAULT_PROFILE)
 

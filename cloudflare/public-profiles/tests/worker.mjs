@@ -232,3 +232,25 @@ test('public profile UI files contain zero inline style attributes for strict CS
   assert.equal(/\bstyle\s*=|\.style\./i.test(content),false,`${file} must not use inline styles`);
  }
 });
+
+test('named profile hydrates anonymous follow_counts and fails open when RPC is unavailable',async()=>{
+ globalThis.fetch=async url=>{
+  if(url.includes('mml_public_profile_by_username'))return response({...sample(),username:'deniz'});
+  if(url.includes('mml_follow_status'))return response({username:'deniz',follower_count:254,following_count:1223});
+  return response({id:603,title:'The Matrix',release_date:'1999-03-31',poster_path:'/m.jpg'});
+ };
+ const okRes=await worker.fetch(request('/u/_api/deniz?language=tr'),env);
+ assert.equal(okRes.status,200);
+ const okBody=await okRes.json();
+ assert.deepEqual(okBody.follow_counts,{followers:254,following:1223});
+
+ globalThis.fetch=async url=>{
+  if(url.includes('mml_public_profile_by_username'))return response({...sample(),username:'deniz'});
+  if(url.includes('mml_follow_status'))return response({error:'setup_required'},503);
+  return response({id:603,title:'The Matrix',release_date:'1999-03-31',poster_path:'/m.jpg'});
+ };
+ const failOpen=await worker.fetch(request('/u/_api/deniz?language=tr'),env);
+ assert.equal(failOpen.status,200);
+ const foBody=await failOpen.json();
+ assert.equal(Object.hasOwn(foBody,'follow_counts'),false);
+});

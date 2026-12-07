@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Film Columnist">
+  <defs>
+    <linearGradient id="b-cl-rim" x1="18%" y1="4%" x2="81%" y2="97%">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".12" stop-color="#f5f8ff"/>
+      <stop offset=".25" stop-color="#cdd8ed"/>
+      <stop offset=".43" stop-color="#95a4c2"/>
+      <stop offset=".54" stop-color="#627190"/>
+      <stop offset=".63" stop-color="#d8e2f4"/>
+      <stop offset=".76" stop-color="#a4b2cc"/>
+      <stop offset="1" stop-color="#434f6b"/>
+    </linearGradient>
+    <linearGradient id="b-cl-cut" x1="0" y1="0" x2=".74" y2="1">
+      <stop stop-color="#354159"/>
+      <stop offset=".34" stop-color="#657693"/>
+      <stop offset=".58" stop-color="#a5b6d1"/>
+      <stop offset=".84" stop-color="#f5f8ff"/>
+      <stop offset="1" stop-color="#899bb9"/>
+    </linearGradient>
+    <radialGradient id="b-cl-well" cx=".46" cy=".3" r=".8">
+      <stop stop-color="#172138"/>
+      <stop offset=".64" stop-color="#0d1323"/>
+      <stop offset="1" stop-color="#080b15"/>
+    </radialGradient>
+    <radialGradient id="b-cl-glow" cx=".5" cy=".4" r=".52">
+      <stop stop-color="#e3eeff" stop-opacity=".42"/>
+      <stop offset=".52" stop-color="#96afd9" stop-opacity=".15"/>
+      <stop offset="1" stop-color="#4f6591" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b-cl-paper" x1=".15" y1="0" x2=".85" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".55" stop-color="#eef3fd"/>
+      <stop offset="1" stop-color="#bcc8df"/>
+    </linearGradient>
+    <linearGradient id="b-cl-body" x1=".1" y1="0" x2=".9" y2="1">
+      <stop stop-color="#4a5875"/>
+      <stop offset=".3" stop-color="#253048"/>
+      <stop offset=".7" stop-color="#151c2e"/>
+      <stop offset="1" stop-color="#0b0f1b"/>
+    </linearGradient>
+    <linearGradient id="b-cl-chrome" x1="0" y1="0" x2="1" y2=".15">
+      <stop stop-color="#667694"/>
+      <stop offset=".25" stop-color="#ffffff"/>
+      <stop offset=".5" stop-color="#bccae4"/>
+      <stop offset=".78" stop-color="#687896"/>
+      <stop offset="1" stop-color="#e8f0ff"/>
+    </linearGradient>
+    <linearGradient id="b-cl-gold" x1=".1" y1="0" x2=".86" y2="1">
+      <stop stop-color="#fff8d2"/>
+      <stop offset=".38" stop-color="#f5cf7a"/>
+      <stop offset=".78" stop-color="#bd802e"/>
+      <stop offset="1" stop-color="#7c4a15"/>
+    </linearGradient>
+    <clipPath id="b-cl-well-clip"><circle cx="80" cy="80" r="60"/></clipPath>
+    <g id="b-cl-notch">
+      <path d="M69 9.1H74L76 7.4H84L86 9.1H91L87 11H85L83 13.2H77L75 11H73Z" fill="#52617d"/>
+      <path d="M70 8.7H74L76 7H84L86 8.7H90M73.5 10.2H76L78 12H82L84 10.2H86.5" fill="none" stroke="#eef5ff" stroke-width=".7"/>
+      <path d="m80 6.8 4 3.5-4 4.3-4-4.3Z" fill="#e3ecfc"/>
+      <path d="m80 6.8 4 3.5-4 .4Z" fill="#a0b0ca"/>
+      <path d="m80 10.7 4-.4-4 4.3Z" fill="#54647f"/>
+    </g>
+    <g id="b-cl-tick" fill="none">
+      <path d="m77.5 9.6 1.3 4.2m2.4-4.2-1.3 4.2" stroke="#596a85" stroke-width="1.1"/>
+      <path d="m78.4 9.4 1.2 3.5m2.4-3.5-1.2 3.5" stroke="#eff5ff" stroke-width=".7"/>
+    </g>
+    <path id="b-cl-spark" d="M0-4 .8-.8 4 0 .8.8 0 4-.8.8-4 0-.8-.8Z"/>
+  </defs>
+  <circle cx="80" cy="80" r="74" fill="#404c64"/>
+  <circle cx="80" cy="79.8" r="73.3" fill="url(#b-cl-rim)"/>
+  <circle cx="80" cy="80" r="71.9" fill="none" stroke="#eef4ff" stroke-width=".65"/>
+  <circle cx="80" cy="80" r="66.5" fill="none" stroke="#53627d" stroke-width=".8"/>
+  <circle cx="80" cy="80" r="65.5" fill="none" stroke="#e0e9fa" stroke-width=".8"/>
+  <path d="M10.1 60.5A72.6 72.6 0 0 1 60.5 10.1" fill="none" stroke="#fff" stroke-width="1.35" stroke-linecap="round"/>
+  <use href="#b-cl-notch"/>
+  <use href="#b-cl-notch" transform="rotate(90 80 80)"/>
+  <use href="#b-cl-notch" transform="rotate(180 80 80)"/>
+  <use href="#b-cl-notch" transform="rotate(270 80 80)"/>
+  <use href="#b-cl-tick" transform="rotate(45 80 80)"/>
+  <use href="#b-cl-tick" transform="rotate(135 80 80)"/>
+  <use href="#b-cl-tick" transform="rotate(225 80 80)"/>
+  <use href="#b-cl-tick" transform="rotate(315 80 80)"/>
+  <circle cx="80" cy="80" r="64.3" fill="url(#b-cl-cut)"/>
+  <circle cx="80" cy="80" r="62.7" fill="#222c40"/>
+  <circle cx="80" cy="80" r="61.5" fill="none" stroke="#a3b3cd" stroke-width=".7" stroke-dasharray="7 1.3 .8 1.3"/>
+  <circle cx="80" cy="80" r="60" fill="url(#b-cl-well)"/>
+  <g clip-path="url(#b-cl-well-clip)">
+    <circle cx="80" cy="64" r="50" fill="url(#b-cl-glow)"/>
+    <ellipse cx="80" cy="121" rx="44" ry="7" fill="#05070e" opacity=".75"/>
+    <!-- Rising Manuscript Critique Sheet -->
+    <path d="M55 31 H105 V71 H55 Z" fill="url(#b-cl-paper)" stroke="#5b6d8d" stroke-width="1.2" stroke-linejoin="round"/>
+    <!-- Golden Critic Star & Typed Critique Lines on Page -->
+    <path d="m80 35.8 1.6 3.7 4 .4-3 2.6.9 3.9-3.5-2-3.5 2 .9-3.9-3-2.6 4-.4Z" fill="url(#b-cl-gold)" stroke="#684014" stroke-width=".6" stroke-linejoin="round"/>
+    <g stroke="#394a69" stroke-linecap="round">
+      <path d="M62 51.2 H98" stroke-width="2.1"/>
+      <path d="M62 57 H94" stroke-width="1.9"/>
+      <path d="M62 62.6 H87" stroke-width="1.9"/>
+    </g>
+    <!-- Carriage Return Lever (Left) -->
+    <path d="M40 69 L36 56 L47 54" fill="none" stroke="url(#b-cl-chrome)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="47.5" cy="54" r="2.2" fill="#ffffff"/>
+    <!-- Platen Roller Bar & Knobs -->
+    <rect x="43" y="65" width="74" height="9.5" rx="3.2" fill="#182133" stroke="#7d90b2" stroke-width="1.1"/>
+    <rect x="47" y="67.3" width="66" height="2" rx="1" fill="#8ca1c4" opacity=".45"/>
+    <rect x="36.5" y="66.5" width="7" height="6.5" rx="2" fill="url(#b-cl-chrome)" stroke="#3b4863" stroke-width=".9"/>
+    <rect x="116.5" y="66.5" width="7" height="6.5" rx="2" fill="url(#b-cl-chrome)" stroke="#3b4863" stroke-width=".9"/>
+    <!-- Paper Bail Chrome Rod -->
+    <path d="M51 67.5 H109" stroke="url(#b-cl-chrome)" stroke-width="2" stroke-linecap="round"/>
+    <rect x="61" y="65.2" width="4.5" height="4.6" rx="1" fill="#dce7fb"/>
+    <rect x="94.5" y="65.2" width="4.5" height="4.6" rx="1" fill="#dce7fb"/>
+    <!-- Sculpted Art-Deco Typewriter Chassis -->
+    <path d="M44 74 H116 L124 114 C124.5 117 122 120 118.5 120 H41.5 C38 120 35.5 117 36 114 Z" fill="url(#b-cl-body)" stroke="url(#b-cl-chrome)" stroke-width="1.9" stroke-linejoin="round"/>
+    <!-- Chrome Hood Trim & Ribbon Spool Covers -->
+    <path d="M45 76.5 H115" stroke="#ffffff" stroke-width="1.1" opacity=".82"/>
+    <path d="M47 83 H113" stroke="url(#b-cl-gold)" stroke-width="1.4" opacity=".88"/>
+    <!-- Recessed Keyboard Deck -->
+    <path d="M45 87 H115 L120 115 H40 Z" fill="#0d1323" stroke="#536586" stroke-width="1"/>
+    <!-- 3 Rows of Gleaming Round Silver Keys -->
+    <g fill="#e8f1ff" stroke="#4f6182" stroke-width=".85">
+      <!-- Row 1 (8 keys) -->
+      <circle cx="51" cy="92.5" r="3"/><circle cx="59.3" cy="92.5" r="3"/><circle cx="67.6" cy="92.5" r="3"/><circle cx="75.9" cy="92.5" r="3"/>
+      <circle cx="84.1" cy="92.5" r="3"/><circle cx="92.4" cy="92.5" r="3"/><circle cx="100.7" cy="92.5" r="3"/><circle cx="109" cy="92.5" r="3"/>
+      <!-- Row 2 (7 keys) -->
+      <circle cx="54.5" cy="100.2" r="3.1"/><circle cx="63" cy="100.2" r="3.1"/><circle cx="71.5" cy="100.2" r="3.1"/><circle cx="80" cy="100.2" r="3.1"/>
+      <circle cx="88.5" cy="100.2" r="3.1"/><circle cx="97" cy="100.2" r="3.1"/><circle cx="105.5" cy="100.2" r="3.1"/>
+    </g>
+    <!-- Golden Spacebar -->
+    <rect x="59" y="107" width="42" height="4.8" rx="2.4" fill="url(#b-cl-gold)" stroke="#5b3912" stroke-width=".85"/>
+    <path d="M62 108.4 H98" stroke="#fff9d8" stroke-width=".8" stroke-linecap="round"/>
+    <!-- Sparkle Glints -->
+    <g fill="#f4f8ff">
+      <use href="#b-cl-spark" transform="translate(46 42) scale(.85)"/>
+      <use href="#b-cl-spark" transform="translate(116 44) scale(.8)" fill="#ffeeb0"/>
+      <circle cx="111" cy="34" r="1"/>
+      <circle cx="48" cy="32" r=".9"/>
+    </g>
+  </g>
+</svg>

@@ -383,3 +383,22 @@ def test_paused_sync_still_checks_remote_privacy_without_publishing(sharing_app)
     cloud.run_once()
     assert library.sharing.view()["pending"] == "publish"
     assert not fake.sharing[A]["is_public"]
+
+
+def test_one_tap_publish_profile_api_for_social_feed(sharing_app):
+    app, fake = sharing_app
+    client, cloud, library, _mid = prepare(app)
+    assert not library.sharing.view()["is_public"]
+    # Requires explicit consent="1"
+    bad = post(client, "/api/account/publish-profile", consent="0")
+    assert bad.status_code == 422
+    assert not library.sharing.view()["is_public"]
+
+    # Explicit 1-tap consent publishes immediately for feed sharing
+    ok = post(client, "/api/account/publish-profile", consent="1")
+    assert ok.status_code == 200
+    body = ok.get_json()
+    assert body["ok"] is True and body["is_public"] is True
+    assert library.sharing.view()["is_public"] is True
+    assert fake.sharing[A]["is_public"] is True
+

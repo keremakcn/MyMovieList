@@ -6,7 +6,8 @@
         let timer;
         let busy = false;
         const setMessage = text => {
-            const message = document.querySelector('[data-google-message]');
+            const modalMsg = document.querySelector('#auth-modal-dialog[open] [data-auth-pane]:not([hidden]) [data-google-message]');
+            const message = modalMsg || document.querySelector('[data-google-message]');
             if (message) message.textContent = text;
             else if (text && typeof window.showToast === 'function') window.showToast(text);
         };
@@ -190,6 +191,16 @@
                 if (preview) preview.textContent = usernameInput.value.trim().toLowerCase() || preview.dataset.placeholder || '';
             });
         }
+        const bioInput = document.querySelector('[data-bio-input]');
+        if (bioInput && !bioInput.dataset.accBound) {
+            bioInput.dataset.accBound = '1';
+            const syncBioCount = () => {
+                const counter = document.querySelector('[data-bio-counter]');
+                if (counter) counter.textContent = `${bioInput.value.length} / 160`;
+            };
+            bioInput.addEventListener('input', syncBioCount);
+            syncBioCount();
+        }
         const editor = document.querySelector('[data-profile-editor], [data-showcase-editor]');
         if (editor) {
             const snapshot = () => JSON.stringify([...new FormData(editor)].filter(([name]) => name !== 'csrf_token'));
@@ -216,17 +227,177 @@
     }
     initPage();
     window.MovieListAccount = {init: initPage};
+
+    /* Web-Style Auth Modal (<dialog id="auth-modal-dialog">) — must bind even when signed out */
+    {
+        const getModal = () => document.getElementById('auth-modal-dialog');
+
+        function setModalPane(dlg, flow) {
+            const target = flow === 'signup' ? 'signup' : flow === 'recover' ? 'recover' : 'signin';
+            dlg.querySelectorAll('[data-auth-pane]').forEach(pane => {
+                const active = pane.dataset.authPane === target;
+                pane.hidden = !active;
+                const err = pane.querySelector('[data-auth-modal-error]');
+                if (err) { err.hidden = true; err.textContent = ''; }
+            });
+            const activePane = dlg.querySelector(`[data-auth-pane="${target}"]`);
+            const heading = activePane?.querySelector('.auth-modal-title');
+            if (heading) {
+                dlg.querySelectorAll('.auth-modal-title[id]').forEach(h => { if (h !== heading) h.removeAttribute('id'); });
+                heading.id = 'auth-modal-title';
+            }
+            const firstInput = activePane?.querySelector('input[type="email"], input:not([type="hidden"])');
+            if (firstInput) setTimeout(() => firstInput.focus({preventScroll: true}), 30);
+        }
+
+        function bindModalOnce(dlg) {
+            if (!dlg || dlg.dataset.authModalBound === '1') return;
+            dlg.dataset.authModalBound = '1';
+
+            // Safari fallback for <dialog closedby="any">
+            if (!('closedBy' in HTMLDialogElement.prototype)) {
+                const isOutside = ev => {
+                    const r = dlg.getBoundingClientRect();
+                    return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+                };
+                let downOut = false;
+                dlg.addEventListener('pointerdown', ev => { downOut = ev.target === dlg && isOutside(ev); });
+                dlg.addEventListener('pointerup', ev => { if (downOut && ev.target === dlg && isOutside(ev)) dlg.close(); });
+            }
+
+            dlg.addEventListener('click', ev => {
+                if (ev.target.closest('[data-auth-modal-close]')) {
+                    dlg.close();
+                    return;
+                }
+                const sw = ev.target.closest('[data-auth-modal-switch]');
+                if (sw) {
+                    ev.preventDefault();
+                    setModalPane(dlg, sw.dataset.authModalSwitch);
+                }
+            });
+
+            dlg.addEventListener('submit', async ev => {
+                const form = ev.target.closest('[data-auth-modal-form]');
+                if (!form) return;
+                ev.preventDefault();
+                const errEl = form.querySelector('[data-auth-modal-error]');
+                if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+                const submitBtn = form.querySelector('button[type="submit"]');
+                const labelEl = submitBtn?.querySelector('[data-submit-label]') || submitBtn;
+                const origLabel = labelEl ? labelEl.textContent : '';
+                if (submitBtn) submitBtn.disabled = true;
+                if (labelEl && form.dataset.loading) labelEl.textContent = form.dataset.loading;
+                try {
+                    const fd = new FormData(form);
+                    const csrf = document.querySelector('meta[name="csrf-token"]')?.content || fd.get('csrf_token') || '';
+                    if (csrf) fd.set('csrf_token', csrf);
+                    const fetcher = window.MovieListHTTP?.fetch || window.fetch.bind(window);
+                    const res = await fetcher(form.action, {
+                        method: 'POST',
+                        body: fd,
+                        headers: {'Accept': 'application/json', 'X-Auth-Modal': '1'},
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data.ok) {
+                        dlg.close();
+                        location.assign(data.next || '/account');
+                        return;
+                    }
+                    if (errEl) {
+                        const tt = m => (window.MovieListI18n ? window.MovieListI18n.t(m) : m);
+                        errEl.textContent = data.error || tt('Could not complete request. Check your details.');
+                        errEl.hidden = false;
+                    }
+                } catch (_) {
+                    if (errEl) {
+                        const tt = m => (window.MovieListI18n ? window.MovieListI18n.t(m) : m);
+                        errEl.textContent = tt('Connection error. Please try again.');
+                        errEl.hidden = false;
+                    }
+                } finally {
+                    if (submitBtn?.isConnected) {
+                        submitBtn.disabled = false;
+                        if (labelEl) labelEl.textContent = origLabel;
+                    }
+                }
+            });
+        }
+
+        function openAuthModal(flow = 'signin') {
+            const dlg = getModal();
+            if (!dlg) return false;
+            bindModalOnce(dlg);
+            setModalPane(dlg, flow);
+            if (!dlg.open) dlg.showModal();
+            return true;
+        }
+
+        window.MyMovieListAuthModal = {open: openAuthModal};
+
+        document.addEventListener('click', ev => {
+            const closeGuestBanner = ev.target.closest('[data-dismiss-guest-cloud]');
+            if (closeGuestBanner) {
+                const banner = closeGuestBanner.closest('[data-guest-cloud-banner]');
+                if (banner) banner.remove();
+                try { sessionStorage.setItem('mml_guest_cloud_dismissed', '1'); } catch (_) {}
+                return;
+            }
+            const trigger = ev.target.closest('[data-open-auth-modal]');
+            if (!trigger) return;
+            if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+            const dlg = getModal();
+            if (!dlg) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            openAuthModal(trigger.dataset.openAuthModal || 'signin');
+        }, true);
+
+        try {
+            if (sessionStorage.getItem('mml_guest_cloud_dismissed') === '1') {
+                document.querySelector('[data-guest-cloud-banner]')?.remove();
+            }
+        } catch (_) {}
+    }
+
     // Status checks are local. The backend owns synchronization and retry limits.
     // Anonymous browsing requires no polling or hosted requests.
     if (!menu && !document.querySelector('.profile-form')) return;
     let pending = false;
+    let lastSyncSnap = null;
+    let lastAutoRefreshAt = 0;
+    const isEditingField = () => {
+        if (activeEditorDirtyCheck?.()) return true;
+        if (document.querySelector('dialog[open]')) return true;
+        const el = document.activeElement;
+        return Boolean(el && el.matches?.('input, textarea, select, [contenteditable="true"]'));
+    };
+    const isSyncRefreshPage = () => {
+        const p = location.pathname;
+        if (p === '/' || p === '/stats' || p === '/home' || p === '/recommendations') return true;
+        if (p === '/account') {
+            const flow = new URLSearchParams(location.search).get('flow');
+            return !flow || flow === 'profile';
+        }
+        return false;
+    };
+    let timer;
+    function scheduleNext(fast) {
+        clearTimeout(timer);
+        if (!document.hidden) timer = setTimeout(update, fast ? 2200 : 15000);
+    }
     async function update() {
         if (pending || document.hidden) return;
         pending = true;
+        let wantFast = false;
         try {
             const response = await window.MovieListHTTP.fetch('/api/account/status', {headers: {'Accept':'application/json'}, cache:'no-store'});
             if (!response.ok) return;
             const status = await response.json();
+            const libCount = Number(status.library_count ?? 0);
+            const metaPending = Number(status.metadata_pending ?? 0);
+            const showcaseCount = Number(status.showcase_count ?? 0);
+            wantFast = status.state === 'syncing' || metaPending > 0;
             document.querySelectorAll('[data-cloud-label]').forEach(label => {
                 label.textContent = status.label;
                 label.dataset.state = status.state;
@@ -240,12 +411,19 @@
             if (conflictLink) conflictLink.hidden = !status.conflicts;
             const name = document.querySelector('[data-account-name]');
             if (name) name.textContent = status.profile.display_name || name.dataset.accountEmpty;
-            const avatar = document.querySelector('[data-account-avatar]');
-            if (avatar) avatar.src = '/static/avatars/' + status.profile.avatar_id + '.svg';
+            document.querySelectorAll('[data-account-avatar]').forEach(avatar => {
+                avatar.src = '/static/avatars/' + status.profile.avatar_id + '.svg';
+            });
             const profileName = document.querySelector('[data-profile-name]');
             if (profileName) profileName.textContent = status.profile.display_name || profileName.dataset.profileEmpty;
             const profileAvatar = document.querySelector('[data-profile-avatar]');
             if (profileAvatar) profileAvatar.src = '/static/avatars/' + status.profile.avatar_id + '.svg';
+            const profileBio = document.querySelector('[data-profile-bio]');
+            if (profileBio) {
+                const nextBio = (status.profile.bio || '').trim();
+                profileBio.textContent = nextBio || profileBio.dataset.profileBioEmpty || '';
+                profileBio.classList.toggle('has-custom-bio', Boolean(nextBio));
+            }
             if (status.username) {
                 const handle = status.username;
                 document.querySelectorAll('[data-profile-username]').forEach(label => {
@@ -283,17 +461,50 @@
                 sharing.querySelector('[data-sharing-publish-button]').disabled = !value.ready || !value.checked || Boolean(value.error) || !status.enabled;
                 sharing.querySelector('[data-sharing-revoke]').hidden = !value.is_public && value.pending !== 'publish';
             }
+            const prev = lastSyncSnap;
+            lastSyncSnap = {
+                owner: status.owner || '',
+                libCount,
+                metaPending,
+                showcaseCount,
+                state: status.state,
+            };
+            const dataChanged = Boolean(
+                prev
+                && prev.owner === lastSyncSnap.owner
+                && (
+                    prev.libCount !== libCount
+                    || prev.showcaseCount !== showcaseCount
+                    || (prev.state === 'syncing' && status.state === 'current')
+                    || (prev.metaPending > 0 && metaPending < prev.metaPending && location.pathname !== '/')
+                )
+            );
+            const pageLooksEmpty = (
+                (location.pathname === '/' && libCount > 0 && document.querySelectorAll('#library-results .movie-card').length === 0)
+                || (location.pathname === '/stats' && libCount > 0 && Boolean(document.querySelector('.stats-empty')))
+                || (location.pathname === '/account' && showcaseCount > 0 && Boolean(document.querySelector('[data-profile-shelf="showcase"] .profile-shelf-empty')))
+            );
+            if (dataChanged || pageLooksEmpty) {
+                window.MovieListCinema?.invalidateCaches?.();
+                const now = Date.now();
+                if (isSyncRefreshPage() && !isEditingField() && (now - lastAutoRefreshAt) >= 1800) {
+                    lastAutoRefreshAt = now;
+                    window.MovieListCinema?.refreshCurrent?.({preserveScroll: true});
+                }
+            }
         } catch (_) { /* Keep the rendered local state when the connection fails. */ }
-        finally { pending = false; }
+        finally {
+            pending = false;
+            scheduleNext(wantFast);
+        }
     }
-    let timer;
     function start() {
-        clearInterval(timer);
+        clearTimeout(timer);
         update();
-        timer = setInterval(update, 15000);
     }
+
     start();
     window.addEventListener('pageshow', start);
-    window.addEventListener('pagehide', () => clearInterval(timer));
+    window.addEventListener('pagehide', () => clearTimeout(timer));
     document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
 })();

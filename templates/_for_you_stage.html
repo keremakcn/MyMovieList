@@ -16,17 +16,17 @@
         </svg>
     </span>
     <div class="personal-stage-copy">
-        <span class="personal-stage-kicker">✦ {{ 'KİŞİSEL KEŞİF FREKANSI' if ui_language == 'tr' else 'PERSONAL DISCOVERY FREQUENCY' }}</span>
+        <span class="personal-stage-kicker">✦ {{ t('PERSONAL DISCOVERY FREQUENCY') }}</span>
         <strong>{{ t("A little more you.") }}</strong>
         <p>{{ t("Find films shaped by your personal taste.") }}</p>
         <div class="personal-stage-chips" aria-hidden="true">
-            <span>{{ 'Tanıdık' if ui_language == 'tr' else 'Familiar' }}</span>
-            <span class="is-accent">{{ 'Dengeli' if ui_language == 'tr' else 'Balanced' }}</span>
-            <span>{{ 'Yeni keşif' if ui_language == 'tr' else 'Explore' }}</span>
+            <span>{{ t('Familiar') }}</span>
+            <span class="is-accent">{{ t('Balanced') }}</span>
+            <span>{{ t('Explore') }}</span>
         </div>
     </div>
     <span class="personal-stage-cta">
-        <span>{{ 'Frekansı ayarla' if ui_language == 'tr' else 'Tune your dial' }}</span>
+        <span>{{ t('Tune your dial') }}</span>
         {{ icon('arrow', 16) }}
     </span>
 </a>

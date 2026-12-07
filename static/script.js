@@ -152,6 +152,9 @@
                 cur.setAttribute('href', nxt.getAttribute('href') || '');
             }
             cur.className = nxt.className;
+            if (nxt.hasAttribute('aria-pressed')) cur.setAttribute('aria-pressed', nxt.getAttribute('aria-pressed'));
+            else cur.removeAttribute('aria-pressed');
+            if (nxt.hasAttribute('title')) cur.setAttribute('title', nxt.getAttribute('title'));
             const curVal = cur.querySelector('.stat-value');
             const nxtVal = nxt.querySelector('.stat-value');
             if (curVal && nxtVal && curVal.textContent !== nxtVal.textContent) {
@@ -164,6 +167,29 @@
                 curProg.max = nxtProg.max;
             }
         });
+    }
+
+    function initShelfScrollHints() {
+        const bar = document.querySelector('.custom-shelf-bar');
+        if (!bar) return;
+        const activePill = bar.querySelector('.custom-shelf-pill.is-active');
+        if (activePill && bar.scrollWidth > bar.clientWidth) {
+            activePill.scrollIntoView({block: 'nearest', inline: 'nearest'});
+        }
+        if (!CSS.supports('animation-timeline', 'scroll()') && bar.dataset.scrollHintBound !== '1') {
+            bar.dataset.scrollHintBound = '1';
+            const first = bar.firstElementChild;
+            const last = bar.lastElementChild;
+            if (first && last && first !== last && typeof IntersectionObserver === 'function') {
+                const observer = new IntersectionObserver(entries => {
+                    for (const {target, intersectionRatio} of entries) {
+                        bar.classList.toggle(target === first ? 'more-start' : 'more-end', intersectionRatio < 1);
+                    }
+                }, {root: bar, threshold: 1, rootMargin: '1px'});
+                observer.observe(first);
+                observer.observe(last);
+            }
+        }
     }
 
     async function refreshLibrary(url = location.href, replace = true) {
@@ -224,6 +250,11 @@
                 current.replaceWith(fresh);
             }
         }
+        const freshHead = html.querySelector('[data-library-head]');
+        const curHead = document.querySelector('[data-library-head]');
+        if (freshHead && curHead) {
+            curHead.replaceWith(freshHead);
+        }
         const freshStats = html.querySelector('.stats-grid');
         if (freshStats) syncStatsGridInPlace(freshStats);
         const freshGroup = html.querySelector('.filter-group');
@@ -234,8 +265,9 @@
             }
         }
         const status = document.getElementById('library-update-status');
-        if (status) status.textContent = html.querySelector('.section-heading-meta > span, .section-heading > span')?.textContent || t('Library updated.');
+        if (status) status.textContent = html.querySelector('[data-library-head] .section-heading-meta > span, .section-heading > span')?.textContent || t('Library updated.');
         applyLibraryView();
+        initShelfScrollHints();
         const activeList = document.getElementById('movie-list');
         if (activeList && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             activeList.classList.remove('is-library-entering');
@@ -403,6 +435,7 @@
             for (const tier of tiers) {
                 const sec = document.createElement('section');
                 sec.className = 'shelf-tier';
+                sec.dataset.tierShelfId = tier.shelf ? String(tier.shelf.id) : '';
                 const head = document.createElement('header');
                 head.className = 'shelf-tier-header';
                 const titleWrap = document.createElement('div');
@@ -444,6 +477,565 @@
         try {
             document.cookie = `mml_view=${encodeURIComponent(view)}; path=/; SameSite=Lax; max-age=31536000`;
         } catch (_) {}
+    }
+
+    /* Universal Press-and-Hold 3D Shelf Drag-to-Reorder (Fluid 60fps FLIP + Android Touch-Safe) */
+    {
+        let holdTimer = 0;
+        let pendingHold = null;
+        let dragState = null;
+        let suppressShelfClickUntil = 0;
+        let autoScrollRaf = 0;
+        let lastFrameTime = 0;
+        let liveRegionEl = null;
+
+        const HOLD_MS = 200;
+        const MOVE_CANCEL_PX = 10;
+        const HYSTERESIS_PX = 10;
+        const SPRING_EASE = 'cubic-bezier(0.22, 1.12, 0.36, 1)';
+        const SLIDE_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+        const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+        function announceOrder(msg) {
+            if (!msg) return;
+            if (!liveRegionEl || !liveRegionEl.isConnected) {
+                liveRegionEl = document.createElement('p');
+                liveRegionEl.className = 'sr-only';
+                liveRegionEl.setAttribute('role', 'status');
+                liveRegionEl.setAttribute('aria-live', 'polite');
+                document.body.appendChild(liveRegionEl);
+            }
+            liveRegionEl.textContent = '';
+            setTimeout(() => { if (liveRegionEl) liveRegionEl.textContent = msg; }, 60);
+        }
+
+        function moveNode(parent, item, ref) {
+            if ('moveBefore' in Element.prototype) {
+                try { parent.moveBefore(item, ref); return; } catch (_) {}
+            }
+            if (ref) ref.before(item);
+            else parent.append(item);
+        }
+
+        function getScopeCards(scope) {
+            return [...scope.querySelectorAll('.movie-card')]
+                .filter(c => !c.hidden && c.dataset.shelfExtra !== '1');
+        }
+
+        function renumberScopeSpines(list, scope, shelfId) {
+            if (shelfId) return;
+            const pageOffset = Math.max(0, (Number(list.dataset.page || 1) - 1) * 36);
+            getScopeCards(scope).forEach((c, idx) => {
+                const num = c.querySelector('.shelf-spine-num');
+                if (num) num.textContent = '#' + String(idx + 1 + pageOffset).padStart(3, '0');
+            });
+        }
+
+        function applyOrderToRows(scope, orderedCards, perRow) {
+            const rows = [...scope.querySelectorAll(':scope > .shelf-row')];
+            if (!rows.length) {
+                orderedCards.forEach(c => moveNode(scope, c, null));
+                return;
+            }
+            const step = Math.max(1, perRow);
+            rows.forEach((row, rIdx) => {
+                const slice = orderedCards.slice(rIdx * step, (rIdx + 1) * step);
+                row.classList.toggle('is-full-row', slice.length === step && slice.length >= 4);
+                slice.forEach((card, pos) => {
+                    const currentAtPos = row.children[pos] || null;
+                    if (currentAtPos !== card) {
+                        moveNode(row, card, currentAtPos);
+                    }
+                });
+            });
+        }
+
+        function flipReorderScope(scope, orderedCards, perRow, skipCard) {
+            const all = getScopeCards(scope);
+            const before = new Map(all.map(c => [c, c.getBoundingClientRect()]));
+            applyOrderToRows(scope, orderedCards, perRow);
+            if (reduceMotion()) return;
+            for (const c of all) {
+                if (c === skipCard) continue;
+                const prev = before.get(c);
+                const next = c.getBoundingClientRect();
+                const dx = prev.left - next.left;
+                const dy = prev.top - next.top;
+                if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+                    c.getAnimations?.().forEach(a => a.cancel());
+                    c.animate(
+                        [{transform: `translate3d(${dx}px, ${dy}px, 0)`}, {transform: 'none'}],
+                        {duration: 240, easing: SLIDE_EASE}
+                    );
+                }
+            }
+        }
+
+        function stopAutoScroll() {
+            if (autoScrollRaf) {
+                cancelAnimationFrame(autoScrollRaf);
+                autoScrollRaf = 0;
+            }
+            lastFrameTime = 0;
+        }
+
+        function renderGhostFrame() {
+            if (!dragState || !dragState.ghost) return;
+            dragState.ghostRaf = 0;
+            const gx = dragState.pointerX - dragState.offsetX;
+            const gy = dragState.pointerY - dragState.offsetY;
+            dragState.ghost.style.transform =
+                `translate3d(${gx.toFixed(1)}px, ${gy.toFixed(1)}px, 0) rotate(${dragState.tilt.toFixed(2)}deg) scale(1.06)`;
+        }
+
+        function findTargetIndex(scope, card, x, y) {
+            const cards = getScopeCards(scope);
+            const curIdx = cards.indexOf(card);
+            if (curIdx < 0 || cards.length < 2) return curIdx;
+
+            const rows = [...scope.querySelectorAll(':scope > .shelf-row')];
+            let targetRow = null;
+            if (rows.length > 1) {
+                let bestRowDist = Infinity;
+                for (const row of rows) {
+                    const rr = row.getBoundingClientRect();
+                    if (rr.height <= 0) continue;
+                    if (y >= rr.top && y <= rr.bottom) {
+                        targetRow = row;
+                        break;
+                    }
+                    const dist = y < rr.top ? (rr.top - y) : (y - rr.bottom);
+                    if (dist < bestRowDist) {
+                        bestRowDist = dist;
+                        targetRow = row;
+                    }
+                }
+            }
+
+            const candidates = targetRow
+                ? [...targetRow.querySelectorAll('.movie-card')].filter(c => !c.hidden && c.dataset.shelfExtra !== '1')
+                : cards;
+            if (!candidates.length) return curIdx;
+
+            // Check horizontal midpoint within targetRow with deadband around current slot
+            const rowIndices = candidates.map(c => cards.indexOf(c));
+            const curInRow = candidates.indexOf(card);
+            for (let i = 0; i < candidates.length; i++) {
+                const c = candidates[i];
+                if (c === card) continue;
+                const r = c.getBoundingClientRect();
+                if (r.width <= 0) continue;
+                const mid = r.left + r.width / 2;
+                const globalIdx = rowIndices[i];
+                if (curInRow >= 0) {
+                    // Same row: require crossing midpoint + hysteresis
+                    if (i < curInRow && x < mid - HYSTERESIS_PX) return globalIdx;
+                    if (i > curInRow && x > mid + HYSTERESIS_PX) {
+                        // Keep scanning right in case pointer moved fast across multiple spines
+                        let rightmost = globalIdx;
+                        for (let k = i + 1; k < candidates.length; k++) {
+                            const rk = candidates[k].getBoundingClientRect();
+                            if (x > rk.left + rk.width / 2 + HYSTERESIS_PX) rightmost = rowIndices[k];
+                        }
+                        return rightmost;
+                    }
+                } else {
+                    // Cross-row move: insert before first card whose midpoint is to the right of x
+                    if (x < mid) {
+                        return globalIdx > curIdx ? Math.max(0, globalIdx - 1) : globalIdx;
+                    }
+                }
+            }
+            if (curInRow < 0) {
+                const lastIdx = rowIndices[rowIndices.length - 1];
+                return lastIdx;
+            }
+            return curIdx;
+        }
+
+        function updateLiveSlot(x, y) {
+            if (!dragState) return;
+            const {scope, card, list, shelfId, perRow, pointerId} = dragState;
+            const cards = getScopeCards(scope);
+            const curIdx = cards.indexOf(card);
+            const nextIdx = findTargetIndex(scope, card, x, y);
+            if (nextIdx === curIdx || nextIdx < 0 || nextIdx >= cards.length) return;
+
+            const nextOrder = cards.filter(c => c !== card);
+            nextOrder.splice(nextIdx, 0, card);
+            flipReorderScope(scope, nextOrder, perRow, card);
+            if (pointerId != null && !card.hasPointerCapture?.(pointerId)) {
+                try { card.setPointerCapture(pointerId); } catch (_) {}
+            }
+            renumberScopeSpines(list, scope, shelfId);
+            dragState.moved = true;
+            try { navigator.vibrate?.(6); } catch (_) {}
+        }
+
+        function tickAutoScroll(now) {
+            if (!dragState) { autoScrollRaf = 0; lastFrameTime = 0; return; }
+            const dt = lastFrameTime ? Math.min(40, now - lastFrameTime) : 16;
+            lastFrameTime = now;
+            const edge = 88;
+            const vh = window.innerHeight;
+            const py = dragState.pointerY;
+            let speed = 0;
+            if (py < edge) speed = -((edge - py) / edge) * 0.85;
+            else if (py > vh - edge) speed = ((py - (vh - edge)) / edge) * 0.85;
+            if (speed) {
+                window.scrollBy(0, Math.round(speed * dt));
+                updateLiveSlot(dragState.pointerX, dragState.pointerY);
+            }
+            autoScrollRaf = requestAnimationFrame(tickAutoScroll);
+        }
+
+        async function persistShelfOrder(list, scope, shelfId, orderedCards, movedCard) {
+            const isSample = list.dataset.sampleMode === '1';
+            const tt = (m, v) => (window.MovieListI18n ? window.MovieListI18n.t(m, v) : m);
+
+            // Sync origIndex across ALL cards in list so custom shelves & "Other films" never collide
+            const allListCards = [...list.querySelectorAll('.movie-card')]
+                .filter(c => c.dataset.shelfClone !== '1' && c.dataset.shelfExtra !== '1');
+            allListCards.forEach((c, idx) => { c.dataset.origIndex = String(idx); });
+            renumberScopeSpines(list, scope, shelfId);
+
+            const orderedIds = orderedCards
+                .map(c => Number(c.dataset.movieId))
+                .filter(id => Number.isFinite(id) && id > 0);
+
+            if (shelfId) {
+                const shelvesEl = document.getElementById('custom-shelves-data');
+                if (shelvesEl) {
+                    try {
+                        const listData = JSON.parse(shelvesEl.textContent || '[]');
+                        const targetSh = listData.find(s => Number(s.id) === Number(shelfId));
+                        if (targetSh) {
+                            const shownSet = new Set(orderedIds);
+                            const rest = (targetSh.movie_ids || []).filter(id => !shownSet.has(Number(id)));
+                            targetSh.movie_ids = [...orderedIds, ...rest];
+                            shelvesEl.textContent = JSON.stringify(listData);
+                        }
+                    } catch (_) {}
+                }
+            }
+
+            const newPos = orderedCards.indexOf(movedCard) + 1;
+            const title = movedCard.dataset.displayTitle || '';
+            announceOrder(tt('{title} moved to position {pos}', {title, pos: newPos}));
+
+            if (isSample) {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(tt('Sample shelf reordered'));
+                }
+                return;
+            }
+            if (orderedIds.length < 2) return;
+            try {
+                const response = await window.MovieListHTTP.fetch('/api/library/reorder', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        movie_ids: orderedIds,
+                        shelf_id: shelfId ? Number(shelfId) : null
+                    }),
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': getCsrf()
+                    }
+                });
+                if (response.ok) {
+                    if (!shelfId && list.dataset.sort && list.dataset.sort !== '') {
+                        list.dataset.sort = '';
+                        const sortSelect = document.getElementById('sort');
+                        if (sortSelect) sortSelect.value = '';
+                    }
+                    window.MovieListCinema?.invalidateCaches?.();
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(tt('Shelf order saved'));
+                    }
+                }
+            } catch (_) {}
+        }
+
+        function activateDrag(card, list, pointerId, pointerType, x, y) {
+            card.classList.remove('is-hold-arming');
+            const tier = card.closest('.shelf-tier');
+            const scope = tier || list;
+            const activeShelf = (list.dataset.activeShelf || '').trim();
+            const tierShelfId = tier ? (tier.dataset.tierShelfId || '').trim() : '';
+            const shelfId = activeShelf || tierShelfId || '';
+            const origCards = getScopeCards(scope);
+            const firstRow = scope.querySelector(':scope > .shelf-row');
+            const perRow = firstRow
+                ? Math.max(1, firstRow.querySelectorAll('.movie-card').length)
+                : Math.max(1, origCards.length);
+
+            list.querySelectorAll('.movie-card.is-shelf-open').forEach(c => c.classList.remove('is-shelf-open'));
+            if (document.activeElement instanceof HTMLElement && list.contains(document.activeElement)) {
+                document.activeElement.blur();
+            }
+
+            // Collapse row BEFORE measuring spine dimensions so desktop :hover doesn't offset the ghost
+            list.classList.add('is-reordering-shelf');
+            document.body.classList.add('is-shelf-dragging');
+
+            const spine = card.querySelector('.shelf-spine-face') || card;
+            const rect = spine.getBoundingClientRect();
+            const ghostW = Math.max(48, Math.round(rect.width || (window.innerWidth <= 680 ? 52 : 64)));
+            const ghostH = Math.max(180, Math.round(rect.height || 290));
+            const ghost = document.createElement('div');
+            ghost.className = 'shelf-drag-ghost';
+            ghost.setAttribute('aria-hidden', 'true');
+            const clonedSpine = spine.cloneNode(true);
+            ghost.appendChild(clonedSpine);
+            ghost.style.setProperty('--drag-w', `${ghostW}px`);
+            ghost.style.setProperty('--drag-h', `${ghostH}px`);
+            document.body.appendChild(ghost);
+
+            const offsetX = Math.round(ghostW / 2);
+            const rawOy = y - rect.top;
+            const offsetY = (rawOy >= 16 && rawOy <= ghostH - 16) ? Math.round(rawOy) : Math.round(ghostH / 2);
+
+            dragState = {
+                pointerId,
+                pointerType,
+                card,
+                list,
+                scope,
+                shelfId,
+                perRow,
+                origCards,
+                ghost,
+                offsetX,
+                offsetY,
+                pointerX: x,
+                pointerY: y,
+                lastX: x,
+                tilt: 0,
+                moved: false,
+                ghostRaf: 0
+            };
+
+            try { window.getSelection?.()?.removeAllRanges?.(); } catch (_) {}
+            card.classList.add('is-shelf-drag-source');
+            if (pointerId != null) {
+                try { card.setPointerCapture(pointerId); } catch (_) {}
+            }
+            renderGhostFrame();
+            if (!reduceMotion()) {
+                ghost.animate(
+                    [
+                        {transform: `translate3d(${rect.left.toFixed(1)}px, ${rect.top.toFixed(1)}px, 0) scale(1)`},
+                        {transform: `translate3d(${(x - offsetX).toFixed(1)}px, ${(y - offsetY).toFixed(1)}px, 0) scale(1.06)`}
+                    ],
+                    {duration: 160, easing: SPRING_EASE}
+                );
+            }
+            try { navigator.vibrate?.(18); } catch (_) {}
+            suppressShelfClickUntil = Date.now() + 800;
+            stopAutoScroll();
+            autoScrollRaf = requestAnimationFrame(tickAutoScroll);
+        }
+
+        function finishDrag(commit) {
+            clearTimeout(holdTimer);
+            holdTimer = 0;
+            stopAutoScroll();
+            if (!dragState) return;
+            const st = dragState;
+            dragState = null;
+            if (st.ghostRaf) cancelAnimationFrame(st.ghostRaf);
+
+            const releaseRect = st.ghost?.getBoundingClientRect();
+            const tiltAtRelease = st.tilt || 0;
+
+            if (!commit && st.moved) {
+                flipReorderScope(st.scope, st.origCards, st.perRow, st.card);
+                renumberScopeSpines(st.list, st.scope, st.shelfId);
+            }
+
+            st.card.classList.remove('is-shelf-drag-source');
+            st.list.classList.remove('is-reordering-shelf');
+            document.body.classList.remove('is-shelf-dragging');
+            st.ghost?.remove();
+            if (st.pointerId != null) {
+                try { if (st.card.hasPointerCapture?.(st.pointerId)) st.card.releasePointerCapture(st.pointerId); } catch (_) {}
+            }
+
+            suppressShelfClickUntil = Date.now() + 420;
+
+            // Spring-fly real card from lifted ghost coordinates into its final slot
+            const finalRect = st.card.getBoundingClientRect();
+            if (!reduceMotion() && releaseRect && finalRect.width > 0) {
+                const dx = releaseRect.left - finalRect.left;
+                const dy = releaseRect.top - finalRect.top;
+                if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+                    st.card.getAnimations?.().forEach(a => a.cancel());
+                    st.card.animate(
+                        [
+                            {transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${tiltAtRelease.toFixed(1)}deg) scale(1.06)`},
+                            {transform: 'none'}
+                        ],
+                        {duration: 340, easing: SPRING_EASE}
+                    );
+                }
+            }
+
+            if (!commit) {
+                const tt = m => (window.MovieListI18n ? window.MovieListI18n.t(m) : m);
+                announceOrder(tt('Reordering cancelled'));
+                return;
+            }
+            if (!st.moved) return;
+
+            st.card.classList.add('is-just-dropped');
+            setTimeout(() => st.card.classList.remove('is-just-dropped'), 500);
+            const finalOrder = getScopeCards(st.scope);
+            if (!finalOrder.every((c, i) => c === st.origCards[i])) {
+                persistShelfOrder(st.list, st.scope, st.shelfId, finalOrder, st.card);
+            }
+        }
+
+        function cancelPendingHold() {
+            if (!pendingHold) return;
+            clearTimeout(holdTimer);
+            holdTimer = 0;
+            pendingHold.card?.classList.remove('is-hold-arming');
+            pendingHold = null;
+        }
+
+        function moveActiveDrag(x, y) {
+            if (!dragState) return;
+            const vx = x - dragState.lastX;
+            dragState.lastX = x;
+            dragState.pointerX = x;
+            dragState.pointerY = y;
+            dragState.tilt = dragState.tilt * 0.75 + Math.max(-6.5, Math.min(6.5, vx * 0.38)) * 0.25;
+            if (!dragState.ghostRaf) {
+                dragState.ghostRaf = requestAnimationFrame(renderGhostFrame);
+            }
+            updateLiveSlot(x, y);
+        }
+
+        document.addEventListener('pointerdown', event => {
+            if (event.pointerType === 'mouse' && event.button !== 0) return;
+            if (dragState) return;
+            const card = event.target.closest('#movie-list.view-shelf .movie-card');
+            if (!card) return;
+            const list = card.closest('#movie-list.view-shelf');
+            if (!list || list.dataset.status === 'trash') return;
+            if (event.target.closest('button, form, input, select, textarea, .movie-card-quick-dock, .movie-card-actions')) return;
+            if (card.classList.contains('is-shelf-open') && !event.target.closest('.shelf-spine-face')) return;
+
+            cancelPendingHold();
+            const startX = event.clientX;
+            const startY = event.clientY;
+            const pid = event.pointerId;
+            const ptype = event.pointerType;
+            card.classList.add('is-hold-arming');
+            pendingHold = {card, list, pid, ptype, startX, startY, lastX: startX, lastY: startY};
+            holdTimer = setTimeout(() => {
+                if (!pendingHold || pendingHold.pid !== pid || !card.isConnected) return;
+                const cur = pendingHold;
+                pendingHold = null;
+                activateDrag(cur.card, cur.list, cur.pid, cur.ptype, cur.lastX, cur.lastY);
+            }, HOLD_MS);
+        }, {passive: true});
+
+        document.addEventListener('pointermove', event => {
+            if (pendingHold && event.pointerId === pendingHold.pid) {
+                pendingHold.lastX = event.clientX;
+                pendingHold.lastY = event.clientY;
+                if (Math.hypot(event.clientX - pendingHold.startX, event.clientY - pendingHold.startY) > MOVE_CANCEL_PX) {
+                    cancelPendingHold();
+                }
+                return;
+            }
+            if (!dragState || event.pointerId !== dragState.pointerId) return;
+            moveActiveDrag(event.clientX, event.clientY);
+        }, {passive: true});
+
+        // Android WebView touch fallback: prevent native scroll once drag activates & keep moving even if pointercancel fired
+        document.addEventListener('touchmove', event => {
+            if (!dragState) return;
+            if (event.cancelable) event.preventDefault();
+            const t = event.touches?.[0];
+            if (t) moveActiveDrag(t.clientX, t.clientY);
+        }, {passive: false});
+
+        document.addEventListener('touchend', event => {
+            if (pendingHold && pendingHold.ptype === 'touch') cancelPendingHold();
+            if (dragState && dragState.pointerType === 'touch' && (!event.touches || event.touches.length === 0)) {
+                finishDrag(true);
+            }
+        });
+
+        document.addEventListener('touchcancel', () => {
+            if (pendingHold && pendingHold.ptype === 'touch') cancelPendingHold();
+            if (dragState && dragState.pointerType === 'touch') finishDrag(false);
+        });
+
+        document.addEventListener('pointerup', event => {
+            if (pendingHold && event.pointerId === pendingHold.pid) cancelPendingHold();
+            if (dragState && event.pointerId === dragState.pointerId) finishDrag(true);
+        });
+
+        document.addEventListener('pointercancel', event => {
+            if (pendingHold && event.pointerId === pendingHold.pid) cancelPendingHold();
+            // On touch devices, spurious pointercancel can fire on WebView gesture handoff; touchend/touchcancel handles touch release cleanly.
+            if (dragState && event.pointerId === dragState.pointerId && dragState.pointerType !== 'touch') {
+                finishDrag(false);
+            }
+        });
+
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && dragState) {
+                event.preventDefault();
+                event.stopPropagation();
+                finishDrag(false);
+                return;
+            }
+            if (!event.altKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+            const card = document.activeElement?.closest?.('#movie-list.view-shelf .movie-card');
+            if (!card) return;
+            const list = card.closest('#movie-list.view-shelf');
+            if (!list || list.dataset.status === 'trash') return;
+            const tier = card.closest('.shelf-tier');
+            const scope = tier || list;
+            const cards = getScopeCards(scope);
+            const idx = cards.indexOf(card);
+            const delta = event.key === 'ArrowLeft' ? -1 : 1;
+            const nextIdx = idx + delta;
+            if (idx < 0 || nextIdx < 0 || nextIdx >= cards.length) return;
+            event.preventDefault();
+            const firstRow = scope.querySelector(':scope > .shelf-row');
+            const perRow = firstRow ? Math.max(1, firstRow.querySelectorAll('.movie-card').length) : cards.length;
+            const activeShelf = (list.dataset.activeShelf || '').trim();
+            const tierShelfId = tier ? (tier.dataset.tierShelfId || '').trim() : '';
+            const shelfId = activeShelf || tierShelfId || '';
+            const nextOrder = cards.filter(c => c !== card);
+            nextOrder.splice(nextIdx, 0, card);
+            const focusedEl = document.activeElement;
+            flipReorderScope(scope, nextOrder, perRow, null);
+            card.scrollIntoView({block: 'nearest', inline: 'nearest'});
+            if (focusedEl instanceof HTMLElement) focusedEl.focus({preventScroll: true});
+            persistShelfOrder(list, scope, shelfId, nextOrder, card);
+        }, true);
+
+        document.addEventListener('dragstart', event => {
+            if (dragState || pendingHold || event.target?.closest?.('#movie-list.view-shelf')) {
+                event.preventDefault();
+            }
+        }, true);
+        document.addEventListener('contextmenu', event => {
+            if (dragState || pendingHold) event.preventDefault();
+        });
+        document.addEventListener('click', event => {
+            if (Date.now() < suppressShelfClickUntil) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        }, true);
     }
 
     function applyLibraryView(mode, root = document, {prewarm = false} = {}) {
@@ -535,14 +1127,11 @@
             if (targetUrl.pathname === '/' && targetUrl.searchParams.has('status')) {
                 event.preventDefault();
                 const nextStatus = targetUrl.searchParams.get('status') || 'all';
-                document.querySelectorAll('.filter-group a').forEach(a => {
-                    const linkStatus = new URL(a.href, location.origin).searchParams.get('status') || 'all';
-                    const isTarget = linkStatus === nextStatus;
-                    a.classList.toggle('active-filter', isTarget);
-                    if (isTarget) a.setAttribute('aria-current', 'page');
-                    else a.removeAttribute('aria-current');
+                document.querySelectorAll('.stats-grid a[data-stat-filter]').forEach(card => {
+                    const isTarget = nextStatus !== 'all' && card.dataset.statFilter === nextStatus;
+                    card.classList.toggle('stat-card-active', isTarget);
+                    card.setAttribute('aria-pressed', String(isTarget));
                 });
-                window.MovieListCinema?.refreshSlidingPill?.();
                 const statusHidden = document.querySelector('[data-library-filter] input[name="status"]');
                 if (statusHidden) statusHidden.value = nextStatus;
                 document.querySelector('[data-library-filter] input[name="shelf"]')?.remove();
@@ -555,24 +1144,40 @@
             }
         }
 
-        const filterLink = event.target.closest('.filter-group a');
-        if (filterLink && document.getElementById('library-results') && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+        const libFilterLink = event.target.closest('[data-library-filter-link], .filter-group a');
+        if (libFilterLink && document.getElementById('library-results') && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
             event.preventDefault();
-            const targetUrl = new URL(filterLink.href, location.origin);
-            document.querySelectorAll('.filter-group a').forEach(a => {
-                const isTarget = a === filterLink;
-                a.classList.toggle('active-filter', isTarget);
-                if (isTarget) a.setAttribute('aria-current', 'page');
-                else a.removeAttribute('aria-current');
+            const targetUrl = new URL(libFilterLink.href, location.origin);
+            const nextStatus = targetUrl.searchParams.get('status') || 'all';
+            document.querySelectorAll('.stats-grid a[data-stat-filter]').forEach(card => {
+                const isTarget = nextStatus !== 'all' && card.dataset.statFilter === nextStatus;
+                card.classList.toggle('stat-card-active', isTarget);
+                card.setAttribute('aria-pressed', String(isTarget));
             });
-            window.MovieListCinema?.refreshSlidingPill?.();
             const statusHidden = document.querySelector('[data-library-filter] input[name="status"]');
-            if (statusHidden) statusHidden.value = targetUrl.searchParams.get('status') || 'all';
+            if (statusHidden) statusHidden.value = nextStatus;
             document.querySelector('[data-library-filter] input[name="shelf"]')?.remove();
             refreshLibrary(targetUrl).then(applied => {
                 if (applied) history.pushState(null, '', targetUrl);
             }).catch(err => {
                 if (err.name !== 'AbortError') location.assign(targetUrl);
+            });
+            return;
+        }
+
+        const sampleDismissBtn = event.target.closest('[data-sample-dismiss]');
+        if (sampleDismissBtn) {
+            if (sampleDismissBtn.disabled) return;
+            sampleDismissBtn.disabled = true;
+            window.MovieListHTTP.fetch('/api/sample-dismiss', {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': getCsrf()
+                }
+            }).finally(() => {
+                window.MovieListCinema?.invalidateCaches?.();
+                location.assign(location.pathname === '/stats' ? '/stats' : '/');
             });
             return;
         }
@@ -616,6 +1221,7 @@
         const cinemaCard = event.target.closest('.movie-list:not(.view-posters) .movie-card');
         if (
             cinemaCard
+            && !(cinemaCard.closest('.view-shelf') && !window.matchMedia('(hover: hover) and (pointer: fine)').matches)
             && !event.target.closest('a, button, form, input, select, textarea, label, .shelf-spine-face, .movie-card-quick-dock')
             && !window.getSelection?.().toString()
         ) {
@@ -634,13 +1240,66 @@
     const shelfOrg = {
         shelves: [],
         movies: [],
+        categories: [],
+        maxShelves: 15,
+        unplacedTotal: 0,
+        placedTotal: 0,
         selectedId: null,
         draftIds: [],
+        pendingMoves: new Set(),
+        selectedGenres: new Set(),
+        createMode: 'manual',
+        onlyUnplaced: false,
         query: '',
         dirty: false,
         dragMovieId: null,
         justPlacedId: null
     };
+
+    function ownerMapExcluding(excludeShelfId) {
+        const owners = new Map();
+        const active = shelfOrg.shelves.find(sh => sh.id === excludeShelfId);
+        if (!active || active.kind !== 'genre') return owners;
+        for (const sh of shelfOrg.shelves) {
+            if (sh.id === excludeShelfId || sh.kind !== 'genre') continue;
+            for (const mid of sh.movie_ids || []) {
+                if (!owners.has(mid)) {
+                    owners.set(mid, {shelfId: sh.id, shelfName: sh.name});
+                }
+            }
+        }
+        return owners;
+    }
+
+    function applyShelfPayload(res) {
+        if (Array.isArray(res?.shelves)) shelfOrg.shelves = res.shelves;
+        if (typeof res?.max_shelves === 'number') shelfOrg.maxShelves = res.max_shelves;
+        if (Array.isArray(res?.categories)) shelfOrg.categories = res.categories;
+        if (typeof res?.unplaced_total === 'number') shelfOrg.unplacedTotal = res.unplaced_total;
+        if (typeof res?.placed_total === 'number') shelfOrg.placedTotal = res.placed_total;
+        // Prune selected genres that no longer have unplaced films
+        const avail = new Set(
+            shelfOrg.categories.filter(c => c.matching_unplaced > 0).map(c => c.key)
+        );
+        for (const k of [...shelfOrg.selectedGenres]) {
+            if (!avail.has(k)) shelfOrg.selectedGenres.delete(k);
+        }
+    }
+
+    function setShelfCreateMode(mode) {
+        const next = mode === 'category' ? 'category' : 'manual';
+        shelfOrg.createMode = next;
+        const dialog = document.getElementById('shelf-organizer-dialog');
+        if (!dialog) return;
+        dialog.querySelectorAll('[data-shelf-mode-tab]').forEach(tab => {
+            const active = tab.dataset.shelfModeTab === next;
+            tab.setAttribute('aria-selected', String(active));
+            tab.tabIndex = active ? 0 : -1;
+        });
+        dialog.querySelectorAll('[data-shelf-mode-panel]').forEach(panel => {
+            panel.hidden = panel.dataset.shelfModePanel !== next;
+        });
+    }
 
     async function postJson(url, payload) {
         const response = await window.MovieListHTTP.fetch(url, {
@@ -660,9 +1319,40 @@
         return result;
     }
 
-    function placeBookOnShelf(movieId, targetIndex = null) {
+    let shelfNoticeTimer = 0;
+    function showShelfNotice(message, warn = false) {
+        const dialog = document.getElementById('shelf-organizer-dialog');
+        const el = dialog?.querySelector('[data-shelf-notice]');
+        if (!el || !dialog?.open) {
+            toast(message, null, '', warn);
+            return;
+        }
+        el.textContent = message;
+        el.classList.toggle('is-warn', Boolean(warn));
+        el.hidden = false;
+        clearTimeout(shelfNoticeTimer);
+        shelfNoticeTimer = setTimeout(() => { el.hidden = true; }, 4500);
+    }
+
+    function placeBookOnShelf(movieId, targetIndex = null, {allowMove = false} = {}) {
         const id = Number(movieId);
         if (!id) return;
+        const owners = ownerMapExcluding(shelfOrg.selectedId);
+        const other = owners.get(id);
+        if (other && !allowMove && !shelfOrg.pendingMoves.has(id)) {
+            const film = shelfOrg.movies.find(m => m.id === id);
+            showShelfNotice(
+                t('"{title}" is already on "{shelf}". Remove it there or click Move to relocate it here.', {
+                    title: film?.title || '',
+                    shelf: other.shelfName
+                }),
+                true
+            );
+            return;
+        }
+        if (other && allowMove) {
+            shelfOrg.pendingMoves.add(id);
+        }
         const currentIdx = shelfOrg.draftIds.indexOf(id);
         const next = shelfOrg.draftIds.filter(x => x !== id);
         let insertAt = targetIndex === null ? next.length : targetIndex;
@@ -680,8 +1370,12 @@
     function renderShelfOrganizer() {
         const dialog = document.getElementById('shelf-organizer-dialog');
         if (!dialog) return;
+        const capacityEl = dialog.querySelector('[data-shelf-capacity]');
         const listEl = dialog.querySelector('[data-shelf-list]');
         const listEmpty = dialog.querySelector('[data-shelf-list-empty]');
+        const catListEl = dialog.querySelector('[data-shelf-category-list]');
+        const catEmptyEl = dialog.querySelector('[data-shelf-category-empty]');
+        const catCreateBtn = dialog.querySelector('[data-shelf-auto-create]');
         const detailEmpty = dialog.querySelector('[data-shelf-detail-empty]');
         const editorPane = dialog.querySelector('[data-shelf-editor]');
         const renameInput = dialog.querySelector('#edit-shelf-name');
@@ -690,6 +1384,52 @@
         const rackEl = dialog.querySelector('[data-bookshelf-rack]');
         const plaqueEl = dialog.querySelector('[data-bookshelf-plaque]');
         const pickerEl = dialog.querySelector('[data-shelf-movie-picker]');
+        const unplacedBtn = dialog.querySelector('[data-shelf-only-unplaced]');
+
+        if (capacityEl) {
+            capacityEl.textContent = `${shelfOrg.shelves.length} / ${shelfOrg.maxShelves}`;
+        }
+
+        if (catListEl) {
+            const cats = shelfOrg.categories || [];
+            const hasAssignable = cats.some(c => c.matching_unplaced > 0);
+            if (catEmptyEl) catEmptyEl.hidden = hasAssignable;
+            const singleSelected = shelfOrg.selectedGenres.size === 1;
+            catListEl.replaceChildren(...cats.map(cat => {
+                const picked = shelfOrg.selectedGenres.has(cat.key);
+                const disabled = cat.matching_unplaced <= 0;
+                const countShown = disabled
+                    ? 0
+                    : (singleSelected && picked ? cat.matching_unplaced : (cat.primary_unplaced || cat.matching_unplaced));
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'shelf-category-chip' + (picked ? ' is-selected' : '') + (disabled ? ' is-empty' : '');
+                btn.disabled = disabled;
+                btn.setAttribute('aria-pressed', String(picked));
+                const labelSpan = document.createElement('span');
+                labelSpan.textContent = cat.label;
+                const badge = document.createElement('small');
+                badge.textContent = disabled ? t('Already shelved') : String(countShown);
+                btn.append(labelSpan, badge);
+                btn.addEventListener('click', () => {
+                    if (disabled) return;
+                    if (shelfOrg.selectedGenres.has(cat.key)) {
+                        shelfOrg.selectedGenres.delete(cat.key);
+                    } else {
+                        shelfOrg.selectedGenres.add(cat.key);
+                    }
+                    renderShelfOrganizer();
+                });
+                return btn;
+            }));
+            if (catCreateBtn) {
+                const n = shelfOrg.selectedGenres.size;
+                catCreateBtn.disabled = n === 0;
+                catCreateBtn.textContent = n === 0
+                    ? t('Create genre shelves')
+                    : (n === 1 ? t('Create 1 genre shelf') : t('Create {count} genre shelves', {count: n}));
+            }
+        }
 
         if (listEmpty) listEmpty.hidden = shelfOrg.shelves.length > 0;
         if (listEl) {
@@ -716,25 +1456,41 @@
                         ? sh.movie_ids
                         : [...(sh.movie_ids || []), droppedId];
                     try {
-                        const res = await postJson(`/shelves/${sh.id}/movies`, {movie_ids: nextIds});
-                        shelfOrg.shelves = res.shelves || [];
+                        const res = await postJson(`/shelves/${sh.id}/movies`, {movie_ids: nextIds, move: sh.kind === 'genre'});
+                        applyShelfPayload(res);
+                        const activeNow = shelfOrg.shelves.find(s => s.id === shelfOrg.selectedId);
+                        if (activeNow) {
+                            shelfOrg.draftIds = [...(activeNow.movie_ids || [])];
+                            shelfOrg.pendingMoves.clear();
+                            shelfOrg.dirty = false;
+                        }
                         renderShelfOrganizer();
-                        toast(t('Shelf saved.'));
+                        showShelfNotice(t('Shelf saved.'));
                         refreshLibrary();
-                    } catch (err) { toast(err.message, null, '', true); }
+                    } catch (err) { showShelfNotice(err.message, true); }
                 });
 
                 const pickBtn = document.createElement('button');
                 pickBtn.type = 'button';
                 pickBtn.className = 'shelf-org-pick';
+                const titleRow = document.createElement('span');
+                titleRow.className = 'shelf-org-title-row';
                 const nameSpan = document.createElement('strong');
                 nameSpan.textContent = sh.name;
+                titleRow.append(nameSpan);
+                if (sh.kind === 'genre') {
+                    const kindBadge = document.createElement('span');
+                    kindBadge.className = 'shelf-kind-badge';
+                    kindBadge.textContent = t('Genre');
+                    titleRow.append(kindBadge);
+                }
                 const countSmall = document.createElement('small');
                 countSmall.textContent = t(sh.count === 1 ? '{count} film' : '{count} films', {count: sh.count});
-                pickBtn.append(nameSpan, countSmall);
+                pickBtn.append(titleRow, countSmall);
                 pickBtn.addEventListener('click', () => {
                     shelfOrg.selectedId = sh.id;
                     shelfOrg.draftIds = [...(sh.movie_ids || [])];
+                    shelfOrg.pendingMoves.clear();
                     shelfOrg.dirty = false;
                     shelfOrg.justPlacedId = null;
                     renderShelfOrganizer();
@@ -752,7 +1508,7 @@
                     [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
                     try {
                         const res = await postJson('/shelves/reorder', {shelf_ids: ids});
-                        shelfOrg.shelves = res.shelves || [];
+                        applyShelfPayload(res);
                         renderShelfOrganizer();
                         refreshLibrary();
                     } catch (err) { toast(err.message, null, '', true); }
@@ -767,7 +1523,7 @@
                     [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
                     try {
                         const res = await postJson('/shelves/reorder', {shelf_ids: ids});
-                        shelfOrg.shelves = res.shelves || [];
+                        applyShelfPayload(res);
                         renderShelfOrganizer();
                         refreshLibrary();
                     } catch (err) { toast(err.message, null, '', true); }
@@ -907,6 +1663,7 @@
                     rmBtn.addEventListener('click', event => {
                         event.stopPropagation();
                         shelfOrg.draftIds = shelfOrg.draftIds.filter(x => x !== m.id);
+                        shelfOrg.pendingMoves.delete(m.id);
                         shelfOrg.dirty = true;
                         shelfOrg.justPlacedId = null;
                         renderShelfOrganizer();
@@ -919,41 +1676,79 @@
         }
         shelfOrg.justPlacedId = null;
 
+        const owners = ownerMapExcluding(shelfOrg.selectedId);
+        const isGenreShelf = active.kind === 'genre';
+        const ruleNoteEl = dialog.querySelector('[data-shelf-rule-note]');
+        if (ruleNoteEl) {
+            ruleNoteEl.textContent = isGenreShelf
+                ? t('Genre shelf rule: Each film can belong to at most 1 genre shelf. Remove it from its current genre shelf or click Move to relocate it here.')
+                : t('Custom shelf: Add any film freely — being on a genre shelf or another custom shelf will not block it.');
+        }
+        const selectedSet = new Set(shelfOrg.draftIds);
+        const freeCount = shelfOrg.movies.filter(m => !owners.has(m.id) && !selectedSet.has(m.id)).length;
+        if (unplacedBtn) {
+            unplacedBtn.hidden = !isGenreShelf;
+            unplacedBtn.textContent = t('Unplaced ({count})', {count: freeCount});
+            unplacedBtn.setAttribute('aria-pressed', String(shelfOrg.onlyUnplaced));
+            unplacedBtn.classList.toggle('is-active', shelfOrg.onlyUnplaced);
+        }
+
         if (pickerEl) {
             const q = foldTitle(shelfOrg.query.trim());
-            const selectedSet = new Set(shelfOrg.draftIds);
-            const filtered = shelfOrg.movies.filter(m => !q || foldTitle(m.search_title || m.title).includes(q));
-            pickerEl.replaceChildren(...filtered.slice(0, 120).map(m => {
+            const filtered = shelfOrg.movies.filter(m => {
+                if (q && !foldTitle(m.search_title || m.title).includes(q)) return false;
+                if (shelfOrg.onlyUnplaced && owners.has(m.id) && !selectedSet.has(m.id)) return false;
+                return true;
+            });
+            if (!filtered.length) {
+                const msg = document.createElement('p');
+                msg.className = 'shelf-organizer-hint';
+                msg.textContent = t('No matching unplaced films.');
+                pickerEl.replaceChildren(msg);
+                return;
+            }
+            pickerEl.replaceChildren(...filtered.slice(0, 160).map(m => {
                 const picked = selectedSet.has(m.id);
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'shelf-picker-card' + (picked ? ' is-picked' : '');
-                btn.draggable = true;
-                btn.setAttribute('aria-pressed', String(picked));
-                btn.setAttribute('aria-label', picked ? t('Remove from shelf') : t('Add to shelf'));
-                btn.addEventListener('dragstart', event => {
-                    shelfOrg.dragMovieId = m.id;
-                    btn.classList.add('is-dragging');
-                    event.dataTransfer?.setData('text/plain', String(m.id));
-                    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copyMove';
-                });
-                btn.addEventListener('dragend', () => {
-                    shelfOrg.dragMovieId = null;
-                    btn.classList.remove('is-dragging');
-                    rackEl?.classList.remove('is-drag-over');
-                });
+                const owner = owners.get(m.id) || null;
+                const lockedOther = Boolean(owner) && !picked;
+                const willMove = Boolean(owner) && picked && shelfOrg.pendingMoves.has(m.id);
+
+                const cardEl = document.createElement(lockedOther ? 'div' : 'button');
+                if (!lockedOther) cardEl.type = 'button';
+                cardEl.className = 'shelf-picker-card'
+                    + (picked ? ' is-picked' : '')
+                    + (lockedOther ? ' is-in-other-shelf' : '')
+                    + (willMove ? ' is-pending-move' : '');
+
+                if (!lockedOther) {
+                    cardEl.draggable = true;
+                    cardEl.setAttribute('aria-pressed', String(picked));
+                    cardEl.setAttribute('aria-label', picked ? t('Remove from shelf') : t('Add to shelf'));
+                    cardEl.addEventListener('dragstart', event => {
+                        shelfOrg.dragMovieId = m.id;
+                        cardEl.classList.add('is-dragging');
+                        event.dataTransfer?.setData('text/plain', String(m.id));
+                        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copyMove';
+                    });
+                    cardEl.addEventListener('dragend', () => {
+                        shelfOrg.dragMovieId = null;
+                        cardEl.classList.remove('is-dragging');
+                        rackEl?.classList.remove('is-drag-over');
+                    });
+                }
+
                 if (m.poster_path) {
                     const img = document.createElement('img');
                     img.src = m.poster_path;
                     img.alt = '';
                     img.loading = 'lazy';
                     img.draggable = false;
-                    btn.append(img);
+                    cardEl.append(img);
                 } else {
                     const ph = document.createElement('span');
                     ph.className = 'shelf-picker-ph';
                     ph.textContent = '◈';
-                    btn.append(ph);
+                    cardEl.append(ph);
                 }
                 const info = document.createElement('div');
                 const strong = document.createElement('strong');
@@ -961,21 +1756,57 @@
                 const meta = document.createElement('small');
                 meta.textContent = m.year ? String(m.year) : t('Year unknown');
                 info.append(strong, meta);
-                const mark = document.createElement('i');
-                mark.className = 'shelf-picker-mark';
-                mark.textContent = picked ? '✓' : '+';
-                btn.append(info, mark);
-                btn.addEventListener('click', () => {
-                    if (selectedSet.has(m.id)) {
-                        shelfOrg.draftIds = shelfOrg.draftIds.filter(x => x !== m.id);
-                        shelfOrg.dirty = true;
-                        shelfOrg.justPlacedId = null;
-                        renderShelfOrganizer();
-                    } else {
-                        placeBookOnShelf(m.id);
-                    }
-                });
-                return btn;
+                if (lockedOther) {
+                    const badge = document.createElement('span');
+                    badge.className = 'shelf-picker-owner-badge';
+                    badge.textContent = `🔒 ${owner.shelfName}`;
+                    info.append(badge);
+                } else if (willMove) {
+                    const badge = document.createElement('span');
+                    badge.className = 'shelf-picker-owner-badge is-moving';
+                    badge.textContent = `⇄ ${t('Will move')}`;
+                    info.append(badge);
+                }
+                cardEl.append(info);
+
+                if (lockedOther) {
+                    const moveBtn = document.createElement('button');
+                    moveBtn.type = 'button';
+                    moveBtn.className = 'shelf-picker-move-btn';
+                    moveBtn.textContent = t('Move');
+                    moveBtn.setAttribute('aria-label', `${t('Move')}: ${m.title}`);
+                    moveBtn.addEventListener('click', event => {
+                        event.stopPropagation();
+                        placeBookOnShelf(m.id, null, {allowMove: true});
+                    });
+                    cardEl.append(moveBtn);
+                    cardEl.addEventListener('click', () => {
+                        showShelfNotice(
+                            t('"{title}" is already on "{shelf}". Remove it there or click Move to relocate it here.', {
+                                title: m.title,
+                                shelf: owner.shelfName
+                            }),
+                            true
+                        );
+                    });
+                } else {
+                    const mark = document.createElement('i');
+                    mark.className = 'shelf-picker-mark';
+                    mark.textContent = picked ? '✓' : '+';
+                    cardEl.append(mark);
+                    cardEl.addEventListener('click', () => {
+                        if (selectedSet.has(m.id)) {
+                            shelfOrg.draftIds = shelfOrg.draftIds.filter(x => x !== m.id);
+                            shelfOrg.pendingMoves.delete(m.id);
+                            shelfOrg.dirty = true;
+                            shelfOrg.justPlacedId = null;
+                            renderShelfOrganizer();
+                        } else {
+                            placeBookOnShelf(m.id);
+                        }
+                    });
+                }
+                return cardEl;
             }));
         }
     }
@@ -988,7 +1819,7 @@
             const resp = await window.MovieListHTTP.fetch('/api/shelves', {headers: {'Accept': 'application/json'}});
             if (!resp.ok) throw new Error(t('Something went wrong. Please try again.'));
             const data = await resp.json();
-            shelfOrg.shelves = data.shelves || [];
+            applyShelfPayload(data);
             shelfOrg.movies = data.movies || [];
             const wanted = presetId && shelfOrg.shelves.find(s => s.id === presetId)
                 ? presetId
@@ -996,8 +1827,10 @@
             shelfOrg.selectedId = wanted;
             const active = shelfOrg.shelves.find(s => s.id === wanted);
             shelfOrg.draftIds = active ? [...(active.movie_ids || [])] : [];
+            shelfOrg.pendingMoves.clear();
             shelfOrg.dirty = false;
             shelfOrg.justPlacedId = null;
+            setShelfCreateMode(shelfOrg.createMode);
             renderShelfOrganizer();
         } catch (err) {
             toast(err.message || t('Something went wrong. Please try again.'), null, '', true);
@@ -1008,9 +1841,96 @@
         const shelfDialogEl = document.getElementById('shelf-organizer-dialog');
         if (!shelfDialogEl || shelfDialogEl.dataset.mmlBound === '1') return;
         shelfDialogEl.dataset.mmlBound = '1';
-        shelfDialogEl.addEventListener('click', event => {
-            if (event.target === shelfDialogEl) shelfDialogEl.close();
+        if (!('closedBy' in HTMLDialogElement.prototype)) {
+            const outside = event => {
+                const r = shelfDialogEl.getBoundingClientRect();
+                return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
+            };
+            let pressedOutside = false;
+            shelfDialogEl.addEventListener('pointerdown', event => { pressedOutside = outside(event); });
+            shelfDialogEl.addEventListener('pointerup', event => {
+                if (pressedOutside && outside(event)) shelfDialogEl.close();
+            });
+        }
+
+        const modeTabs = [...shelfDialogEl.querySelectorAll('[data-shelf-mode-tab]')];
+        modeTabs.forEach((tab, idx) => {
+            tab.addEventListener('click', () => setShelfCreateMode(tab.dataset.shelfModeTab));
+            tab.addEventListener('keydown', event => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const nextIdx = event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                        ? modeTabs.length - 1
+                        : (idx + (event.key === 'ArrowRight' ? 1 : -1) + modeTabs.length) % modeTabs.length;
+                const nextTab = modeTabs[nextIdx];
+                if (nextTab) {
+                    setShelfCreateMode(nextTab.dataset.shelfModeTab);
+                    nextTab.focus();
+                }
+            });
         });
+
+        shelfDialogEl.querySelector('[data-shelf-cat-all]')?.addEventListener('click', () => {
+            const existingNames = new Set(shelfOrg.shelves.map(s => s.name.trim().toLowerCase()));
+            let slotsLeft = Math.max(0, shelfOrg.maxShelves - shelfOrg.shelves.length);
+            shelfOrg.selectedGenres.clear();
+            for (const cat of shelfOrg.categories) {
+                if (cat.primary_unplaced <= 0) continue;
+                const isExisting = existingNames.has(cat.label.trim().toLowerCase());
+                if (isExisting || slotsLeft > 0) {
+                    shelfOrg.selectedGenres.add(cat.key);
+                    if (!isExisting) slotsLeft--;
+                }
+            }
+            if (shelfOrg.selectedGenres.size === 0) {
+                for (const cat of shelfOrg.categories) {
+                    if (cat.matching_unplaced > 0 && slotsLeft > 0) {
+                        shelfOrg.selectedGenres.add(cat.key);
+                        slotsLeft--;
+                        break;
+                    }
+                }
+            }
+            renderShelfOrganizer();
+        });
+        shelfDialogEl.querySelector('[data-shelf-cat-clear]')?.addEventListener('click', () => {
+            shelfOrg.selectedGenres.clear();
+            renderShelfOrganizer();
+        });
+        const autoCreateBtn = shelfDialogEl.querySelector('[data-shelf-auto-create]');
+        autoCreateBtn?.addEventListener('click', async () => {
+            const genres = [...shelfOrg.selectedGenres];
+            if (!genres.length) return;
+            autoCreateBtn.disabled = true;
+            try {
+                const res = await postJson('/shelves/auto-categorize', {genres});
+                shelfOrg.selectedGenres.clear();
+                applyShelfPayload(res);
+                shelfOrg.selectedId = res.first_shelf_id || shelfOrg.shelves[0]?.id || null;
+                const active = shelfOrg.shelves.find(s => s.id === shelfOrg.selectedId);
+                shelfOrg.draftIds = active ? [...(active.movie_ids || [])] : [];
+                shelfOrg.pendingMoves.clear();
+                shelfOrg.dirty = false;
+                renderShelfOrganizer();
+                showShelfNotice(t('Shelves created: {shelves}, films placed: {films}.', {
+                    shelves: res.created_count || genres.length,
+                    films: res.assigned_count || 0
+                }));
+                refreshLibrary();
+            } catch (err) {
+                showShelfNotice(err.message, true);
+            } finally {
+                renderShelfOrganizer();
+            }
+        });
+
+        shelfDialogEl.querySelector('[data-shelf-only-unplaced]')?.addEventListener('click', () => {
+            shelfOrg.onlyUnplaced = !shelfOrg.onlyUnplaced;
+            renderShelfOrganizer();
+        });
+
         const rackTarget = shelfDialogEl.querySelector('[data-bookshelf-rack]');
         rackTarget?.addEventListener('dragover', event => {
             event.preventDefault();
@@ -1037,14 +1957,15 @@
             try {
                 const res = await postJson('/shelves', {name});
                 inputEl.value = '';
-                shelfOrg.shelves = res.shelves || [];
+                applyShelfPayload(res);
                 shelfOrg.selectedId = res.shelf?.id || shelfOrg.shelves[shelfOrg.shelves.length - 1]?.id || null;
                 shelfOrg.draftIds = [...(res.shelf?.movie_ids || [])];
+                shelfOrg.pendingMoves.clear();
                 shelfOrg.dirty = false;
                 renderShelfOrganizer();
-                toast(t('Shelf created.'));
+                showShelfNotice(t('Shelf created.'));
                 refreshLibrary();
-            } catch (err) { toast(err.message, null, '', true); }
+            } catch (err) { showShelfNotice(err.message, true); }
         });
         const renameForm = shelfDialogEl.querySelector('[data-shelf-rename-form]');
         renameForm?.addEventListener('submit', async event => {
@@ -1054,25 +1975,26 @@
             if (!name) return;
             try {
                 const res = await postJson(`/shelves/${shelfOrg.selectedId}/rename`, {name});
-                shelfOrg.shelves = res.shelves || [];
+                applyShelfPayload(res);
                 renderShelfOrganizer();
-                toast(t('Shelf saved.'));
+                showShelfNotice(t('Shelf saved.'));
                 refreshLibrary();
-            } catch (err) { toast(err.message, null, '', true); }
+            } catch (err) { showShelfNotice(err.message, true); }
         });
         const deleteBtn = shelfDialogEl.querySelector('[data-shelf-delete]');
         deleteBtn?.addEventListener('click', async () => {
             if (!shelfOrg.selectedId) return;
             try {
                 const res = await postJson(`/shelves/${shelfOrg.selectedId}/delete`, {});
-                shelfOrg.shelves = res.shelves || [];
+                applyShelfPayload(res);
                 shelfOrg.selectedId = shelfOrg.shelves[0]?.id || null;
                 const active = shelfOrg.shelves.find(s => s.id === shelfOrg.selectedId);
                 shelfOrg.draftIds = active ? [...(active.movie_ids || [])] : [];
+                shelfOrg.pendingMoves.clear();
                 renderShelfOrganizer();
-                toast(t('Shelf deleted.'));
+                showShelfNotice(t('Shelf deleted.'));
                 refreshLibrary();
-            } catch (err) { toast(err.message, null, '', true); }
+            } catch (err) { showShelfNotice(err.message, true); }
         });
         const searchMoviesInput = shelfDialogEl.querySelector('[data-shelf-movie-search]');
         searchMoviesInput?.addEventListener('input', () => {
@@ -1084,16 +2006,20 @@
             if (!shelfOrg.selectedId) return;
             saveMoviesBtn.disabled = true;
             try {
-                const res = await postJson(`/shelves/${shelfOrg.selectedId}/movies`, {movie_ids: shelfOrg.draftIds});
-                shelfOrg.shelves = res.shelves || [];
+                const res = await postJson(`/shelves/${shelfOrg.selectedId}/movies`, {
+                    movie_ids: shelfOrg.draftIds,
+                    move: shelfOrg.pendingMoves.size > 0
+                });
+                applyShelfPayload(res);
                 const active = shelfOrg.shelves.find(s => s.id === shelfOrg.selectedId);
                 shelfOrg.draftIds = active ? [...(active.movie_ids || [])] : [];
+                shelfOrg.pendingMoves.clear();
                 shelfOrg.dirty = false;
                 renderShelfOrganizer();
-                toast(t('Shelf saved.'));
+                showShelfNotice(t('Shelf saved.'));
                 refreshLibrary();
             } catch (err) {
-                toast(err.message, null, '', true);
+                showShelfNotice(err.message, true);
             } finally {
                 saveMoviesBtn.disabled = false;
             }
@@ -1126,7 +2052,7 @@
         let attempts = 0;
         async function update() {
             const cards = [...document.querySelectorAll('.movie-card[data-metadata-pending="1"]')];
-            if (!cards.length || attempts++ >= 30) return;
+            if (!cards.length || attempts++ >= 90) return;
             metadataController = new AbortController();
             const ids = new URLSearchParams();
             cards.slice(0, 36).forEach(card => ids.append('id', card.dataset.movieId));
@@ -1135,24 +2061,114 @@
                 if (!response.ok) return;
                 const data = await response.json();
                 if (epoch !== metadataEpoch || data.language !== document.documentElement.lang) return;
+                let changedAny = false;
                 for (const movie of data.movies) {
                     const card = document.querySelector(`.movie-card[data-movie-id="${movie.id}"]`);
                     if (!card) continue;
-                    card.dataset.metadataPending = movie.pending ? '1' : '0';
+                    const wasPending = card.dataset.metadataPending === '1';
+                    const isStillPending = Boolean(movie.pending);
+                    card.dataset.metadataPending = isStillPending ? '1' : '0';
                     card.dataset.title = movie.search_title;
                     const heading = card.querySelector('h2');
-                    if (!heading) continue;
-                    heading.title = movie.title;
-                    (heading.querySelector('a') || heading).textContent = movie.title;
+                    if (heading) {
+                        const titleTarget = heading.querySelector('a') || heading;
+                        if (titleTarget.textContent !== movie.title) changedAny = true;
+                        heading.title = movie.title;
+                        titleTarget.textContent = movie.title;
+                    }
                     const spineTitle = card.querySelector('.shelf-spine-title');
-                    if (spineTitle) spineTitle.textContent = movie.title;
-                    const poster = card.querySelector('.movie-card-poster');
-                    if (poster) poster.alt = t('Poster for {title}', {title: movie.title});
+                    if (spineTitle && spineTitle.textContent !== movie.title) {
+                        spineTitle.textContent = movie.title;
+                        changedAny = true;
+                    }
+                    if (movie.year) {
+                        const cardYear = card.querySelector('.card-year');
+                        if (cardYear && cardYear.textContent !== String(movie.year)) {
+                            cardYear.textContent = String(movie.year);
+                            changedAny = true;
+                        }
+                        const spineFootYear = card.querySelector('.shelf-spine-foot > span:last-child');
+                        if (spineFootYear && !spineFootYear.classList.contains('shelf-spine-star') && spineFootYear.textContent !== String(movie.year)) {
+                            spineFootYear.textContent = String(movie.year);
+                            changedAny = true;
+                        }
+                    }
+                    if (movie.poster_url) {
+                        const posterWrap = card.querySelector('.movie-card-poster-wrapper');
+                        let posterImg = card.querySelector('.movie-card-poster');
+                        if (!posterImg && posterWrap) {
+                            const placeholder = posterWrap.querySelector('.poster-placeholder');
+                            posterImg = document.createElement('img');
+                            posterImg.className = 'movie-card-poster';
+                            posterImg.width = 96;
+                            posterImg.height = 144;
+                            posterImg.loading = 'lazy';
+                            posterImg.decoding = 'async';
+                            posterImg.alt = t('Poster for {title}', {title: movie.title});
+                            posterImg.src = movie.poster_url;
+                            if (placeholder) placeholder.replaceWith(posterImg);
+                            else (posterWrap.querySelector('.poster-link') || posterWrap).prepend(posterImg);
+                            changedAny = true;
+                        } else if (posterImg) {
+                            posterImg.alt = t('Poster for {title}', {title: movie.title});
+                            if (posterImg.getAttribute('src') !== movie.poster_url) {
+                                posterImg.src = movie.poster_url;
+                                changedAny = true;
+                            }
+                        }
+                        const spineFace = card.querySelector('.shelf-spine-face');
+                        if (spineFace) {
+                            spineFace.classList.add('has-spine-art');
+                            let spineArt = spineFace.querySelector('.shelf-spine-art');
+                            if (!spineArt) {
+                                spineArt = document.createElement('img');
+                                spineArt.className = 'shelf-spine-art';
+                                spineArt.alt = '';
+                                spineArt.loading = 'lazy';
+                                spineArt.decoding = 'async';
+                                spineArt.src = movie.poster_url;
+                                spineFace.prepend(spineArt);
+                                changedAny = true;
+                            } else if (spineArt.getAttribute('src') !== movie.poster_url) {
+                                spineArt.src = movie.poster_url;
+                                changedAny = true;
+                            }
+                        }
+                        let auraImg = card.querySelector('.shelf-color-aura img');
+                        if (!auraImg) {
+                            const aura = document.createElement('div');
+                            aura.className = 'shelf-color-aura';
+                            aura.setAttribute('aria-hidden', 'true');
+                            auraImg = document.createElement('img');
+                            auraImg.alt = '';
+                            auraImg.loading = 'lazy';
+                            auraImg.decoding = 'async';
+                            auraImg.src = movie.poster_url;
+                            aura.appendChild(auraImg);
+                            card.prepend(aura);
+                        } else if (auraImg.getAttribute('src') !== movie.poster_url) {
+                            auraImg.src = movie.poster_url;
+                        }
+                    } else {
+                        const poster = card.querySelector('.movie-card-poster');
+                        if (poster) poster.alt = t('Poster for {title}', {title: movie.title});
+                    }
+                    if (movie.score_percent != null) {
+                        const posterWrap = card.querySelector('.movie-card-poster-wrapper');
+                        if (posterWrap && !posterWrap.querySelector('.tmdb-score')) {
+                            const badge = document.createElement('span');
+                            badge.className = 'tmdb-score tmdb-score-sm ' + (movie.score_percent >= 70 ? 'score-high' : 'score-mid');
+                            badge.title = t('TMDB score');
+                            badge.textContent = String(movie.score_percent);
+                            posterWrap.appendChild(badge);
+                        }
+                    }
                     const remove = card.querySelector('[data-delete] button');
                     if (remove) remove.setAttribute('aria-label', t('Remove {title}', {title: movie.title}));
                     const note = card.querySelector('.card-note-link');
                     if (note) note.setAttribute('aria-label', t('View note for {title}', {title: movie.title}));
-                    if (movie.backdrop_url) {
+                    const bgSrc = movie.backdrop_url || movie.poster_url;
+                    if (bgSrc) {
                         card.classList.add('has-shelf-backdrop');
                         let backdropImg = card.querySelector('.shelf-card-backdrop-img');
                         if (!backdropImg) {
@@ -1160,25 +2176,29 @@
                             wrap.className = 'shelf-card-backdrop';
                             wrap.setAttribute('aria-hidden', 'true');
                             backdropImg = document.createElement('img');
-                            backdropImg.className = 'shelf-card-backdrop-img';
+                            backdropImg.className = 'shelf-card-backdrop-img' + (movie.backdrop_url ? '' : ' is-poster-fallback');
                             backdropImg.alt = '';
                             backdropImg.loading = 'lazy';
                             backdropImg.decoding = 'async';
                             wrap.appendChild(backdropImg);
                             card.prepend(wrap);
                         }
-                        if (backdropImg.src !== movie.backdrop_url) {
-                            backdropImg.src = movie.backdrop_url;
+                        if (backdropImg.getAttribute('src') !== bgSrc) {
+                            backdropImg.src = bgSrc;
+                            changedAny = true;
                         }
-                        backdropImg.classList.remove('is-poster-fallback');
+                        backdropImg.classList.toggle('is-poster-fallback', !movie.backdrop_url);
                     }
+                    if (wasPending && !isStillPending) changedAny = true;
                 }
-                if (data.movies.some(movie => movie.pending)) metadataTimer = setTimeout(update, 2000);
+                if (changedAny) window.MovieListCinema?.invalidateCaches?.();
+                const remaining = document.querySelectorAll('.movie-card[data-metadata-pending="1"]').length;
+                if (remaining > 0) metadataTimer = setTimeout(update, 1600);
             } catch (_) {
                 // Background enrichment is optional; saved films remain usable offline.
             }
         }
-        metadataTimer = setTimeout(update, 600);
+        metadataTimer = setTimeout(update, 500);
     }
     hydrateMetadata();
 
@@ -1283,6 +2303,11 @@
         event.preventDefault();
         if (pendingForms.has(form)) return;
         const data = new FormData(form);
+        const isWatchedAdd = form.matches('[data-add-movie]') && (form.action.includes('watched') || data.get('status') === 'Watched');
+        const isWatchedToggle = form.action.includes('/status/') && data.get('value') === 'Watched';
+        if ((isWatchedAdd || isWatchedToggle) && isArchiveModeActive()) {
+            data.set('dateless', '1');
+        }
         const movieId = data.get('movie_id');
         if (movieId && pendingMovies.has(movieId)) return;
         pendingForms.add(form);
@@ -1297,8 +2322,12 @@
             const result = await post(form.action, data);
             if (form.matches('[data-add-movie]')) {
                 markAdded(movieId, result);
-                document.dispatchEvent(new CustomEvent("library-movie-added", {detail: {tmdbId: movieId, restoreFocus, status: result.status, editUrl: result.edit_url}}));
-                toast(result.created ? (result.status === 'Watched' ? t('Added as watched.') : t('Added to Want to Watch.')) : t('✓ In your library.'));
+                document.dispatchEvent(new CustomEvent("library-movie-added", {detail: {tmdbId: movieId, id: result.id, restoreFocus, status: result.status, editUrl: result.edit_url}}));
+                if (result.created && result.status === 'Watched') {
+                    notifyWatchedMovie(result.id, result.title || '', result.watched_date);
+                } else {
+                    toast(result.created ? t('Added to Want to Watch.') : t('✓ In your library.'));
+                }
             } else if (form.matches('[data-delete]')) {
                 const card = form.closest('.movie-card');
                 const detail = document.querySelector('[data-detail-id]');
@@ -1357,6 +2386,7 @@
                             buttons[0].setAttribute('aria-pressed', String(isFav));
                             buttons[0].setAttribute('aria-label', isFav ? t('Remove from favorites') : t('Add to favorites'));
                         }
+                        if (cardEl) cardEl.dataset.favorite = isFav ? '1' : '0';
                         const heartPill = cardEl?.querySelector('[data-poster-favorite]');
                         if (heartPill) heartPill.hidden = !isFav;
                         const heartIcon = cardEl?.querySelector('.favorite-icon');
@@ -1368,6 +2398,7 @@
                         const wasWatched = form.elements.value.value === 'Watchlist';
                         const isWatched = result.status === 'Watched';
                         form.elements.value.value = isWatched ? 'Watchlist' : 'Watched';
+                        if (cardEl) cardEl.dataset.status = result.status;
                         if (buttons[0]) {
                             buttons[0].textContent = isWatched ? t('Want to watch') : t('Mark watched');
                         }
@@ -1379,6 +2410,10 @@
                         if (!mustRefetch && isWatched !== wasWatched) {
                             adjustLibraryStat('stat-tone-watched', isWatched ? 1 : -1);
                             adjustLibraryStat('stat-tone-watchlist', isWatched ? -1 : 1);
+                        }
+                        if (isWatched) {
+                            const cardTitle = cardEl?.querySelector('h2 a, .card-title')?.textContent?.trim() || '';
+                            notifyWatchedMovie(result.id, cardTitle, result.watched_date);
                         }
                     }
 
@@ -1415,6 +2450,10 @@
                             dateInput.value = result.watched_date || '';
                             dateInput.defaultValue = dateInput.value;
                         }
+                        if (result.status === 'Watched') {
+                            const h1Title = document.querySelector('h1')?.textContent?.trim() || '';
+                            notifyWatchedMovie(result.id, h1Title, result.watched_date);
+                        }
                     }
                 }
             }
@@ -1446,8 +2485,8 @@
                 const applied = await refreshLibrary(url);
                 if (!applied) return;
                 history.replaceState(null, '', url);
-                document.querySelectorAll('.filter-group a').forEach(link => {
-                    const target = new URL(link.href);
+                document.querySelectorAll('.stats-grid a[data-stat-filter], [data-library-filter-link]').forEach(link => {
+                    const target = new URL(link.href, location.origin);
                     target.searchParams.set('q', input.value);
                     target.searchParams.set('sort', libraryForm.elements.sort.value);
                     link.href = target;
@@ -1480,13 +2519,7 @@
         });
     }
     bindLibraryFilterForm();
-
-    // Keep native form submission available when JavaScript is disabled.
-    const modeForm = document.querySelector('.recommendation-controls');
-    if (modeForm) {
-        modeForm.querySelector('[data-auto-hide]')?.setAttribute('hidden', '');
-        modeForm.elements.mode.addEventListener('change', () => modeForm.requestSubmit());
-    }
+    initShelfScrollHints();
 
     const searchForm = document.querySelector('[data-autocomplete]');
     if (searchForm) {
@@ -1524,7 +2557,13 @@
         function openResult(index) {
             const target = new URL(results[index].url, location.origin);
             target.searchParams.set('back', '/search?' + searchParams());
-            location.assign(target);
+            if (window.MovieListCinema?.softNavigate) {
+                window.MovieListCinema.softNavigate(target.href, {
+                    preview: {title: results[index].label || ''}
+                });
+            } else {
+                location.assign(target);
+            }
         }
 
         function render(items) {
@@ -1776,7 +2815,13 @@
             if (!item?.url) return;
             const target = new URL(item.url, location.origin);
             target.searchParams.set('back', '/home');
-            location.assign(target);
+            if (window.MovieListCinema?.softNavigate) {
+                window.MovieListCinema.softNavigate(target.href, {
+                    preview: {title: item.label || '', poster: item.image || ''}
+                });
+            } else {
+                location.assign(target);
+            }
         }
 
         function render(items) {
@@ -1886,6 +2931,741 @@
     }
     bindHomeSearch();
 
+    /* ── Custom Obsidian & Gold Date Picker ─────────────────────────────── */
+    function cdpLang() {
+        return (document.documentElement.lang || 'en').toLowerCase().slice(0, 2);
+    }
+
+    function cdpMonths() {
+        try {
+            const fmt = new Intl.DateTimeFormat(cdpLang(), {month: 'long'});
+            return Array.from({length: 12}, (_, i) => {
+                const s = fmt.format(new Date(2026, i, 15));
+                return s.charAt(0).toUpperCase() + s.slice(1);
+            });
+        } catch (_) {
+            return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        }
+    }
+
+    function cdpDays() {
+        try {
+            const fmt = new Intl.DateTimeFormat(cdpLang(), {weekday: 'short'});
+            return Array.from({length: 7}, (_, i) => fmt.format(new Date(2026, 0, 5 + i)).replace(/\.$/, '').slice(0, 2));
+        } catch (_) {
+            return ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+        }
+    }
+
+    function cdpPad(n) {
+        return String(n).padStart(2, '0');
+    }
+
+    function cdpIso(y, m, d) {
+        return `${y}-${cdpPad(m + 1)}-${cdpPad(d)}`;
+    }
+
+    function cdpTodayParts() {
+        const now = new Date();
+        return {y: now.getFullYear(), m: now.getMonth(), d: now.getDate(), iso: cdpIso(now.getFullYear(), now.getMonth(), now.getDate())};
+    }
+
+    function cdpParseIso(raw) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(raw || '').trim());
+        if (!match) return null;
+        const y = Number(match[1]);
+        const m = Number(match[2]) - 1;
+        const d = Number(match[3]);
+        const check = new Date(y, m, d);
+        if (check.getFullYear() !== y || check.getMonth() !== m || check.getDate() !== d) return null;
+        return {y, m, d, iso: `${match[1]}-${match[2]}-${match[3]}`};
+    }
+
+    function cdpFormatHuman(iso) {
+        const parsed = cdpParseIso(iso);
+        if (!parsed) return '';
+        try {
+            return new Intl.DateTimeFormat(cdpLang(), {day: 'numeric', month: 'short', year: 'numeric'}).format(new Date(parsed.y, parsed.m, parsed.d));
+        } catch (_) {
+            return iso;
+        }
+    }
+
+    function syncCinemaDateField(field, value) {
+        if (!field) return;
+        const input = field.querySelector('[data-cinema-date-input]');
+        const trigger = field.querySelector('[data-cinema-date-open]');
+        const label = field.querySelector('[data-cinema-date-label]');
+        const clearBtn = field.querySelector('[data-cinema-date-clear]');
+        const clean = cdpParseIso(value)?.iso || '';
+        if (input && input.value !== clean) {
+            input.value = clean;
+            input.dispatchEvent(new Event('change', {bubbles: true}));
+        }
+        const tt = m => (window.MovieListI18n ? window.MovieListI18n.t(m) : m);
+        const placeholder = label?.dataset.placeholder || tt('Choose date…');
+        if (label) label.textContent = clean ? cdpFormatHuman(clean) : placeholder;
+        if (trigger) trigger.classList.toggle('has-value', Boolean(clean));
+        if (clearBtn) clearBtn.hidden = !clean;
+    }
+
+    function hydrateCinemaDateFields(root = document) {
+        root.querySelectorAll('[data-cinema-date-field]').forEach(field => {
+            const input = field.querySelector('[data-cinema-date-input]');
+            syncCinemaDateField(field, input?.value || '');
+        });
+    }
+
+    const cdpState = {field: null, viewYear: 2026, viewMonth: 0, selectedIso: ''};
+
+    function renderCinemaDateDialog() {
+        const dialog = document.getElementById('cinema-date-dialog');
+        if (!dialog) return;
+        const tt = m => (window.MovieListI18n ? window.MovieListI18n.t(m) : m);
+        const curLang = cdpLang();
+        const months = cdpMonths();
+        const days = cdpDays();
+        const today = cdpTodayParts();
+
+        const readout = dialog.querySelector('[data-cdp-readout]');
+        if (readout) {
+            readout.textContent = cdpState.selectedIso
+                ? cdpFormatHuman(cdpState.selectedIso)
+                : tt('No date selected');
+        }
+
+        const monthSel = dialog.querySelector('[data-cdp-month]');
+        if (monthSel && (monthSel.options.length !== 12 || monthSel.dataset.cdpLang !== curLang)) {
+            monthSel.dataset.cdpLang = curLang;
+            monthSel.replaceChildren();
+            months.forEach((name, idx) => {
+                const opt = document.createElement('option');
+                opt.value = String(idx);
+                opt.textContent = name;
+                monthSel.appendChild(opt);
+            });
+        }
+        if (monthSel) monthSel.value = String(cdpState.viewMonth);
+
+        const yearSel = dialog.querySelector('[data-cdp-year]');
+        if (yearSel && yearSel.options.length === 0) {
+            for (let yr = today.y; yr >= 1920; yr--) {
+                const opt = document.createElement('option');
+                opt.value = String(yr);
+                opt.textContent = String(yr);
+                yearSel.appendChild(opt);
+            }
+        }
+        if (yearSel) yearSel.value = String(cdpState.viewYear);
+
+        const nextBtn = dialog.querySelector('[data-cdp-next]');
+        if (nextBtn) {
+            nextBtn.disabled = (cdpState.viewYear > today.y) || (cdpState.viewYear === today.y && cdpState.viewMonth >= today.m);
+        }
+
+        const weekRow = dialog.querySelector('[data-cdp-weekdays]');
+        if (weekRow && (weekRow.childElementCount !== 7 || weekRow.dataset.cdpLang !== curLang)) {
+            weekRow.dataset.cdpLang = curLang;
+            weekRow.replaceChildren();
+            weekRow.replaceChildren();
+            days.forEach(d => {
+                const span = document.createElement('span');
+                span.textContent = d;
+                weekRow.appendChild(span);
+            });
+        }
+
+        const grid = dialog.querySelector('[data-cdp-grid]');
+        if (!grid) return;
+        grid.replaceChildren();
+        const firstDay = new Date(cdpState.viewYear, cdpState.viewMonth, 1);
+        const startOffset = (firstDay.getDay() + 6) % 7; // Monday = 0
+        const daysInMonth = new Date(cdpState.viewYear, cdpState.viewMonth + 1, 0).getDate();
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < startOffset; i++) {
+            const pad = document.createElement('span');
+            pad.className = 'cdp-pad';
+            pad.setAttribute('aria-hidden', 'true');
+            frag.appendChild(pad);
+        }
+        for (let d = 1; d <= daysInMonth; d++) {
+            const iso = cdpIso(cdpState.viewYear, cdpState.viewMonth, d);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'cdp-day';
+            btn.textContent = String(d);
+            btn.dataset.cdpDay = iso;
+            const isFuture = iso > today.iso;
+            if (iso === today.iso) btn.classList.add('is-today');
+            if (iso === cdpState.selectedIso) {
+                btn.classList.add('is-selected');
+                btn.setAttribute('aria-selected', 'true');
+            }
+            if (isFuture) btn.disabled = true;
+            frag.appendChild(btn);
+        }
+        grid.appendChild(frag);
+    }
+
+    function openCinemaDateDialog(field) {
+        const dialog = document.getElementById('cinema-date-dialog');
+        if (!dialog || !field) return;
+        const input = field.querySelector('[data-cinema-date-input]');
+        const parsed = cdpParseIso(input?.value || '');
+        const today = cdpTodayParts();
+        cdpState.field = field;
+        cdpState.selectedIso = parsed ? parsed.iso : '';
+        cdpState.viewYear = parsed ? Math.min(parsed.y, today.y) : today.y;
+        cdpState.viewMonth = parsed ? parsed.m : today.m;
+        renderCinemaDateDialog();
+        if (!dialog.open) dialog.showModal();
+    }
+
+    function bindCinemaDateDialogOnce() {
+        const dialog = document.getElementById('cinema-date-dialog');
+        if (!dialog || dialog.dataset.cdpBound) return;
+        dialog.dataset.cdpBound = '1';
+
+        dialog.addEventListener('click', event => {
+            if (event.target === dialog) {
+                const r = dialog.getBoundingClientRect();
+                const inside = r.top <= event.clientY && event.clientY <= r.bottom && r.left <= event.clientX && event.clientX <= r.right;
+                if (!inside) dialog.close();
+                return;
+            }
+            const btn = event.target.closest('button');
+            if (!btn) return;
+            if (btn.hasAttribute('data-cdp-close')) {
+                dialog.close();
+                return;
+            }
+            if (btn.hasAttribute('data-cdp-prev')) {
+                if (cdpState.viewMonth === 0) {
+                    if (cdpState.viewYear > 1920) { cdpState.viewYear--; cdpState.viewMonth = 11; }
+                } else {
+                    cdpState.viewMonth--;
+                }
+                renderCinemaDateDialog();
+                return;
+            }
+            if (btn.hasAttribute('data-cdp-next')) {
+                const today = cdpTodayParts();
+                if (cdpState.viewYear < today.y || (cdpState.viewYear === today.y && cdpState.viewMonth < today.m)) {
+                    if (cdpState.viewMonth === 11) { cdpState.viewYear++; cdpState.viewMonth = 0; }
+                    else { cdpState.viewMonth++; }
+                    renderCinemaDateDialog();
+                }
+                return;
+            }
+            if (btn.dataset.cdpQuick) {
+                const mode = btn.dataset.cdpQuick;
+                let picked = '';
+                if (mode === 'today') {
+                    picked = cdpTodayParts().iso;
+                } else if (mode === 'yesterday') {
+                    const yest = new Date();
+                    yest.setDate(yest.getDate() - 1);
+                    picked = cdpIso(yest.getFullYear(), yest.getMonth(), yest.getDate());
+                }
+                syncCinemaDateField(cdpState.field, picked);
+                dialog.close();
+                cdpState.field?.querySelector('[data-cinema-date-open]')?.focus();
+                return;
+            }
+            if (btn.dataset.cdpDay && !btn.disabled) {
+                syncCinemaDateField(cdpState.field, btn.dataset.cdpDay);
+                dialog.close();
+                cdpState.field?.querySelector('[data-cinema-date-open]')?.focus();
+            }
+        });
+
+        dialog.querySelector('[data-cdp-month]')?.addEventListener('change', event => {
+            cdpState.viewMonth = Number(event.target.value) || 0;
+            const today = cdpTodayParts();
+            if (cdpState.viewYear === today.y && cdpState.viewMonth > today.m) cdpState.viewMonth = today.m;
+            renderCinemaDateDialog();
+        });
+        dialog.querySelector('[data-cdp-year]')?.addEventListener('change', event => {
+            cdpState.viewYear = Number(event.target.value) || cdpTodayParts().y;
+            const today = cdpTodayParts();
+            if (cdpState.viewYear === today.y && cdpState.viewMonth > today.m) cdpState.viewMonth = today.m;
+            renderCinemaDateDialog();
+        });
+    }
+
+    document.addEventListener('click', event => {
+        const openBtn = event.target.closest('[data-cinema-date-open]');
+        if (openBtn) {
+            openCinemaDateDialog(openBtn.closest('[data-cinema-date-field]'));
+            return;
+        }
+        const clearBtn = event.target.closest('[data-cinema-date-clear]');
+        if (clearBtn) {
+            const field = clearBtn.closest('[data-cinema-date-field]');
+            syncCinemaDateField(field, '');
+            field?.querySelector('[data-cinema-date-open]')?.focus();
+        }
+    });
+
+    bindCinemaDateDialogOnce();
+    hydrateCinemaDateFields();
+
+    /* ----------------------------------------------------------------------
+       Hybrid Mobile Standard UX (Letterboxd / Apple TV style):
+       - Single tap on Poster Wall / Explore cards opens film detail directly
+       - Explore cards expose a subtle corner + / ✓ quick-add pill
+       - Library Poster Wall & Explore expose a subtle ⋯ trigger + 380ms touch
+         long-press opening the Obsidian & Gold Quick Action Sheet
+       ---------------------------------------------------------------------- */
+    let supportsDisplayTransitionCache;
+    function canTransitionDisplay() {
+        if (supportsDisplayTransitionCache !== undefined) return supportsDisplayTransitionCache;
+        if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
+            return false;
+        }
+        const probe = document.createElement('div');
+        probe.style.setProperty('transition', 'display 1s allow-discrete', 'important');
+        probe.style.setProperty('display', 'block');
+        document.body.appendChild(probe);
+        getComputedStyle(probe).display;
+        probe.style.setProperty('display', 'none');
+        supportsDisplayTransitionCache = getComputedStyle(probe).display === 'block';
+        probe.remove();
+        return supportsDisplayTransitionCache;
+    }
+
+    function supportsTopLayerExit() {
+        return Boolean(window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay());
+    }
+
+    async function closeTopLayerDialog(dialog) {
+        if (!dialog || !dialog.open) return;
+        if (!supportsTopLayerExit()) {
+            dialog.setAttribute('data-closing', '');
+            const animations = typeof dialog.getAnimations === 'function' ? dialog.getAnimations({subtree: true}) : [];
+            if (animations.length > 0) {
+                await Promise.race([
+                    Promise.allSettled(animations.map(a => a.finished)),
+                    new Promise(r => setTimeout(r, 2000))
+                ]);
+            }
+            if (!dialog.hasAttribute('data-closing')) return;
+            dialog.removeAttribute('data-closing');
+        }
+        if (dialog.open) dialog.close();
+    }
+
+    async function addCatalogMovieDirect(tmdbId, endpoint, triggerBtn = null) {
+        const key = String(tmdbId || '').trim();
+        if (!key || pendingMovies.has(key)) return null;
+        pendingMovies.add(key);
+        const prevText = triggerBtn ? triggerBtn.textContent : '';
+        if (triggerBtn) {
+            triggerBtn.disabled = true;
+            triggerBtn.textContent = '…';
+        }
+        try {
+            const fd = new FormData();
+            fd.set('csrf_token', getCsrf());
+            fd.set('movie_id', key);
+            fd.set('next', location.pathname + location.search);
+            if (endpoint.includes('watched') && isArchiveModeActive()) {
+                fd.set('dateless', '1');
+            }
+            const result = await post(endpoint, fd);
+            markAdded(key, result);
+            document.dispatchEvent(new CustomEvent('library-movie-added', {
+                detail: {
+                    tmdbId: key,
+                    id: result.id,
+                    restoreFocus: false,
+                    status: result.status,
+                    editUrl: result.edit_url
+                }
+            }));
+            if (result.created && result.status === 'Watched') {
+                notifyWatchedMovie(result.id, result.title || '', result.watched_date);
+            } else {
+                toast(result.created ? t('Added to Want to Watch.') : t('✓ In your library.'));
+            }
+            return result;
+        } catch (error) {
+            if (triggerBtn && triggerBtn.isConnected) {
+                triggerBtn.disabled = false;
+                triggerBtn.textContent = prevText || '+';
+            }
+            if (error.name !== 'AbortError') {
+                toast(error.message || t('Could not complete the request. Please try again.'), null, '', true);
+            }
+            return null;
+        } finally {
+            pendingMovies.delete(key);
+        }
+    }
+
+    function createSheetRow({icon, label, sublabel = '', tone = '', href = '', onClick = null}) {
+        const el = document.createElement(href ? 'a' : 'button');
+        el.className = 'cas-btn' + (tone ? ` is-${tone}` : '');
+        if (href) {
+            el.href = href;
+        } else {
+            el.type = 'button';
+        }
+        const icoSpan = document.createElement('span');
+        icoSpan.className = 'cas-btn-icon';
+        icoSpan.setAttribute('aria-hidden', 'true');
+        icoSpan.textContent = icon;
+        const copySpan = document.createElement('span');
+        copySpan.className = 'cas-btn-copy';
+        const titleEl = document.createElement('strong');
+        titleEl.textContent = label;
+        copySpan.append(titleEl);
+        if (sublabel) {
+            const subEl = document.createElement('small');
+            subEl.textContent = sublabel;
+            copySpan.append(subEl);
+        }
+        const chevron = document.createElement('span');
+        chevron.className = 'cas-btn-arrow';
+        chevron.setAttribute('aria-hidden', 'true');
+        chevron.textContent = '›';
+        el.append(icoSpan, copySpan, chevron);
+        if (onClick) el.addEventListener('click', onClick);
+        return el;
+    }
+
+    function renderActionSheet({eyebrow, title, subtitle, poster, actions}) {
+        const dialog = document.getElementById('cinema-action-sheet');
+        if (!dialog) return;
+        dialog.removeAttribute('data-closing');
+
+        const posterEl = dialog.querySelector('[data-cas-poster]');
+        if (posterEl) {
+            posterEl.replaceChildren();
+            if (poster) {
+                const img = document.createElement('img');
+                img.src = poster;
+                img.alt = '';
+                img.decoding = 'async';
+                posterEl.append(img);
+            } else {
+                const ph = document.createElement('span');
+                ph.className = 'cas-poster-ph';
+                ph.textContent = '◈';
+                posterEl.append(ph);
+            }
+        }
+        const eyebrowEl = dialog.querySelector('[data-cas-eyebrow]');
+        if (eyebrowEl) eyebrowEl.textContent = eyebrow;
+        const titleEl = dialog.querySelector('[data-cas-title]');
+        if (titleEl) titleEl.textContent = title;
+        const subEl = dialog.querySelector('[data-cas-sub]');
+        if (subEl) {
+            subEl.textContent = subtitle;
+            subEl.hidden = !subtitle;
+        }
+        const actionsEl = dialog.querySelector('[data-cas-actions]');
+        if (actionsEl) {
+            actionsEl.replaceChildren(...actions.map(createSheetRow));
+        }
+        if (!dialog.open) dialog.showModal();
+    }
+
+    function openLibraryActionSheet(card) {
+        if (!card) return;
+        const tt = m => (window.MovieListI18n ? window.MovieListI18n.t(m) : m);
+        const favForm = card.querySelector('form[action^="/favorite/"]');
+        const statusForm = card.querySelector('form[action^="/status/"]');
+        const deleteForm = card.querySelector('form[data-delete]');
+        const isFav = favForm
+            ? favForm.querySelector('button')?.getAttribute('aria-pressed') === 'true'
+            : card.dataset.favorite === '1';
+        const isWatched = statusForm
+            ? statusForm.elements.value?.value === 'Watchlist'
+            : card.dataset.status === 'Watched';
+        const title = card.dataset.displayTitle || card.querySelector('h2')?.textContent?.trim() || '';
+        const year = card.dataset.year || '';
+        const rating = card.dataset.rating || '';
+        const poster = card.dataset.poster || card.querySelector('.movie-card-poster')?.getAttribute('src') || '';
+        const detailUrl = card.dataset.detailUrl || card.querySelector('h2 a, .poster-link')?.getAttribute('href') || '';
+        const editUrl = card.dataset.editUrl || card.querySelector('.edit-link')?.getAttribute('href') || '';
+        const statusLabel = isWatched ? tt('Watched') : tt('Want to watch');
+        const subtitle = [year, statusLabel, rating ? `★ ${rating}/10` : ''].filter(Boolean).join(' · ');
+
+        const dialog = document.getElementById('cinema-action-sheet');
+        const actions = [];
+        if (favForm) {
+            actions.push({
+                icon: isFav ? '♥' : '♡',
+                label: isFav ? tt('Remove from favorites') : tt('Add to favorites'),
+                tone: isFav ? 'rose' : 'default',
+                onClick: () => {
+                    closeTopLayerDialog(dialog);
+                    favForm.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+                }
+            });
+        }
+        if (statusForm) {
+            actions.push({
+                icon: isWatched ? '◷' : '✓',
+                label: isWatched ? tt('Move to Want to Watch') : tt('Mark as watched'),
+                tone: isWatched ? 'default' : 'emerald',
+                onClick: () => {
+                    closeTopLayerDialog(dialog);
+                    statusForm.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+                }
+            });
+        }
+        if (editUrl) {
+            actions.push({
+                icon: '✎',
+                label: tt('Rate & edit'),
+                sublabel: tt('Rating, watched date, shelf & private note'),
+                tone: 'gold',
+                href: editUrl,
+                onClick: () => closeTopLayerDialog(dialog)
+            });
+        }
+        if (detailUrl) {
+            actions.push({
+                icon: '→',
+                label: tt('Open film details'),
+                href: detailUrl,
+                onClick: () => closeTopLayerDialog(dialog)
+            });
+        }
+        if (deleteForm) {
+            actions.push({
+                icon: '✕',
+                label: tt('Remove from library'),
+                tone: 'danger',
+                onClick: () => {
+                    closeTopLayerDialog(dialog);
+                    deleteForm.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+                }
+            });
+        }
+
+        renderActionSheet({
+            eyebrow: tt('FROM YOUR LIBRARY'),
+            title,
+            subtitle,
+            poster,
+            actions
+        });
+    }
+
+    function openDiscoveryActionSheet(card) {
+        if (!card) return;
+        const tt = m => (window.MovieListI18n ? window.MovieListI18n.t(m) : m);
+        const tmdbId = card.dataset.discoveryMovie || '';
+        const title = card.dataset.displayTitle || card.querySelector('h3 a')?.textContent?.trim() || '';
+        const year = card.dataset.year || '';
+        const score = card.dataset.score || '';
+        const poster = card.dataset.poster || card.querySelector('.discovery-poster img')?.getAttribute('src') || '';
+        const detailUrl = card.dataset.detailUrl || card.querySelector('.discovery-poster')?.getAttribute('href') || '';
+        const inLibrary = card.dataset.inLibrary === '1' || card.classList.contains('is-in-library');
+        const libStatus = card.dataset.libraryStatus || '';
+        const editUrl = card.dataset.editUrl || card.querySelector('.library-action a.in-library')?.getAttribute('href') || '';
+        const libraryUrl = card.dataset.libraryUrl || (card.dataset.libraryId ? `/movie/${card.dataset.libraryId}` : '');
+        const statusBadgeText = inLibrary
+            ? (libStatus === 'Watched' ? tt('Watched') : tt('In library'))
+            : '';
+        const subtitle = [year, score ? `★ ${score}%` : '', statusBadgeText].filter(Boolean).join(' · ');
+
+        const dialog = document.getElementById('cinema-action-sheet');
+        const quickBtn = card.querySelector('[data-discovery-quick-add]');
+        const actions = [];
+        if (!inLibrary && tmdbId) {
+            actions.push({
+                icon: '+',
+                label: tt('Add to Want to Watch'),
+                sublabel: tt('Save straight to your watchlist'),
+                tone: 'gold',
+                onClick: () => {
+                    closeTopLayerDialog(dialog);
+                    addCatalogMovieDirect(tmdbId, '/add_from_catalog', quickBtn);
+                }
+            });
+            actions.push({
+                icon: '✓',
+                label: tt('Add as watched'),
+                sublabel: tt('Log straight to your watched films'),
+                tone: 'emerald',
+                onClick: () => {
+                    closeTopLayerDialog(dialog);
+                    addCatalogMovieDirect(tmdbId, '/add_watched_from_catalog', quickBtn);
+                }
+            });
+        } else {
+            if (editUrl) {
+                actions.push({
+                    icon: '✎',
+                    label: tt('Rate & edit'),
+                    sublabel: tt('Update rating, date & private note'),
+                    tone: 'gold',
+                    href: editUrl,
+                    onClick: () => closeTopLayerDialog(dialog)
+                });
+            }
+            if (libraryUrl) {
+                actions.push({
+                    icon: '◈',
+                    label: tt('Open in library'),
+                    href: libraryUrl,
+                    onClick: () => closeTopLayerDialog(dialog)
+                });
+            }
+        }
+        if (detailUrl) {
+            actions.push({
+                icon: '→',
+                label: tt('Open film details'),
+                href: detailUrl,
+                onClick: () => closeTopLayerDialog(dialog)
+            });
+        }
+
+        renderActionSheet({
+            eyebrow: tt('EXPLORE'),
+            title,
+            subtitle,
+            poster,
+            actions
+        });
+    }
+
+    function bindCinemaActionSheetOnce() {
+        const dialog = document.getElementById('cinema-action-sheet');
+        if (!dialog || dialog.dataset.casBound) return;
+        dialog.dataset.casBound = '1';
+
+        dialog.addEventListener('cancel', event => {
+            event.preventDefault();
+            closeTopLayerDialog(dialog);
+        });
+
+        dialog.addEventListener('click', event => {
+            if (event.target.closest('[data-cas-close]')) {
+                closeTopLayerDialog(dialog);
+                return;
+            }
+            if (!('closedBy' in HTMLDialogElement.prototype) && event.target === dialog) {
+                const rect = dialog.getBoundingClientRect();
+                const isContent = rect.top <= event.clientY && event.clientY <= rect.top + rect.height
+                    && rect.left <= event.clientX && event.clientX <= rect.left + rect.width;
+                if (!isContent) closeTopLayerDialog(dialog);
+            }
+        });
+
+        let holdTimer = 0;
+        let holdGlowTimer = 0;
+        let activeHold = null;
+        let triggeredHoldPid = null;
+        let suppressClickUntil = 0;
+        const HOLD_MS = 380;
+        const MOVE_CANCEL_PX = 10;
+
+        function clearHold() {
+            clearTimeout(holdTimer);
+            clearTimeout(holdGlowTimer);
+            holdTimer = 0;
+            holdGlowTimer = 0;
+            if (activeHold?.card) activeHold.card.classList.remove('is-press-holding');
+            activeHold = null;
+        }
+
+        document.addEventListener('pointerdown', event => {
+            if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
+            if (event.target.closest('button, form, input, select, textarea, .poster-note-pill')) return;
+            const posterCard = event.target.closest('#movie-list.view-posters .movie-card');
+            const discoveryCard = !posterCard ? event.target.closest('.discovery-card') : null;
+            if (!posterCard && !discoveryCard) return;
+            if (posterCard) {
+                const list = posterCard.closest('#movie-list.view-posters');
+                if (!list || list.dataset.status === 'trash' || list.dataset.sampleMode === '1') return;
+            }
+            const card = posterCard || discoveryCard;
+            clearHold();
+            triggeredHoldPid = null;
+            activeHold = {
+                card,
+                kind: posterCard ? 'library' : 'discovery',
+                pid: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY
+            };
+            holdGlowTimer = setTimeout(() => {
+                if (activeHold?.card === card) card.classList.add('is-press-holding');
+            }, 130);
+            holdTimer = setTimeout(() => {
+                if (!activeHold || activeHold.pid !== event.pointerId || !card.isConnected) return;
+                const {kind, pid} = activeHold;
+                clearHold();
+                triggeredHoldPid = pid;
+                suppressClickUntil = Date.now() + 650;
+                try { navigator.vibrate?.(14); } catch (_) {}
+                if (kind === 'library') openLibraryActionSheet(card);
+                else openDiscoveryActionSheet(card);
+            }, HOLD_MS);
+        }, {passive: true});
+
+        document.addEventListener('pointermove', event => {
+            if (!activeHold || event.pointerId !== activeHold.pid) return;
+            if (Math.hypot(event.clientX - activeHold.startX, event.clientY - activeHold.startY) > MOVE_CANCEL_PX) {
+                clearHold();
+            }
+        }, {passive: true});
+
+        document.addEventListener('pointerup', event => {
+            if (activeHold && event.pointerId === activeHold.pid) clearHold();
+            if (triggeredHoldPid !== null && event.pointerId === triggeredHoldPid) {
+                triggeredHoldPid = null;
+                suppressClickUntil = Date.now() + 360;
+            }
+        });
+        document.addEventListener('pointercancel', event => {
+            if (activeHold && event.pointerId === activeHold.pid) clearHold();
+            if (triggeredHoldPid !== null && event.pointerId === triggeredHoldPid) triggeredHoldPid = null;
+        });
+
+        document.addEventListener('click', event => {
+            if (Date.now() < suppressClickUntil && !event.target.closest('#cinema-action-sheet')) {
+                event.preventDefault();
+                event.stopPropagation();
+                return;
+            }
+            const posterMenuBtn = event.target.closest('[data-poster-menu]');
+            if (posterMenuBtn) {
+                event.preventDefault();
+                event.stopPropagation();
+                openLibraryActionSheet(posterMenuBtn.closest('.movie-card'));
+                return;
+            }
+            const discMenuBtn = event.target.closest('[data-discovery-menu]');
+            if (discMenuBtn) {
+                event.preventDefault();
+                event.stopPropagation();
+                openDiscoveryActionSheet(discMenuBtn.closest('.discovery-card'));
+                return;
+            }
+            const quickAddBtn = event.target.closest('[data-discovery-quick-add]');
+            if (quickAddBtn) {
+                event.preventDefault();
+                event.stopPropagation();
+                const card = quickAddBtn.closest('.discovery-card');
+                if (!card) return;
+                if (card.dataset.inLibrary === '1' || quickAddBtn.classList.contains('is-saved')) {
+                    openDiscoveryActionSheet(card);
+                } else {
+                    addCatalogMovieDirect(card.dataset.discoveryMovie, '/add_from_catalog', quickAddBtn);
+                }
+            }
+        }, true);
+    }
+
+    bindCinemaActionSheetOnce();
+
     window.MovieListScript = Object.freeze({
         initPage() {
             hideBrokenInitialImages();
@@ -1893,15 +3673,707 @@
             bindShelfOrganizerDialog();
             bindEditRatingInput();
             bindLibraryFilterForm();
+    initShelfScrollHints();
             bindAutosaveTextareas();
             bindHomeSearch();
+            hydrateCinemaDateFields();
             hydrateMetadata();
+            renderFlaskArchiveBar();
+            applyDismissedBulkGuards();
         },
         prepareView(root) {
             if (!root) return;
             applyLibraryView(undefined, root, {prewarm: true});
         },
         refreshLibrary
+    });
+
+    // =========================================================================
+    // Smart Bulk Archive Mode, Toast "Make dateless", Stats Bulk Guard & Wall
+    // =========================================================================
+    const ARCHIVE_SESSION_KEY = 'mml_archive_rhythm_v1';
+    const BULK_DISMISS_KEY = 'mml_bulk_dismissed_dates_v1';
+    const RHYTHM_WINDOW_MS = 15 * 60 * 1000;
+
+    function loadArchiveState() {
+        try {
+            const raw = sessionStorage.getItem(ARCHIVE_SESSION_KEY);
+            const parsed = raw ? JSON.parse(raw) : {};
+            const now = Date.now();
+            const items = Array.isArray(parsed.items)
+                ? parsed.items.filter(x => x && Number.isInteger(x.id) && (now - (x.at || 0)) <= RHYTHM_WINDOW_MS)
+                : [];
+            return {
+                active: Boolean(parsed.active),
+                dismissed: Boolean(parsed.dismissed),
+                prompt: Boolean(parsed.prompt),
+                switches: Number(parsed.switches) || 0,
+                items
+            };
+        } catch (_) {
+            return {active: false, dismissed: false, prompt: false, switches: 0, items: []};
+        }
+    }
+    function saveArchiveState(st) {
+        try { sessionStorage.setItem(ARCHIVE_SESSION_KEY, JSON.stringify(st)); } catch (_) {}
+    }
+    function isArchiveModeActive() {
+        return loadArchiveState().active;
+    }
+    async function clearMovieDatesApi(payload) {
+        const res = await window.MovieListHTTP.fetch('/movies/clear-date', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': getCsrf()},
+            body: JSON.stringify(payload)
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || t('Could not complete the request. Please try again.'));
+        return json;
+    }
+    function renderFlaskArchiveBar() {
+        const bar = document.getElementById('archive-mode-bar');
+        if (!bar) return;
+        const st = loadArchiveState();
+        if (st.active) {
+            bar.hidden = false;
+            bar.className = 'archive-mode-bar is-active';
+            bar.innerHTML = `<div class="archive-bar-inner"><span class="archive-bar-copy"><strong>🗂 ${t('Archive mode active')}</strong><span>${t('Watched films you add will stay dateless and won\'t affect your watch heatmap.')}</span></span><div class="archive-bar-actions"><button type="button" class="secondary-button" data-open-archive-wall>✦ ${t('Bulk picker')}</button><button type="button" class="text-button" data-flask-archive-exit>${t('Exit archive mode')}</button></div></div>`;
+            return;
+        }
+        if (st.prompt && !st.dismissed) {
+            bar.hidden = false;
+            bar.className = 'archive-mode-bar is-prompt';
+            const msg = st.items.length > 0
+                ? t('Switch the {count} films you just added to dateless archive and keep adding past films without skewing your heatmap?', {count: st.items.length})
+                : t('Keep adding past films without dates so they won\'t skew your watch heatmap?');
+            bar.innerHTML = `<div class="archive-bar-inner"><span class="archive-bar-copy"><strong>🗂 ${t('Logging past films?')}</strong><span>${msg}</span></span><div class="archive-bar-actions"><button type="button" class="add-movie-link" data-flask-archive-enter>${t('Turn on Archive Mode')}</button><button type="button" class="text-button" data-flask-archive-dismiss>${t('No, I watched today')}</button></div></div>`;
+            return;
+        }
+        bar.hidden = true;
+        bar.innerHTML = '';
+    }
+    function notifyWatchedMovie(movieId, title, watchedDate) {
+        const st = loadArchiveState();
+        if (st.active || !watchedDate) {
+            toast(title ? t('{title} saved to dateless archive.', {title}) : t('Saved to dateless archive.'));
+            renderFlaskArchiveBar();
+            return;
+        }
+        const idNum = Number(movieId);
+        if (Number.isInteger(idNum) && idNum > 0) {
+            const idx = st.items.findIndex(x => x.id === idNum);
+            if (idx >= 0) st.items[idx] = {id: idNum, at: Date.now()};
+            else st.items.push({id: idNum, at: Date.now()});
+            if (!st.dismissed && (st.items.length >= 4 || st.switches >= 2)) st.prompt = true;
+            saveArchiveState(st);
+            renderFlaskArchiveBar();
+        }
+        const msg = title ? t('{title} marked watched (Today).', {title}) : t('Marked watched (Today).');
+        toast(msg, async () => {
+            if (!Number.isInteger(idNum) || idNum < 1) return;
+            await clearMovieDatesApi({movie_ids: [idNum]});
+            const cur = loadArchiveState();
+            cur.items = cur.items.filter(x => x.id !== idNum);
+            cur.switches += 1;
+            if (!cur.active && !cur.dismissed && cur.switches >= 2) cur.prompt = true;
+            saveArchiveState(cur);
+            renderFlaskArchiveBar();
+            document.querySelectorAll('[data-watched-date]').forEach(el => { el.hidden = true; el.textContent = ''; });
+            const dateInput = document.querySelector('input[name="watched_date"]');
+            if (dateInput) { dateInput.value = ''; dateInput.defaultValue = ''; }
+            toast(t('Watch date removed — kept in archive.'));
+        }, t('Make dateless'));
+    }
+    function loadDismissedBulkSet() {
+        try {
+            const arr = JSON.parse(localStorage.getItem(BULK_DISMISS_KEY) || '[]');
+            return new Set(Array.isArray(arr) ? arr : []);
+        } catch (_) { return new Set(); }
+    }
+    function applyDismissedBulkGuards() {
+        const list = document.querySelector('[data-bulk-guard-list]');
+        if (!list) return;
+        const dismissed = loadDismissedBulkSet();
+        let remaining = 0;
+        list.querySelectorAll('[data-bulk-guard-item]').forEach(el => {
+            const d = el.getAttribute('data-bulk-guard-item');
+            if (d && dismissed.has(d)) el.remove();
+            else remaining++;
+        });
+        if (!remaining) list.remove();
+    }
+
+    // Quick Past Archive Wall Modal (Desktop & Android)
+    const awState = {bound: false, preset: 'top_rated', q: '', page: 1, totalPages: 1, loading: false, saving: false, req: 0, timer: null, items: [], watched: new Set(), selected: new Set()};
+    function awUpdateFooter() {
+        const dlg = document.getElementById('archive-wall-dialog');
+        if (!dlg) return;
+        const n = awState.selected.size;
+        const countEl = dlg.querySelector('[data-aw-count]');
+        const saveBtn = dlg.querySelector('[data-aw-save]');
+        const clearBtn = dlg.querySelector('[data-aw-clear]');
+        if (countEl) countEl.textContent = t('{count} films selected', {count: n});
+        if (saveBtn) {
+            saveBtn.disabled = awState.saving || n === 0;
+            saveBtn.textContent = awState.saving ? t('Saving…') : (n > 0 ? t('Add {count} films without dates', {count: n}) : t('Select films'));
+        }
+        if (clearBtn) clearBtn.hidden = n === 0;
+    }
+    function awRenderGrid() {
+        const dlg = document.getElementById('archive-wall-dialog');
+        if (!dlg) return;
+        const grid = dlg.querySelector('[data-aw-grid]');
+        const moreWrap = dlg.querySelector('[data-aw-more-wrap]');
+        if (!grid) return;
+        grid.replaceChildren();
+        if (awState.loading && !awState.items.length) {
+            const s = document.createElement('div');
+            s.className = 'aw-status';
+            s.textContent = t('Loading…');
+            grid.append(s);
+            if (moreWrap) moreWrap.hidden = true;
+            return;
+        }
+        if (!awState.items.length) {
+            const s = document.createElement('div');
+            s.className = 'aw-status';
+            s.textContent = t('No results found.');
+            grid.append(s);
+            if (moreWrap) moreWrap.hidden = true;
+            return;
+        }
+        const frag = document.createDocumentFragment();
+        for (const m of awState.items) {
+            const already = awState.watched.has(m.id);
+            const isSel = !already && awState.selected.has(m.id);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `aw-card${already ? ' is-already' : ''}${isSel ? ' is-selected' : ''}`;
+            btn.dataset.awPick = String(m.id);
+            btn.setAttribute('aria-pressed', String(already || isSel));
+            if (already) btn.disabled = true;
+            const poster = document.createElement('div');
+            poster.className = 'aw-poster';
+            if (m.poster_url) {
+                const img = document.createElement('img');
+                img.src = m.poster_url; img.alt = ''; img.loading = 'lazy';
+                poster.append(img);
+            } else {
+                const fb = document.createElement('span');
+                fb.className = 'poster-placeholder'; fb.textContent = m.title || '◈';
+                poster.append(fb);
+            }
+            const badge = document.createElement('span');
+            badge.className = 'aw-badge'; badge.setAttribute('aria-hidden', 'true');
+            badge.textContent = (already || isSel) ? '✓' : '+';
+            poster.append(badge);
+            if (already) {
+                const pill = document.createElement('span');
+                pill.className = 'aw-already-pill'; pill.textContent = t('Watched');
+                poster.append(pill);
+            }
+            const titleEl = document.createElement('span');
+            titleEl.className = 'aw-title'; titleEl.textContent = m.title || '';
+            btn.append(poster, titleEl);
+            if (m.year) {
+                const yEl = document.createElement('span');
+                yEl.className = 'aw-year'; yEl.textContent = m.year;
+                btn.append(yEl);
+            }
+            frag.append(btn);
+        }
+        grid.append(frag);
+        if (moreWrap) moreWrap.hidden = awState.loading || awState.page >= awState.totalPages;
+    }
+    async function awLoad(nextPage, append) {
+        const seq = ++awState.req;
+        awState.loading = true;
+        const dlg = document.getElementById('archive-wall-dialog');
+        dlg?.querySelectorAll('[data-aw-preset]').forEach(b => {
+            const active = !awState.q && b.dataset.awPreset === awState.preset;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-pressed', String(active));
+        });
+        if (!append) { awState.items = []; awRenderGrid(); }
+        const url = `/api/archive-wall?preset=${encodeURIComponent(awState.preset)}&q=${encodeURIComponent(awState.q)}&page=${nextPage}`;
+        try {
+            const res = await window.MovieListHTTP.fetch(url, {headers: {'Accept': 'application/json'}});
+            const data = await res.json();
+            if (seq !== awState.req) return;
+            if (!res.ok) throw new Error(data.error || t('Could not complete the request. Please try again.'));
+            awState.watched = new Set(data.watched_ids || []);
+            const incoming = data.results || [];
+            if (append) {
+                const seen = new Set(awState.items.map(x => x.id));
+                for (const m of incoming) if (!seen.has(m.id)) { seen.add(m.id); awState.items.push(m); }
+            } else {
+                awState.items = incoming;
+            }
+            awState.page = data.page || nextPage;
+            awState.totalPages = data.total_pages || 1;
+        } catch (err) {
+            if (seq !== awState.req) return;
+            toast(err.message || t('Could not complete the request. Please try again.'), null, '', true);
+        } finally {
+            if (seq === awState.req) {
+                awState.loading = false;
+                awRenderGrid();
+                awUpdateFooter();
+            }
+        }
+    }
+    function openFlaskArchiveWall() {
+        const dlg = document.getElementById('archive-wall-dialog');
+        if (!dlg) return;
+        if (!awState.bound) {
+            awState.bound = true;
+            if (!('closedBy' in HTMLDialogElement.prototype)) {
+                let downOut = false;
+                const out = ev => { const r = dlg.getBoundingClientRect(); return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom; };
+                dlg.addEventListener('pointerdown', ev => { downOut = out(ev); });
+                dlg.addEventListener('pointerup', ev => { if (downOut && out(ev)) dlg.close(); });
+            }
+            dlg.addEventListener('click', async ev => {
+                if (ev.target.closest('[data-aw-close]')) { dlg.close(); return; }
+                const pBtn = ev.target.closest('[data-aw-preset]');
+                if (pBtn) {
+                    awState.preset = pBtn.dataset.awPreset || 'top_rated';
+                    awState.q = '';
+                    const inp = dlg.querySelector('[data-aw-search]');
+                    if (inp) inp.value = '';
+                    await awLoad(1, false);
+                    return;
+                }
+                const cBtn = ev.target.closest('[data-aw-pick]');
+                if (cBtn && !cBtn.disabled) {
+                    const id = Number(cBtn.dataset.awPick);
+                    if (!Number.isInteger(id) || awState.watched.has(id)) return;
+                    if (awState.selected.has(id)) awState.selected.delete(id);
+                    else awState.selected.add(id);
+                    const isSel = awState.selected.has(id);
+                    cBtn.classList.toggle('is-selected', isSel);
+                    cBtn.setAttribute('aria-pressed', String(isSel));
+                    const b = cBtn.querySelector('.aw-badge');
+                    if (b) b.textContent = isSel ? '✓' : '+';
+                    awUpdateFooter();
+                    return;
+                }
+                if (ev.target.closest('[data-aw-more]')) {
+                    if (!awState.loading && awState.page < awState.totalPages) await awLoad(awState.page + 1, true);
+                    return;
+                }
+                if (ev.target.closest('[data-aw-clear]')) {
+                    awState.selected.clear();
+                    awRenderGrid();
+                    awUpdateFooter();
+                    return;
+                }
+                if (ev.target.closest('[data-aw-save]')) {
+                    if (awState.saving || !awState.selected.size) return;
+                    awState.saving = true;
+                    awUpdateFooter();
+                    try {
+                        const res = await window.MovieListHTTP.fetch('/movies/bulk-add-watched', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': getCsrf()},
+                            body: JSON.stringify({tmdb_ids: [...awState.selected]})
+                        });
+                        const data = await res.json();
+                        if (!res.ok) throw new Error(data.error || t('Could not complete the request. Please try again.'));
+                        awState.selected.clear();
+                        dlg.close();
+                        toast(t('{count} films added to your dateless archive.', {count: data.count || 0}));
+                        if (document.getElementById('library-results')) await refreshLibrary();
+                    } catch (err) {
+                        toast(err.message || t('Could not complete the request. Please try again.'), null, '', true);
+                    } finally {
+                        awState.saving = false;
+                        awUpdateFooter();
+                    }
+                }
+            });
+            dlg.addEventListener('input', ev => {
+                const inp = ev.target.closest('[data-aw-search]');
+                if (!inp) return;
+                clearTimeout(awState.timer);
+                awState.timer = setTimeout(() => { awState.q = inp.value.trim(); awLoad(1, false); }, 280);
+            });
+        }
+        awState.selected.clear();
+        awState.q = '';
+        awState.preset = 'top_rated';
+        const inp = dlg.querySelector('[data-aw-search]');
+        if (inp) inp.value = '';
+        awUpdateFooter();
+        if (!dlg.open) dlg.showModal();
+        awLoad(1, false);
+    }
+
+    document.addEventListener('click', async ev => {
+        if (ev.target.closest('[data-open-archive-wall]')) {
+            ev.preventDefault();
+            openFlaskArchiveWall();
+            return;
+        }
+        if (ev.target.closest('[data-flask-archive-enter]')) {
+            const st = loadArchiveState();
+            const ids = st.items.map(x => x.id);
+            st.active = true; st.prompt = false; st.items = [];
+            saveArchiveState(st);
+            try {
+                if (ids.length) await clearMovieDatesApi({movie_ids: ids});
+                renderFlaskArchiveBar();
+                toast(ids.length
+                    ? t('Archive mode on — {count} films moved to dateless archive.', {count: ids.length})
+                    : t('Archive mode on — watched films will be added without dates.'));
+            } catch (err) {
+                toast(err.message || t('Could not complete the request. Please try again.'), null, '', true);
+            }
+            return;
+        }
+        if (ev.target.closest('[data-flask-archive-dismiss]')) {
+            const st = loadArchiveState();
+            st.dismissed = true; st.prompt = false;
+            saveArchiveState(st);
+            renderFlaskArchiveBar();
+            return;
+        }
+        if (ev.target.closest('[data-flask-archive-exit]')) {
+            const st = loadArchiveState();
+            st.active = false; st.prompt = false;
+            saveArchiveState(st);
+            renderFlaskArchiveBar();
+            toast(t('Archive mode off — watched films will log today again.'));
+            return;
+        }
+        const clearBulk = ev.target.closest('[data-flask-bulk-clear-date]');
+        if (clearBulk) {
+            const d = clearBulk.getAttribute('data-flask-bulk-clear-date');
+            clearBulk.disabled = true;
+            try {
+                const res = await clearMovieDatesApi({date: d});
+                toast(t('{count} films moved to dateless archive — heatmap updated.', {count: res.count || 0}));
+                location.reload();
+            } catch (err) {
+                clearBulk.disabled = false;
+                toast(err.message || t('Could not complete the request. Please try again.'), null, '', true);
+            }
+            return;
+        }
+        const dismissBulk = ev.target.closest('[data-flask-bulk-dismiss-date]');
+        if (dismissBulk) {
+            const d = dismissBulk.getAttribute('data-flask-bulk-dismiss-date');
+            if (d) {
+                const set = loadDismissedBulkSet();
+                set.add(d);
+                try { localStorage.setItem(BULK_DISMISS_KEY, JSON.stringify([...set].slice(-40))); } catch (_) {}
+            }
+            applyDismissedBulkGuards();
+        }
+    });
+
+    renderFlaskArchiveBar();
+    applyDismissedBulkGuards();
+
+    // === Cinema Achievements Gallery, Chime & Unlock Toast ===
+    const ACH_SOUND_MUTE_KEY = 'mml_badge_sound_muted';
+    const ACH_CHIME_MOTIFS = {
+        bronze: [
+            {f: 587.33, t: 0.0, d: 0.58, g: 0.075},
+            {f: 880.0, t: 0.095, d: 0.78, g: 0.07},
+        ],
+        silver: [
+            {f: 659.25, t: 0.0, d: 0.52, g: 0.07},
+            {f: 830.61, t: 0.085, d: 0.62, g: 0.068},
+            {f: 987.77, t: 0.175, d: 0.88, g: 0.072},
+        ],
+        gold: [
+            {f: 739.99, t: 0.0, d: 0.55, g: 0.068},
+            {f: 932.33, t: 0.08, d: 0.64, g: 0.068},
+            {f: 1108.73, t: 0.16, d: 0.76, g: 0.072},
+            {f: 1479.98, t: 0.25, d: 1.05, g: 0.068},
+        ],
+        secret: [
+            {f: 587.33, t: 0.0, d: 0.6, g: 0.064},
+            {f: 830.61, t: 0.09, d: 0.72, g: 0.066},
+            {f: 880.0, t: 0.17, d: 0.84, g: 0.062},
+            {f: 1318.51, t: 0.27, d: 1.15, g: 0.064},
+        ],
+    };
+    let achAudioCtx = null;
+    let achLastChimeAt = 0;
+
+    function isFlaskAchSoundEnabled() {
+        try { return localStorage.getItem(ACH_SOUND_MUTE_KEY) !== '1'; } catch (_) { return true; }
+    }
+    function getFlaskAchAudioCtx() {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        if (!achAudioCtx || achAudioCtx.state === 'closed') {
+            try { achAudioCtx = new Ctx(); } catch (_) { return null; }
+        }
+        return achAudioCtx;
+    }
+    function armFlaskAchAudio() {
+        const wake = () => {
+            const ctx = getFlaskAchAudioCtx();
+            if (ctx && ctx.state === 'suspended') {
+                try { ctx.resume().catch(() => {}); } catch (_) {}
+            }
+        };
+        document.addEventListener('pointerdown', wake, {once: true, passive: true});
+        document.addEventListener('keydown', wake, {once: true, passive: true});
+    }
+    function playFlaskAchChime(tier, force) {
+        if (!force && !isFlaskAchSoundEnabled()) return;
+        const nowMs = Date.now();
+        if (!force && nowMs - achLastChimeAt < 420) return;
+        const ctx = getFlaskAchAudioCtx();
+        if (!ctx) return;
+        achLastChimeAt = nowMs;
+        const trigger = () => {
+            try {
+                const t0 = ctx.currentTime + 0.015;
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(2800, t0);
+                filter.Q.setValueAtTime(0.7, t0);
+                filter.connect(ctx.destination);
+                const notes = ACH_CHIME_MOTIFS[tier] || ACH_CHIME_MOTIFS.bronze;
+                notes.forEach(n => {
+                    const start = t0 + n.t;
+                    const end = start + n.d;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(n.f, start);
+                    gain.gain.setValueAtTime(0.0001, start);
+                    gain.gain.linearRampToValueAtTime(n.g, start + 0.016);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+                    osc.connect(gain);
+                    gain.connect(filter);
+                    osc.start(start);
+                    osc.stop(end + 0.03);
+
+                    const shimmer = ctx.createOscillator();
+                    const sGain = ctx.createGain();
+                    shimmer.type = 'triangle';
+                    shimmer.frequency.setValueAtTime(n.f * 2, start);
+                    sGain.gain.setValueAtTime(0.0001, start);
+                    sGain.gain.linearRampToValueAtTime(n.g * 0.18, start + 0.014);
+                    sGain.gain.exponentialRampToValueAtTime(0.0001, start + n.d * 0.65);
+                    shimmer.connect(sGain);
+                    sGain.connect(filter);
+                    shimmer.start(start);
+                    shimmer.stop(start + n.d * 0.68);
+                });
+            } catch (_) {}
+        };
+        if (ctx.state === 'suspended') {
+            try { ctx.resume().then(trigger).catch(() => {}); } catch (_) {}
+        } else {
+            trigger();
+        }
+    }
+    function syncFlaskAchSoundButtons() {
+        const on = isFlaskAchSoundEnabled();
+        document.querySelectorAll('[data-ach-sound-toggle]').forEach(btn => {
+            btn.classList.toggle('is-on', on);
+            btn.classList.toggle('is-off', !on);
+            btn.setAttribute('aria-pressed', String(on));
+            btn.textContent = on ? `🔊 ${t('Badge sound')}` : `🔇 ${t('Sound muted')}`;
+        });
+    }
+    armFlaskAchAudio();
+    syncFlaskAchSoundButtons();
+
+    let achToastQueue = [];
+    let achToastActive = false;
+
+    function showFlaskAchievementToast(items) {
+        const list = Array.isArray(items) ? items.filter(Boolean).slice(0, 4) : [];
+        if (!list.length) return;
+        achToastQueue.push(...list);
+        if (achToastActive) return;
+
+        const ensureStack = () => {
+            let stack = document.getElementById('ach-toast-stack');
+            if (!stack) {
+                stack = document.createElement('div');
+                stack.id = 'ach-toast-stack';
+                stack.className = 'ach-toast-stack';
+                stack.setAttribute('aria-live', 'polite');
+                stack.setAttribute('role', 'status');
+                document.body.appendChild(stack);
+            }
+            return stack;
+        };
+
+        const pump = () => {
+            if (!achToastQueue.length) {
+                achToastActive = false;
+                return;
+            }
+            achToastActive = true;
+            const item = achToastQueue.shift();
+            const stack = ensureStack();
+            const card = document.createElement('div');
+            card.className = `ach-unlock-toast is-tier-${item.tier || 'bronze'}`;
+
+            const img = document.createElement('img');
+            img.className = 'ach-unlock-toast-icon';
+            img.src = `/static/badges/${encodeURIComponent(item.id)}.svg`;
+            img.width = 54;
+            img.height = 54;
+            img.alt = '';
+
+            const copy = document.createElement('div');
+            copy.className = 'ach-unlock-toast-copy';
+            const eyebrow = document.createElement('div');
+            eyebrow.className = 'ach-unlock-toast-eyebrow';
+            eyebrow.textContent = `✦ ${t('Achievement Unlocked!')} · ${item.tier_label || item.tier || ''}`;
+            const strong = document.createElement('strong');
+            strong.textContent = item.title || item.id;
+            const desc = document.createElement('p');
+            desc.textContent = item.description || '';
+            copy.append(eyebrow, strong, desc);
+
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'ach-unlock-toast-close';
+            closeBtn.setAttribute('aria-label', t('Close'));
+            closeBtn.textContent = '×';
+
+            card.append(img, copy, closeBtn);
+
+            const dismiss = () => {
+                if (card.dataset.closing) return;
+                card.dataset.closing = '1';
+                card.classList.remove('is-visible');
+                setTimeout(() => {
+                    card.remove();
+                    pump();
+                }, 260);
+            };
+            closeBtn.addEventListener('click', ev => {
+                ev.stopPropagation();
+                dismiss();
+            });
+            card.addEventListener('click', () => {
+                dismiss();
+                window.location.href = '/stats#achievements';
+            });
+
+            stack.appendChild(card);
+            playFlaskAchChime(item.tier || 'bronze', false);
+            requestAnimationFrame(() => card.classList.add('is-visible'));
+            setTimeout(dismiss, 5200);
+        };
+        pump();
+    }
+
+    function checkFlaskAchievements() {
+        const http = window.MovieListHTTP ? window.MovieListHTTP.fetch : fetch;
+        http('/api/achievements/check', {headers: {'Accept': 'application/json'}})
+            .then(r => (r.ok ? r.json() : null))
+            .then(data => {
+                if (!data || data.owner === 'sample' || !Array.isArray(data.unlocked)) return;
+                const key = 'mml_seen_badges_v1_' + String(data.owner || 'guest');
+                let raw = null;
+                try { raw = localStorage.getItem(key); } catch (_) {}
+                if (raw === null) {
+                    try { localStorage.setItem(key, JSON.stringify(data.unlocked)); } catch (_) {}
+                    return;
+                }
+                let seen;
+                try {
+                    const parsed = JSON.parse(raw);
+                    seen = new Set(Array.isArray(parsed) ? parsed : []);
+                } catch (_) {
+                    seen = new Set();
+                }
+                const newlyUnlocked = (data.items || []).filter(item => item && item.id && !seen.has(item.id));
+                if (newlyUnlocked.length) {
+                    newlyUnlocked.forEach(item => seen.add(item.id));
+                    try { localStorage.setItem(key, JSON.stringify([...seen])); } catch (_) {}
+                    showFlaskAchievementToast(newlyUnlocked);
+                }
+            })
+            .catch(() => {});
+    }
+    window.checkCinemaAchievements = checkFlaskAchievements;
+    setTimeout(checkFlaskAchievements, 500);
+
+    document.addEventListener('click', async ev => {
+        const soundBtn = ev.target.closest('[data-ach-sound-toggle]');
+        if (soundBtn) {
+            const next = !isFlaskAchSoundEnabled();
+            try {
+                if (next) localStorage.removeItem(ACH_SOUND_MUTE_KEY);
+                else localStorage.setItem(ACH_SOUND_MUTE_KEY, '1');
+            } catch (_) {}
+            syncFlaskAchSoundButtons();
+            if (next) playFlaskAchChime('gold', true);
+            return;
+        }
+        const filterBtn = ev.target.closest('[data-ach-filter]');
+        if (filterBtn) {
+            const section = filterBtn.closest('#achievements');
+            if (!section) return;
+            const filter = filterBtn.getAttribute('data-ach-filter') || 'all';
+            section.querySelectorAll('[data-ach-filter]').forEach(btn => {
+                const active = btn === filterBtn;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-selected', String(active));
+            });
+            let visibleCount = 0;
+            section.querySelectorAll('[data-ach-card]').forEach(card => {
+                const cat = card.getAttribute('data-ach-cat') || '';
+                const isSocial = card.getAttribute('data-ach-social') === '1';
+                const unlocked = card.getAttribute('data-ach-unlocked') === '1';
+                const show = filter === 'all'
+                    || (filter === 'unlocked' ? unlocked : (filter === 'social' ? isSocial : cat === filter));
+                card.hidden = !show;
+                if (show) visibleCount++;
+            });
+            const emptyEl = section.querySelector('[data-ach-empty]');
+            if (emptyEl) emptyEl.hidden = visibleCount > 0;
+            return;
+        }
+        const pinBtn = ev.target.closest('[data-ach-pin]');
+        if (pinBtn) {
+            const badgeId = pinBtn.getAttribute('data-ach-pin');
+            if (!badgeId) return;
+            pinBtn.disabled = true;
+            try {
+                const resp = await (window.MovieListHTTP ? window.MovieListHTTP.fetch : fetch)('/api/achievements/showcase', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': getCsrf()},
+                    body: JSON.stringify({badge_id: badgeId}),
+                });
+                const data = resp.ok ? await resp.json() : null;
+                if (data && data.ok) {
+                    const pinnedSet = new Set(data.pinned || []);
+                    document.querySelectorAll('[data-ach-pin]').forEach(btn => {
+                        const id = btn.getAttribute('data-ach-pin');
+                        const isPinned = pinnedSet.has(id);
+                        btn.classList.toggle('is-pinned', isPinned);
+                        btn.setAttribute('aria-pressed', String(isPinned));
+                        btn.textContent = isPinned ? `★ ${t('Pinned')}` : `☆ ${t('Pin')}`;
+                        btn.title = isPinned ? t('Remove from profile') : t('Pin to profile');
+                        const card = btn.closest('[data-ach-card]');
+                        if (card) card.classList.toggle('is-pinned', isPinned);
+                    });
+                    if (typeof window.showToast === 'function') {
+                        if (data.action === 'pinned') window.showToast(t('Badge pinned to your profile showcase.'));
+                        else if (data.action === 'unpinned') window.showToast(t('Badge removed from your profile showcase.'));
+                        else if (data.action === 'full') window.showToast(t('You can pin up to {max} badges — unpin one first.', {max: data.max || 3}));
+                    }
+                }
+            } finally {
+                pinBtn.disabled = false;
+            }
+        }
     });
 
     if (updateBanner) {

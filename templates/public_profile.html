@@ -110,16 +110,87 @@
             <img class="profile-avatar" src="{{ url_for('static',filename='avatars/' + public.avatar_id + '.svg') }}" width="96" height="96" alt="{{ t('Your avatar') }}">
             <div class="profile-identity-text">
                 <p class="eyebrow">MYMOVIELIST · {{ t('Public showcase')|upper }}</p>
-                <h1>{{ public.display_name or t('A film lover') }}</h1>
-                {% if public.username %}<p class="profile-handle">@{{ public.username }}</p>{% endif %}
-                <p class="profile-tagline">{{ t('A few films. A little of me.') }}</p>
+                <h1 class="profile-name-row"><span>{{ public.display_name or t('A film lover') }}</span>{{ country_flag(public.country_code, 'lg') }}</h1>
+                {% if public.username %}
+                    <p class="profile-handle">@{{ public.username }}</p>
+                    <div class="profile-follow-row" data-public-follow-row>
+                        <span class="profile-follow-stat is-static" data-follow-followers-pill>
+                            <strong data-follow-followers-count>0</strong>
+                            <span data-follow-followers-label>{{ t('followers') }}</span>
+                        </span>
+                        <span class="profile-follow-stat is-static" data-follow-following-pill>
+                            <strong data-follow-following-count>0</strong>
+                            <span data-follow-following-label>{{ t('following') }}</span>
+                        </span>
+                    </div>
+                {% endif %}
+                <p class="profile-tagline{{ ' has-custom-bio' if public.bio }}">{{ public.bio or t('A few films. A little of me.') }}</p>
                 <div class="profile-hero-badges">
                     <span class="profile-private">{{ icon('spark', 12) }} {{ t('Public showcase') }}</span>
                     {% if movies %}<span class="profile-private">{{ icon('film', 12) }} {{ movies|length }} {{ t('Chosen films')|lower }}</span>{% endif %}
-                    {% if shared_shelves %}<span class="profile-private">◈ {{ shared_shelves|length }} {{ 'özel raf' if ui_language == 'tr' else ('shelf' if shared_shelves|length == 1 else 'shelves') }}</span>{% endif %}
+                    {% if shared_shelves %}<span class="profile-private">◈ {{ shared_shelves|length }} {{ t('shelf') if shared_shelves|length == 1 else t('shelves') }}</span>{% endif %}
                 </div>
             </div>
         </div>
+        {% if public.username and not own_profile %}
+            <div class="profile-follow-bar" data-profile-follow data-username="{{ public.username }}">
+                <button type="button" class="profile-follow-btn" data-follow-toggle disabled>
+                    <span data-follow-label>{{ t('Follow') }}</span>
+                </button>
+                <div class="profile-bell-wrap" data-follow-bell-wrap hidden>
+                    <button type="button"
+                            class="profile-bell-btn"
+                            id="profile-bell-trigger"
+                            popovertarget="profile-bell-popover"
+                            data-follow-bell-btn
+                            aria-label="{{ t('Notification preference') }}"
+                            title="{{ t('Notification preference') }}">
+                        <span class="profile-bell-ico" data-follow-bell-ico>{{ icon('bell', 16) }}</span>
+                        <span class="profile-bell-text" data-follow-bell-text>{{ t('In-app') }}</span>
+                    </button>
+                    <div id="profile-bell-popover"
+                         popover="auto"
+                         class="bell-level-popover"
+                         data-follow-bell-popover
+                         aria-label="{{ t('Choose notification level') }}">
+                        <p class="bell-popover-title">{{ t('Notifications for this person') }}</p>
+                        {% if is_android_app %}
+                            <button type="button" class="bell-level-option" data-bell-choice="push" aria-pressed="false">
+                                <span class="bell-opt-ico">{{ icon('phone', 16) }}</span>
+                                <span class="bell-opt-copy">
+                                    <strong>{{ t('Phone + in-app') }}</strong>
+                                    <small>{{ t('Send a phone notification on new posts & reviews.') }}</small>
+                                </span>
+                            </button>
+                        {% endif %}
+                        <button type="button" class="bell-level-option" data-bell-choice="in_app" aria-pressed="true">
+                            <span class="bell-opt-ico">{{ icon('bell', 16) }}</span>
+                            <span class="bell-opt-copy">
+                                <strong>{{ t('In-app only') }}</strong>
+                                <small>{{ t('Appears inside the app notification bell only.') }}</small>
+                            </span>
+                        </button>
+                        <button type="button" class="bell-level-option" data-bell-choice="off" aria-pressed="false">
+                            <span class="bell-opt-ico">{{ icon('bell-off', 16) }}</span>
+                            <span class="bell-opt-copy">
+                                <strong>{{ t('No notifications') }}</strong>
+                                <small>{{ t('Stay following without receiving notifications.') }}</small>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+                {% if account_status and account_status.signed_in %}
+                    <a class="profile-dm-btn"
+                       href="/messages/{{ public.username }}"
+                       data-profile-dm-btn
+                       data-username="{{ public.username }}"
+                       hidden>
+                        {{ icon('message', 15) }}
+                        <span>{{ t('Message') }}</span>
+                    </a>
+                {% endif %}
+            </div>
+        {% endif %}
     </header>
 
     {% if public.counts is defined %}
@@ -163,8 +234,8 @@
         <section class="public-shelves-section" aria-labelledby="public-shelves-heading">
             <div class="profile-section-heading">
                 <div>
-                    <h2 id="public-shelves-heading">{{ 'Sergilenen Raflar' if ui_language == 'tr' else 'Shared Shelves' }}</h2>
-                    <p>{{ 'Yalnızca profil sahibinin sergilemeyi seçtiği özel raflar.' if ui_language == 'tr' else 'Custom shelves the curator chose to display.' }}</p>
+                    <h2 id="public-shelves-heading">{{ t('Shared Shelves') }}</h2>
+                    <p>{{ t('Custom shelves the curator chose to display.') }}</p>
                 </div>
                 <div class="view-switcher public-view-switcher" role="group" aria-label="{{ t('Library view mode') }}">
                     <button type="button" class="view-toggle" data-public-view="shelf" data-public-target="shelves" aria-pressed="true">

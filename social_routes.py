@@ -114,12 +114,16 @@ def register_social(app, cloud):
                         social_backdrop = bg
                         break
 
+        feed_tag = (request.args.get("tag") or "").strip()[:32] if view == "feed" else ""
+        feed_movie = (request.args.get("tmdb_id") or "").strip()[:12] if view == "feed" else ""
         status = 400 if state == "invalid" else 503 if state else 200
         return render_template(
             "social.html",
             view=view,
             is_feed_page=is_feed_page,
             query=query,
+            feed_tag=feed_tag,
+            feed_movie=feed_movie,
             rows=rows if state is None else [],
             result=result,
             next_url=next_url,

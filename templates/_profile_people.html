@@ -6,14 +6,14 @@
             <h2>{{ t('Favorite people') }}</h2>
             <p>{{ t('The actors and directors you keep close.') }}</p>
         </div>
-        <span class="profile-private">{{ icon('lock', 12) }} {{ 'Profilinden yönetilir' if ui_language == 'tr' else 'Managed in your profile' }}</span>
+        <span class="profile-private">{{ icon('lock', 12) }} {{ t('Managed in your profile') }}</span>
     </div>
 
     <div class="profile-people-group">
         <div class="profile-section-heading">
             <div>
                 <h3>{{ t('Favorite directors') }}</h3>
-                <p>{{ 'En sevdiğin yönetmenler ve sinema dili.' if ui_language == 'tr' else 'The filmmakers whose vision stays with you.' }}</p>
+                <p>{{ t('The filmmakers whose vision stays with you.') }}</p>
             </div>
             <span class="stats-panel-badge">{{ icon('award', 14) }} {{ profile_people.director_count }}</span>
         </div>
@@ -23,7 +23,7 @@
             </div>
             {% if profile_people.director_count > profile_people.directors|length %}
                 <div class="profile-people-more">
-                    <a class="secondary-button" href="{{ url_for('people.index', role='director') }}">{{ 'Tüm favori yönetmenleri gör' if ui_language == 'tr' else 'View all favorite directors' }} ({{ profile_people.director_count }}) {{ icon('arrow', 14) }}</a>
+                    <a class="secondary-button" href="{{ url_for('people.index', role='director') }}">{{ t('View all favorite directors') }} ({{ profile_people.director_count }}) {{ icon('arrow', 14) }}</a>
                 </div>
             {% endif %}
         {% else %}
@@ -42,7 +42,7 @@
         <div class="profile-section-heading">
             <div>
                 <h3>{{ t('Favorite actors') }}</h3>
-                <p>{{ 'Ekranda görmeyi en çok sevdiğin oyuncular.' if ui_language == 'tr' else 'The performers you always look forward to watching.' }}</p>
+                <p>{{ t('The performers you always look forward to watching.') }}</p>
             </div>
             <span class="stats-panel-badge">{{ icon('award', 14) }} {{ profile_people.actor_count }}</span>
         </div>
@@ -52,7 +52,7 @@
             </div>
             {% if profile_people.actor_count > profile_people.actors|length %}
                 <div class="profile-people-more">
-                    <a class="secondary-button" href="{{ url_for('people.index', role='actor') }}">{{ 'Tüm favori oyuncuları gör' if ui_language == 'tr' else 'View all favorite actors' }} ({{ profile_people.actor_count }}) {{ icon('arrow', 14) }}</a>
+                    <a class="secondary-button" href="{{ url_for('people.index', role='actor') }}">{{ t('View all favorite actors') }} ({{ profile_people.actor_count }}) {{ icon('arrow', 14) }}</a>
                 </div>
             {% endif %}
         {% else %}

@@ -206,6 +206,29 @@ def decade_label_tr(start_year):
     return f"{start_year}'{_TR_DECADE_SUFFIX[(start_year // 10) % 10]}"
 
 
+def decade_label(start_year, locale="en"):
+    if isinstance(start_year, str):
+        digits = "".join(ch for ch in start_year if ch.isdigit())
+        if len(digits) < 4:
+            return start_year
+        start_year = int(digits[:4])
+    if locale == "tr":
+        return decade_label_tr(start_year)
+    if locale == "de":
+        return f"{start_year}er"
+    if locale == "sv":
+        return f"{start_year}-talet"
+    if locale == "es":
+        return f"Años {start_year}"
+    if locale == "pt":
+        return f"Anos {start_year}"
+    if locale == "fr":
+        return f"Années {start_year}"
+    if locale == "it":
+        return f"Anni {start_year}"
+    return f"{start_year}s"
+
+
 def _build_genre_radar(top_genres):
     """Precompute a 6-axis hexagonal SVG radar/constellation chart (CSP-safe, no inline CSS)."""
     cx, cy, radius = 140, 140, 88
@@ -281,14 +304,27 @@ def _build_genre_radar(top_genres):
     }
 
 
-def _build_watch_heatmap(year, daily_counts):
-    """Precompute a 53-week x 7-day SVG screening heatmap for ``year``."""
+BULK_DAY_MIN_FILMS = 6
+BULK_DAY_MIN_MINUTES = 720
+
+
+def _build_watch_heatmap(
+    year,
+    daily_counts,
+    daily_minutes=None,
+    daily_ids=None,
+    dated_watched=0,
+    undated_watched=0,
+):
+    """Precompute a 53-week x 7-day SVG screening heatmap for ``year`` using fixed cinema levels."""
+    daily_minutes = daily_minutes or {}
+    daily_ids = daily_ids or {}
     start_jan = date(year, 1, 1)
     end_dec = date(year, 12, 31)
     grid_start = start_jan - timedelta(days=start_jan.weekday())
-    peak = max(daily_counts.values(), default=0)
     cells = []
     month_markers = []
+    bulk_days = []
     seen_months = set()
     cursor = grid_start
     col = 0
@@ -298,12 +334,18 @@ def _build_watch_heatmap(year, daily_counts):
             if current.year == year:
                 iso_d = current.isoformat()
                 cnt = daily_counts.get(iso_d, 0)
-                if cnt == 0:
-                    lvl = 0
-                elif peak <= 1:
-                    lvl = 4
-                else:
-                    lvl = min(4, max(1, math.ceil(cnt * 4 / peak)))
+                mins = daily_minutes.get(iso_d, 0)
+                lvl = 0 if cnt <= 0 else min(4, cnt)
+                is_bulk = cnt >= BULK_DAY_MIN_FILMS or mins >= BULK_DAY_MIN_MINUTES
+                if is_bulk:
+                    bulk_days.append(
+                        {
+                            "date": iso_d,
+                            "count": cnt,
+                            "minutes": mins,
+                            "movie_ids": list(daily_ids.get(iso_d, ())),
+                        }
+                    )
                 if current.day <= 7 and current.month not in seen_months:
                     seen_months.add(current.month)
                     month_markers.append({"month": current.month, "x": 28 + col * 13})
@@ -312,12 +354,14 @@ def _build_watch_heatmap(year, daily_counts):
                         "date": iso_d,
                         "count": cnt,
                         "level": lvl,
+                        "is_bulk": is_bulk,
                         "x": 28 + col * 13,
                         "y": 18 + dow * 13,
                     }
                 )
         cursor += timedelta(days=7)
         col += 1
+    bulk_days.sort(key=lambda item: item["date"], reverse=True)
     peak_date = max(daily_counts, key=lambda k: (daily_counts[k], k)) if daily_counts else None
     return {
         "width": 28 + col * 13 + 8,
@@ -327,13 +371,51 @@ def _build_watch_heatmap(year, daily_counts):
         "active_days": len(daily_counts),
         "peak_date": peak_date,
         "peak_count": daily_counts.get(peak_date, 0) if peak_date else 0,
+        "bulk_days": bulk_days,
+        "dated_watched": dated_watched,
+        "undated_watched": undated_watched,
     }
 
 
-def compute_cinema_stats(db, year=None):
+def compute_cinema_stats(db, year=None, rows=None, scope=None):
     current_year = date.today().year
-    year = year if type(year) is int and 1800 <= year <= 2200 else current_year
-    rows = db.query(f"SELECT {COLUMNS} FROM movies WHERE deleted_at IS NULL")
+    norm_scope = scope if scope in ("all", "year") else None
+    if rows is None:
+        rows = db.query(f"SELECT {COLUMNS} FROM movies WHERE deleted_at IS NULL")
+
+    all_rows = list(rows)
+    seen_years = {current_year}
+    dated_years = set()
+    for row in all_rows:
+        if row["status"] == "Watched":
+            m = DATE_PATTERN.match(row["watched_date"] or "")
+            if m:
+                wy = int(m[1])
+                if 1800 <= wy <= 2200:
+                    seen_years.add(wy)
+                    dated_years.add(wy)
+    latest_active_year = max(dated_years) if dated_years else current_year
+    if norm_scope == "all":
+        year = (
+            year
+            if type(year) is int and 1800 <= year <= 2200 and year in dated_years
+            else latest_active_year
+        )
+    else:
+        year = year if type(year) is int and 1800 <= year <= 2200 else current_year
+    seen_years.add(year)
+
+    if norm_scope == "year":
+        filtered_rows = []
+        for row in all_rows:
+            if row["status"] != "Watched":
+                continue
+            m = DATE_PATTERN.match(row["watched_date"] or "")
+            if m and int(m[1]) == year:
+                filtered_rows.append(row)
+        rows = filtered_rows
+    else:
+        rows = all_rows
 
     ratings, minutes, runtime_count = [], 0, 0
     totals = dict(
@@ -351,9 +433,11 @@ def compute_cinema_stats(db, year=None):
     runtime_counts = {"short": 0, "feature": 0, "extended": 0, "epic": 0}
     genres, decades = {}, {}
     directors, actors, studios = {}, {}, {}
-    seen_years = {current_year, year}
     exact_dates = set()
     daily_counts = {}
+    daily_minutes = {}
+    daily_ids = {}
+    dated_watched = 0
     tmdb_pairs = []  # (personal_rating, tmdb_rating_10)
     watched_rated_rows = []
     longest_row = shortest_row = oldest_row = newest_row = None
@@ -374,13 +458,19 @@ def compute_cinema_stats(db, year=None):
             if watched:
                 watched_rated_rows.append(row)
 
+        runtime = row["runtime"]
+        valid_runtime = runtime if (watched and type(runtime) is int and 0 < runtime <= MAX_RUNTIME) else 0
         match = DATE_PATTERN.match(row["watched_date"] or "") if watched else None
         if match:
+            dated_watched += 1
             w_year, w_month = int(match[1]), int(match[2])
             if 1800 <= w_year <= 2200:
                 seen_years.add(w_year)
             if w_year == year and 1 <= w_month <= 12:
                 totals["watched_this_year"] += 1
+                if norm_scope != "all":
+                    months[w_month - 1] += 1
+            if norm_scope == "all" and 1 <= w_month <= 12:
                 months[w_month - 1] += 1
             if match[3]:
                 try:
@@ -390,12 +480,15 @@ def compute_cinema_stats(db, year=None):
                     if w_year == year:
                         iso_day = exact.isoformat()
                         daily_counts[iso_day] = daily_counts.get(iso_day, 0) + 1
+                        if valid_runtime:
+                            daily_minutes[iso_day] = daily_minutes.get(iso_day, 0) + valid_runtime
+                        if row.get("id") is not None:
+                            daily_ids.setdefault(iso_day, []).append(row["id"])
                 except ValueError:
                     pass
 
-        runtime = row["runtime"]
-        if watched and type(runtime) is int and 0 < runtime <= MAX_RUNTIME:
-            minutes += runtime
+        if valid_runtime:
+            minutes += valid_runtime
             runtime_count += 1
             if runtime < 90:
                 runtime_counts["short"] += 1
@@ -439,7 +532,10 @@ def compute_cinema_stats(db, year=None):
             for cid, name in _people(entities, "companies", None):
                 _tally_entity(studios, cid, name, index, rating)
 
+    undated_watched = max(0, totals["watched"] - dated_watched)
     totals.update(
+        dated_watched=dated_watched,
+        undated_watched=undated_watched,
         rated=len(ratings),
         avg_rating=_average(ratings),
         total_minutes=minutes,
@@ -491,7 +587,9 @@ def compute_cinema_stats(db, year=None):
     )
 
     return {
+        "scope": norm_scope,
         "year": year,
+        "library_total": len(all_rows),
         "available_years": sorted(seen_years, reverse=True),
         "totals": totals,
         "overview": {
@@ -590,7 +688,14 @@ def compute_cinema_stats(db, year=None):
                 for genre in top_genres
             ]
         ),
-        "watch_heatmap": _build_watch_heatmap(year, daily_counts),
+        "watch_heatmap": _build_watch_heatmap(
+            year,
+            daily_counts,
+            daily_minutes=daily_minutes,
+            daily_ids=daily_ids,
+            dated_watched=dated_watched,
+            undated_watched=undated_watched,
+        ),
     }
 
 
@@ -686,18 +791,30 @@ def _build_monthly_wave(monthly_activity):
     }
 
 
-def build_stats_view_extras(db, stats):
+def build_stats_view_extras(db, stats, rows=None):
     """Build privacy-safe view extras for /stats (posters, portraits, drilldowns, wave chart).
 
     Personal notes are NEVER selected or included. ``compute_cinema_stats`` output
     remains untouched so all pure stats schema contracts stay intact.
     """
     year = stats["year"]
-    rows = db.query(
-        "SELECT id,title,poster_path,status,rating,favorite,watched_date,year,genre,"
-        "runtime,director,cast_list,entities_json "
-        "FROM movies WHERE deleted_at IS NULL"
-    )
+    scope = stats.get("scope", "year")
+    is_all_scope = scope == "all"
+    if rows is None:
+        rows = db.query(
+            "SELECT id,title,poster_path,status,rating,favorite,watched_date,year,genre,"
+            "runtime,director,cast_list,entities_json "
+            "FROM movies WHERE deleted_at IS NULL"
+        )
+    if scope == "year":
+        scoped_rows = []
+        for row in rows:
+            if row["status"] != "Watched":
+                continue
+            m = DATE_PATTERN.match(row["watched_date"] or "")
+            if m and int(m[1]) == year:
+                scoped_rows.append(row)
+        rows = scoped_rows
 
     by_date = {}
     by_month = {str(m): [] for m in range(1, 13)}
@@ -736,7 +853,7 @@ def build_stats_view_extras(db, stats):
         match = DATE_PATTERN.match(row["watched_date"] or "") if watched else None
         if match:
             w_year, w_month = int(match[1]), int(match[2])
-            if w_year == year and 1 <= w_month <= 12:
+            if (is_all_scope or w_year == year) and 1 <= w_month <= 12:
                 by_month[str(w_month)].append(film)
             if match[3]:
                 try:

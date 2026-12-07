@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Cinephile Circle">
+  <defs>
+    <linearGradient id="b-ci-rim" x1="12%" y1="5%" x2="87%" y2="97%">
+      <stop stop-color="#fff6cc"/>
+      <stop offset=".18" stop-color="#f5d172"/>
+      <stop offset=".34" stop-color="#b57c22"/>
+      <stop offset=".49" stop-color="#fff6cc"/>
+      <stop offset=".61" stop-color="#e9bb54"/>
+      <stop offset=".8" stop-color="#7c5014"/>
+      <stop offset=".93" stop-color="#e9bb54"/>
+      <stop offset="1" stop-color="#a26b1d"/>
+    </linearGradient>
+    <linearGradient id="b-ci-channel" x1="0%" y1="0%" x2="65%" y2="100%">
+      <stop stop-color="#38200c"/>
+      <stop offset=".36" stop-color="#80521a"/>
+      <stop offset=".6" stop-color="#27180a"/>
+      <stop offset=".86" stop-color="#b98b3c"/>
+      <stop offset="1" stop-color="#f5d58a"/>
+    </linearGradient>
+    <radialGradient id="b-ci-well" cx="50%" cy="44%" r="66%">
+      <stop stop-color="#281d0e"/>
+      <stop offset=".56" stop-color="#150f09"/>
+      <stop offset="1" stop-color="#090705"/>
+    </radialGradient>
+    <radialGradient id="b-ci-halo" cx="50%" cy="50%" r="52%">
+      <stop stop-color="#ffe688" stop-opacity=".64"/>
+      <stop offset=".38" stop-color="#e5aa3b" stop-opacity=".28"/>
+      <stop offset=".75" stop-color="#a66917" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#6b3e0a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b-ci-gold" x1="10%" y1="0%" x2="86%" y2="100%">
+      <stop stop-color="#fffce4"/>
+      <stop offset=".26" stop-color="#fae08c"/>
+      <stop offset=".52" stop-color="#e8b84c"/>
+      <stop offset=".8" stop-color="#bb8226"/>
+      <stop offset="1" stop-color="#825013"/>
+    </linearGradient>
+    <radialGradient id="b-ci-gem" cx="35%" cy="30%" r="70%">
+      <stop stop-color="#fffef6"/>
+      <stop offset=".28" stop-color="#72e2ff"/>
+      <stop offset=".68" stop-color="#1f76c7"/>
+      <stop offset="1" stop-color="#0b2d63"/>
+    </radialGradient>
+    <clipPath id="b-ci-well-clip"><circle cx="80" cy="80" r="60"/></clipPath>
+    <g id="b-ci-quarter">
+      <path d="m73 9.2 7 2.6 7-2.6-7 5.7Z" fill="#895a19"/>
+      <path d="m73 9.2 7 2.6 7-2.6-7 3.8Z" fill="#fff5c7"/>
+      <path d="m77 8.2 3-.8 3 .8-3 1.7Z" fill="#fffbe3"/>
+      <g transform="rotate(22.5 80 80)"><path d="m77 9 3 1.1L83 9l-3 3.3Z" fill="#a57428"/><path d="m77 9 3 1.1 3-1.1-3 1.9Z" fill="#ffecaf"/></g>
+      <g transform="rotate(45 80 80)"><path d="m75 10 5-2 5 2-5 3.6Z" fill="#a57428"/><path d="m75 10 5-2 5 2-5 .5Z" fill="#fff5c7"/></g>
+      <g transform="rotate(67.5 80 80)"><path d="m77 9 3 1.1L83 9l-3 3.3Z" fill="#a57428"/><path d="m77 9 3 1.1 3-1.1-3 1.9Z" fill="#ffecaf"/></g>
+    </g>
+    <g id="b-ci-node">
+      <circle cx="80" cy="39" r="7.4" fill="url(#b-ci-gold)" stroke="#5b3710" stroke-width="1"/>
+      <circle cx="80" cy="39" r="5" fill="#1b130a" stroke="#fff3be" stroke-width=".65"/>
+      <path d="m80 35.1 1.1 2.7 2.8.3-2.1 1.9.6 2.7-2.4-1.4-2.4 1.4.6-2.7-2.1-1.9 2.8-.3Z" fill="#fff2ba"/>
+    </g>
+    <path id="b-ci-spark" d="M0-4 .8-.8 4 0 .8.8 0 4-.8.8-4 0-.8-.8Z"/>
+  </defs>
+  <circle cx="80" cy="80" r="74" fill="url(#b-ci-rim)"/>
+  <circle cx="80" cy="80" r="73.3" fill="none" stroke="#714b19" stroke-width=".8"/>
+  <path d="M8.1 65.7A73.3 73.3 0 0 1 75.2 6.9M118 17.4a73.3 73.3 0 0 1 30.5 36.8" fill="none" stroke="#fffbe3" stroke-width="1.15" stroke-linecap="round"/>
+  <circle cx="80" cy="80" r="67" fill="none" stroke="#956821" stroke-width="1"/>
+  <circle cx="80" cy="80" r="65.8" fill="none" stroke="#ffedb0" stroke-width=".85"/>
+  <use href="#b-ci-quarter"/>
+  <use href="#b-ci-quarter" transform="rotate(90 80 80)"/>
+  <use href="#b-ci-quarter" transform="rotate(180 80 80)"/>
+  <use href="#b-ci-quarter" transform="rotate(270 80 80)"/>
+  <circle cx="80" cy="80" r="64.5" fill="url(#b-ci-channel)"/>
+  <circle cx="80" cy="80" r="62.6" fill="#392810" stroke="#b48a43" stroke-width=".55"/>
+  <circle cx="80" cy="80" r="61.5" fill="none" stroke="#f0cf83" stroke-width=".96" stroke-linecap="round" stroke-dasharray=".45 2.77"/>
+  <circle cx="80" cy="80" r="60" fill="url(#b-ci-well)"/>
+  <g clip-path="url(#b-ci-well-clip)">
+    <!-- Radiant 12-ray golden celestial sunburst -->
+    <g fill="#f5cc66" opacity=".085">
+      <path d="M80 80 74 18h12Z"/><path d="M80 80 112 24l10 7Z"/><path d="M80 80 142 74v12Z"/>
+      <path d="M80 80 122 129l-10 7Z"/><path d="M80 80 86 142H74Z"/><path d="M80 80 48 136l-10-7Z"/>
+      <path d="M80 80 18 86V74Z"/><path d="M80 80 38 31l10-7Z"/>
+    </g>
+    <circle cx="80" cy="80" r="50" fill="url(#b-ci-halo)"/>
+    <!-- Outer Filigree Constellation Ring & Intersecting Orbits -->
+    <circle cx="80" cy="80" r="41" fill="none" stroke="url(#b-ci-gold)" stroke-width="2.4"/>
+    <circle cx="80" cy="80" r="36.5" fill="none" stroke="#fae29c" stroke-opacity=".42" stroke-width=".9" stroke-dasharray="2.5 3.5"/>
+    <ellipse cx="80" cy="80" rx="41" ry="18" transform="rotate(30 80 80)" fill="none" stroke="#f5ce74" stroke-opacity=".34" stroke-width="1"/>
+    <ellipse cx="80" cy="80" rx="41" ry="18" transform="rotate(-30 80 80)" fill="none" stroke="#f5ce74" stroke-opacity=".34" stroke-width="1"/>
+    <!-- Hexagonal Golden Constellation Spokes -->
+    <g stroke="url(#b-ci-gold)" stroke-width="1.35" opacity=".78">
+      <path d="M80 39 L115.5 59.5 L115.5 100.5 L80 121 L44.5 100.5 L44.5 59.5 Z" fill="none"/>
+      <path d="M80 39 V121 M44.5 59.5 L115.5 100.5 M115.5 59.5 L44.5 100.5" opacity=".48"/>
+    </g>
+    <!-- 6 Orbiting Cinephile Constellation Medallions -->
+    <use href="#b-ci-node"/>
+    <use href="#b-ci-node" transform="rotate(60 80 80)"/>
+    <use href="#b-ci-node" transform="rotate(120 80 80)"/>
+    <use href="#b-ci-node" transform="rotate(180 80 80)"/>
+    <use href="#b-ci-node" transform="rotate(240 80 80)"/>
+    <use href="#b-ci-node" transform="rotate(300 80 80)"/>
+    <!-- Center Sovereign Cinema Sun-Star Emblem -->
+    <circle cx="80" cy="80" r="21" fill="#0d0905" opacity=".72"/>
+    <circle cx="80" cy="80" r="19.5" fill="url(#b-ci-gold)" stroke="#5c3810" stroke-width="1.25"/>
+    <circle cx="80" cy="80" r="15.8" fill="#1e150b" stroke="#fff4c4" stroke-width=".85"/>
+    <!-- Sculpted 8-point Gold Compass Star -->
+    <path d="m80 65.5 3.1 10.2 10.4 4.3-10.4 4.3L80 94.5l-3.1-10.2-10.4-4.3 10.4-4.3Z" fill="url(#b-ci-gold)" stroke="#623c12" stroke-width=".8" stroke-linejoin="round"/>
+    <path d="m80 65.5 0 14.5-3.1-4.3Zm0 14.5 13.5 0-10.4 4.3Zm0 0 0 14.5 3.1-10.2Z" fill="#fff7d2"/>
+    <!-- Central Faceted Sapphire-Cyan Core Gem -->
+    <circle cx="80" cy="80" r="6" fill="url(#b-ci-gem)" stroke="#fff3c4" stroke-width="1"/>
+    <circle cx="78.2" cy="78" r="1.8" fill="#ffffff" opacity=".9"/>
+    <!-- Tiny Ambient Sparks -->
+    <g fill="#fff5c8">
+      <use href="#b-ci-spark" transform="translate(56 42) scale(.62)"/>
+      <use href="#b-ci-spark" transform="translate(104 42) scale(.62)"/>
+      <use href="#b-ci-spark" transform="translate(56 118) scale(.62)"/>
+      <use href="#b-ci-spark" transform="translate(104 118) scale(.62)"/>
+    </g>
+  </g>
+</svg>

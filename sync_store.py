@@ -129,11 +129,27 @@ class SyncStore:
                     "FROM movie_metadata"
                 )
             ]
+            from shelves_sync import export_local_shelves
+            source_shelves, source_order = export_local_shelves(con)
         result = self.import_new(document, _catalog_snapshot=(rows, metadata))
         # Public person cache does not belong to the cloud/export payload.
         with self.db.connect(write=True) as con:
             con.executemany("INSERT OR IGNORE INTO person_metadata VALUES (?,?,?)",
                 [(r["person_id"],r["locale"],r["data_json"]) for r in source.query("SELECT * FROM person_metadata")])
+            if (source_shelves or source_order) and not con.execute(
+                "SELECT 1 FROM shelves LIMIT 1"
+            ).fetchone():
+                from shelves_sync import (
+                    KEY_DIRTY,
+                    KEY_EDITED_AT,
+                    materialize_shelves,
+                )
+                materialize_shelves(con, source_shelves, source_order)
+                if self.db.owner_id:
+                    con.executemany(
+                        "INSERT OR REPLACE INTO settings(key, value) VALUES (?,?)",
+                        [(KEY_DIRTY, "1"), (KEY_EDITED_AT, clock_now(con))],
+                    )
         return result
 
     def import_new(self, document, *, _catalog_snapshot=None):

@@ -27,7 +27,7 @@ def configuration(folder, detector):
 
 
 @pytest.mark.parametrize(
-    "os_language,expected", [("tr", "tr"), ("en", "en"), ("de", "en")]
+    "os_language,expected", [("tr", "tr"), ("en", "en"), ("de", "de"), ("ja", "en")]
 )
 def test_detect_only_once_and_remember_manual_choice(tmp_path, os_language, expected):
     detector = Mock(return_value=os_language)
@@ -57,7 +57,13 @@ def test_detect_only_once_and_remember_manual_choice(tmp_path, os_language, expe
         ("tr-TR", "tr"),
         ("Turkish_Turkey", "tr"),
         ("en_US", "en"),
-        ("de-DE", "en"),
+        ("de-DE", "de"),
+        ("es-ES", "es"),
+        ("pt-BR", "pt"),
+        ("fr-FR", "fr"),
+        ("it-IT", "it"),
+        ("sv-SE", "sv"),
+        ("ja-JP", "en"),
         (None, "en"),
     ],
 )
@@ -66,7 +72,8 @@ def test_system_language_normalization(value, expected):
 
 
 @pytest.mark.parametrize(
-    "identifier,expected", [(0x041F, "tr"), (0x0409, "en"), (0x0407, "en")]
+    "identifier,expected",
+    [(0x041F, "tr"), (0x0409, "en"), (0x0407, "de"), (0x0C0A, "es"), (0x0411, "en")],
 )
 def test_windows_uses_ui_language_not_regional_format(
     monkeypatch, identifier, expected
@@ -329,7 +336,7 @@ def test_ajax_discovery_localizes_ui_while_provider_data_stays_canonical(app, cl
 
 
 @pytest.mark.parametrize(
-    "invalid", ["fr", "tr-TR", "", "TR", "Watched", "../tr", "<script>"]
+    "invalid", ["ja", "zz", "tr-TR", "", "TR", "Watched", "../tr", "<script>"]
 )
 def test_invalid_language_never_changes_preference_or_library(app, client, invalid):
     db = seed_library(app)
@@ -427,3 +434,55 @@ def test_partial_search_failure_is_localized_without_touching_results(app, clien
     assert "Filmler: Keşif servisi geçici olarak kullanılamıyor." in html
     assert "Keanu Reeves" in html
     assert "Showing the other available results" not in html
+
+
+def test_all_eight_locale_packs_have_full_key_and_placeholder_parity():
+    assert i18n.SUPPORTED_LANGUAGES == ("en", "tr", "es", "de", "pt", "fr", "it", "sv")
+    tr_pack = i18n.get_translations("tr")
+    expected_keys = set(tr_pack.keys())
+    assert len(expected_keys) >= 1400
+    placeholder_re = re.compile(r"\{[a-zA-Z0-9_]+\}")
+
+    for lang in ("tr", "es", "de", "pt", "fr", "it", "sv"):
+        pack = i18n.get_translations(lang)
+        assert set(pack.keys()) == expected_keys, f"Key parity mismatch for {lang}"
+        for en_key, val in pack.items():
+            assert isinstance(val, str) and (not en_key.strip() or val.strip()), (
+                f"Empty translation in {lang} for {en_key!r}"
+            )
+            assert sorted(placeholder_re.findall(en_key)) == sorted(
+                placeholder_re.findall(val)
+            ), f"Placeholder mismatch in {lang} for {en_key!r} -> {val!r}"
+
+
+@pytest.mark.parametrize(
+    "lang,expected_tab,expected_godfather",
+    [
+        ("tr", "Türk Sineması", "Baba"),
+        ("es", "Cine en Español", "El padrino"),
+        ("de", "Deutsches Kino", "Der Pate"),
+        ("pt", "Cinema em Português", "O Poderoso Chefão"),
+        ("fr", "Cinéma Français", "Le Parrain"),
+        ("it", "Cinema Italiano", "Il padrino"),
+        ("sv", "Svensk Film", "Gudfadern"),
+    ],
+)
+def test_all_non_english_languages_render_settings_starter_and_godfather_banner(
+    app, client, lang, expected_tab, expected_godfather
+):
+    resp = post(client, "/settings/language", language=lang)
+    assert resp.status_code == 303
+    settings_page = client.get("/settings")
+    assert settings_page.status_code == 200
+    assert settings_page.headers["Content-Language"] == lang
+    settings_html = settings_page.get_data(as_text=True)
+    assert f'<html lang="{lang}"' in settings_html
+
+    home_page = client.get("/")
+    assert home_page.status_code == 200
+    assert expected_godfather in home_page.get_data(as_text=True)
+
+    starter_page = client.get("/starter")
+    assert starter_page.status_code == 200
+    assert expected_tab in starter_page.get_data(as_text=True)
+

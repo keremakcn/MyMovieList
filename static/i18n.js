@@ -17,7 +17,7 @@
             const response = await fetch('/api/ui-language');
             if (!response.ok) return;
             const data = await response.json();
-            if (['en', 'tr'].includes(data.language) && data.language !== document.documentElement.lang) location.reload();
+            if (['en', 'tr', 'es', 'de', 'pt', 'fr', 'it', 'sv'].includes(data.language) && data.language !== document.documentElement.lang) location.reload();
         } catch { /* An offline library remains usable in its current language. */ }
     });
 })();

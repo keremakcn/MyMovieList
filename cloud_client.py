@@ -10,6 +10,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
 
 from account_profile import remote_profile, validate_profile
+from version import APP_VERSION
+
+CLIENT_USER_AGENT = f"MyMovieList/{APP_VERSION}"
 from account_username import normalize_username, validate_username_status
 from profile_sharing import validate_public_profile, validate_settings
 from social import normalize_query, validate_page, validate_position
@@ -65,6 +68,7 @@ class SupabaseClient:
             "apikey": self.key,
             "Content-Type": "application/json",
             "Accept": "application/json",
+            "User-Agent": CLIENT_USER_AGENT,
         }
         if token:
             headers["Authorization"] = "Bearer " + token
@@ -117,6 +121,12 @@ class SupabaseClient:
                 "blocked_user",
                 "cannot_report_own",
                 "cannot_block_self",
+                "cannot_follow_self",
+                "cannot_dm_self",
+                "dm_mutual_required",
+                "dm_closed",
+                "empty_message",
+                "invalid_gif",
                 "forbidden",
                 "not_found",
             ):
@@ -239,6 +249,7 @@ class SupabaseClient:
                 headers={
                     "Content-Type": "application/json",
                     "Accept": "application/json",
+                    "User-Agent": CLIENT_USER_AGENT,
                     "X-MyShelf-Client": "native-v1",
                 },
             )
@@ -327,10 +338,28 @@ class SupabaseClient:
     def pull_person_favorites(self, token, cursor):
         return self.request("/rest/v1/rpc/mml_pull_person_favorites", {"p_cursor":cursor,"p_limit":100}, token=token)
 
+    def pull_private_shelves(self, token):
+        return self.request("/rest/v1/rpc/mml_pull_private_shelves", {}, token=token)
+
+    def write_private_shelves(self, token, snapshot):
+        return self.request(
+            "/rest/v1/rpc/mml_write_private_shelves",
+            {
+                "p_shelves": snapshot["shelves"],
+                "p_shelf_order": snapshot["shelf_order"],
+                "p_edited_at": snapshot["edited_at"],
+            },
+            token=token,
+        )
+
     def sharing_status(self, token):
         return validate_settings(
             self.request("/rest/v1/rpc/mml_sharing_status", {}, token=token)
         )
+
+    def social_badge_stats(self, token):
+        data = self.request("/rest/v1/rpc/mml_get_social_badge_stats", {}, token=token)
+        return data if isinstance(data, dict) else {}
 
     def write_showcase(self, token, operation):
         body = {
@@ -352,7 +381,18 @@ class SupabaseClient:
                 and isinstance(payload, dict)
                 and error.kind not in ("auth", "limited")
             ):
-                # Graceful fallback ladder: 010 (shelves) -> 009 (people/studios) -> 002 (5 legacy keys)
+                # Graceful fallback ladder: 014 (bio) -> 013 (country) -> 010 (shelves) -> 009 (people/studios) -> 002 (5 legacy keys)
+                if "bio" in payload:
+                    v013 = {k: v for k, v in payload.items() if k != "bio"}
+                    try:
+                        return self.request(
+                            "/rest/v1/rpc/mml_write_showcase",
+                            dict(body, p_payload=v013),
+                            token=token,
+                        )
+                    except CloudError as err_bio:
+                        if err_bio.kind in ("auth", "limited"):
+                            raise
                 if any(k in payload for k in ("show_shelves", "shared_shelves")):
                     v009 = {
                         k: payload[k]
@@ -565,12 +605,19 @@ class SupabaseClient:
             token=token,
         )
 
-    def review_feed(self, query="", cursor=None, token=None):
-        return self.request(
-            "/rest/v1/rpc/mml_review_feed",
-            {"p_query": normalize_query(query), "p_cursor": cursor},
-            token=token,
-        )
+    def review_feed(self, query="", cursor=None, tag="", tmdb_id=None, token=None):
+        payload = {"p_query": normalize_query(query), "p_cursor": cursor}
+        if tag:
+            payload["p_tag"] = tag
+        if tmdb_id is not None:
+            payload["p_tmdb_id"] = int(tmdb_id)
+        return self.request("/rest/v1/rpc/mml_review_feed", payload, token=token)
+
+    def feed_trends(self, token=None):
+        return self.request("/rest/v1/rpc/mml_feed_trends", {}, token=token)
+
+    def community_limits(self, token):
+        return self.request("/rest/v1/rpc/mml_my_community_limits", {}, token=token)
 
     def upsert_movie_review(
         self,
@@ -605,16 +652,20 @@ class SupabaseClient:
         is_spoiler=False,
         rating=None,
         accept_ugc=False,
+        gif_url=None,
     ):
+        payload = {
+            "p_tmdb_id": int(tmdb_id) if tmdb_id is not None else None,
+            "p_body": body,
+            "p_is_spoiler": bool(is_spoiler),
+            "p_rating": rating if tmdb_id is not None else None,
+            "p_accept_ugc": bool(accept_ugc),
+        }
+        if gif_url:
+            payload["p_gif_url"] = gif_url
         return self.request(
             "/rest/v1/rpc/mml_create_feed_post",
-            {
-                "p_tmdb_id": int(tmdb_id),
-                "p_body": body,
-                "p_is_spoiler": bool(is_spoiler),
-                "p_rating": rating,
-                "p_accept_ugc": bool(accept_ugc),
-            },
+            payload,
             token=token,
         )
 
@@ -686,3 +737,219 @@ class SupabaseClient:
         return self.request(
             "/rest/v1/rpc/mml_list_blocked_users", {}, token=token
         )
+
+    def follow_status(self, username, token=None):
+        return self.request(
+            "/rest/v1/rpc/mml_follow_status",
+            {"p_username": normalize_username(username)},
+            token=token,
+        )
+
+    def set_follow(self, token, username, *, following=True, notify_level=None):
+        payload = {
+            "p_username": normalize_username(username),
+            "p_following": bool(following),
+        }
+        if notify_level is not None:
+            payload["p_notify_level"] = str(notify_level)
+        return self.request(
+            "/rest/v1/rpc/mml_set_follow", payload, token=token
+        )
+
+    def my_follow_lists(self, token, *, tab="following", limit=60, offset=0):
+        return self.request(
+            "/rest/v1/rpc/mml_my_follow_lists",
+            {
+                "p_tab": "followers" if tab == "followers" else "following",
+                "p_limit": max(1, min(int(limit), 100)),
+                "p_offset": max(0, int(offset)),
+            },
+            token=token,
+        )
+
+    def unread_notification_count(self, token):
+        return self.request(
+            "/rest/v1/rpc/mml_unread_notification_count", {}, token=token
+        )
+
+    def list_notifications(self, token, *, limit=30, unread_only=False):
+        return self.request(
+            "/rest/v1/rpc/mml_list_notifications",
+            {
+                "p_limit": max(1, min(int(limit), 60)),
+                "p_unread_only": bool(unread_only),
+            },
+            token=token,
+        )
+
+    def mark_notifications_read(self, token, ids=None):
+        clean_ids = None
+        if ids:
+            clean_ids = [str(UUID(str(i))) for i in ids[:60]]
+        return self.request(
+            "/rest/v1/rpc/mml_mark_notifications_read",
+            {"p_ids": clean_ids},
+            token=token,
+        )
+
+    def update_notification_prefs(
+        self,
+        token,
+        *,
+        reply_push=None,
+        reply_in_app=None,
+        follow_in_app=None,
+        follow_push=None,
+        like_in_app=None,
+        like_push=None,
+        thread_reply_in_app=None,
+        thread_reply_push=None,
+        dm_push=None,
+        dm_reaction_push=None,
+    ):
+        payload = {}
+        mapping = {
+            "p_reply_push": reply_push,
+            "p_reply_in_app": reply_in_app,
+            "p_follow_in_app": follow_in_app,
+            "p_follow_push": follow_push,
+            "p_like_in_app": like_in_app,
+            "p_like_push": like_push,
+            "p_thread_reply_in_app": thread_reply_in_app,
+            "p_thread_reply_push": thread_reply_push,
+            "p_dm_push": dm_push,
+            "p_dm_reaction_push": dm_reaction_push,
+        }
+        for key, val in mapping.items():
+            if val is not None:
+                payload[key] = bool(val)
+        return self.request(
+            "/rest/v1/rpc/mml_update_notification_prefs",
+            payload,
+            token=token,
+        )
+
+    def register_push_token(self, token, device_token, *, platform="android", locale="tr"):
+        from i18n import SUPPORTED_LANGUAGES
+
+        clean_locale = str(locale or "en").strip().lower()
+        return self.request(
+            "/rest/v1/rpc/mml_register_push_token",
+            {
+                "p_token": str(device_token or "").strip(),
+                "p_platform": "web" if platform == "web" else "android",
+                "p_locale": clean_locale if clean_locale in SUPPORTED_LANGUAGES else "en",
+            },
+            token=token,
+        )
+
+    def unregister_push_token(self, token, device_token):
+        return self.request(
+            "/rest/v1/rpc/mml_unregister_push_token",
+            {"p_token": str(device_token or "").strip()},
+            token=token,
+        )
+
+    def dm_unread_count(self, token):
+        return self.request("/rest/v1/rpc/mml_dm_unread_count", {}, token=token)
+
+    def dm_can_message(self, token, username):
+        return self.request(
+            "/rest/v1/rpc/mml_dm_can_message",
+            {"p_username": normalize_username(username)},
+            token=token,
+        )
+
+    def dm_list_threads(self, token, *, limit=40):
+        return self.request(
+            "/rest/v1/rpc/mml_dm_list_threads",
+            {"p_limit": max(1, min(int(limit), 60))},
+            token=token,
+        )
+
+    def dm_get_messages(self, token, username, *, after=None, limit=50):
+        payload = {
+            "p_username": normalize_username(username),
+            "p_limit": max(1, min(int(limit), 80)),
+        }
+        if after:
+            payload["p_after"] = str(after)
+        return self.request("/rest/v1/rpc/mml_dm_get_messages", payload, token=token)
+
+    def dm_send_message(
+        self,
+        token,
+        username,
+        *,
+        body="",
+        movie_tmdb_id=None,
+        movie_title="",
+        movie_year=None,
+        movie_poster_path="",
+    ):
+        payload = {
+            "p_username": normalize_username(username),
+            "p_body": str(body or ""),
+            "p_movie_tmdb_id": int(movie_tmdb_id) if movie_tmdb_id else None,
+            "p_movie_title": str(movie_title or "")[:180],
+            "p_movie_year": int(movie_year) if movie_year else None,
+            "p_movie_poster_path": str(movie_poster_path or "")[:180],
+        }
+        return self.request("/rest/v1/rpc/mml_dm_send_message", payload, token=token)
+
+    def dm_mark_read(self, token, username):
+        return self.request(
+            "/rest/v1/rpc/mml_dm_mark_read",
+            {"p_username": normalize_username(username)},
+            token=token,
+        )
+
+    def dm_hide_thread(self, token, username):
+        return self.request(
+            "/rest/v1/rpc/mml_dm_hide_thread",
+            {"p_username": normalize_username(username)},
+            token=token,
+        )
+
+    def dm_report_message(self, token, message_id, reason, details=""):
+        return self.request(
+            "/rest/v1/rpc/mml_dm_report_message",
+            {
+                "p_message_id": str(UUID(str(message_id))),
+                "p_reason": str(reason or "").strip().lower(),
+                "p_details": str(details or "")[:300],
+            },
+            token=token,
+        )
+
+    def dm_update_settings(self, token, *, dm_policy=None, dm_push=None):
+        payload = {}
+        if dm_policy is not None:
+            payload["p_dm_policy"] = str(dm_policy).strip().lower()
+        if dm_push is not None:
+            payload["p_dm_push"] = bool(dm_push)
+        return self.request("/rest/v1/rpc/mml_dm_update_settings", payload, token=token)
+
+    def dm_toggle_reaction(self, token, message_id, emoji="❤️"):
+        return self.request(
+            "/rest/v1/rpc/mml_dm_toggle_reaction",
+            {
+                "p_message_id": str(UUID(str(message_id))),
+                "p_emoji": str(emoji or "").strip(),
+            },
+            token=token,
+        )
+
+    def account_deletion_status(self, token):
+        return self.request("/rest/v1/rpc/mml_account_deletion_status", {}, token=token)
+
+    def request_account_deletion(self, token, reason=""):
+        clean = re.sub(r"[\x00-\x1f\x7f]+", " ", str(reason or "")).strip()[:200]
+        return self.request(
+            "/rest/v1/rpc/mml_request_account_deletion",
+            {"p_reason": clean},
+            token=token,
+        )
+
+    def cancel_account_deletion(self, token):
+        return self.request("/rest/v1/rpc/mml_cancel_account_deletion", {}, token=token)
